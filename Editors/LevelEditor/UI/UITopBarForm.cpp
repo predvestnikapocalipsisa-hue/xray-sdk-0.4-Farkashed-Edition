@@ -1,9 +1,11 @@
 #include "stdafx.h"
 #include <unordered_map>
 #include <string>
+#include <functional>
 #include "../../XrEUI/ModernUI.h"
 #include "UIStatusBar.h"
 #include "UICommandPalette.h"
+#include "UIGizmo.h"
 
 // ------------------------------------------------------------------
 //     .
@@ -174,6 +176,22 @@ void UITopBarForm::Draw()
 #define TOOL_TOGGLE(Name) \
         if (ModernUI::ToolButton(#Name, m_b##Name)) { m_b##Name = !m_b##Name; Click##Name(); } \
         ShowTopBarTooltipIfHovered(#Name); ImGui::SameLine();
+        // The gizmo replaces old modes and axes: their buttons fold up
+        const float oldTarget = Gizmo.Active() ? 0.f : 1.f;
+        m_Old = m_Old < 0.f ? oldTarget : ModernUI::Step(m_Old, oldTarget, 13.f);
+        const auto folded = [&](float width, const std::function<void()>& content)
+        {
+            if (m_Old <= 0.f) return;
+            const ImVec2 at = ImGui::GetCursorScreenPos();
+            ImGui::PushClipRect(ImVec2(at.x - 4.f * dpi, at.y - 8.f * dpi), ImVec2(at.x + width * m_Old, at.y + 40.f * dpi), true);
+            ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * m_Old);
+            ImGui::BeginDisabled(m_Old < 0.99f);
+            content();
+            ImGui::EndDisabled();
+            ImGui::PopStyleVar();
+            ImGui::PopClipRect();
+            if (m_Old < 1.f) ImGui::SetCursorScreenPos(ImVec2(at.x + width * m_Old, at.y));
+        };
         {
             ToolSegment group("history");
             TOOL_SIMPLE(Undo) TOOL_SIMPLE(Redo)
@@ -182,18 +200,20 @@ void UITopBarForm::Draw()
         {
             ToolSegment group("action");
             group.Highlight(m_bSelect ? 0 : m_bAdd ? 1 : m_bMove ? 2 : m_bRotate ? 3 : m_bScale ? 4 : -1, accent);
-            TOOL_MODE(Select, nullptr) TOOL_MODE(Add, nullptr) TOOL_MODE(Move, nullptr) TOOL_MODE(Rotate, nullptr) TOOL_MODE(Scale, nullptr)
+            TOOL_MODE(Select, nullptr) TOOL_MODE(Add, nullptr)
+            folded(93.f * dpi, [&]() { TOOL_MODE(Move, nullptr) TOOL_MODE(Rotate, nullptr) TOOL_MODE(Scale, nullptr) });
             group.End();
         }
-        {
+        folded(136.f * dpi, [&]() {
             ToolSegment group("axis");
             group.Highlight(m_bX ? 0 : m_bY ? 1 : m_bZ ? 2 : m_bZX ? 3 : -1, m_bX ? red : m_bY ? green : m_bZ ? blue : accent);
             TOOL_MODE(X, &red) TOOL_MODE(Y, &green) TOOL_MODE(Z, &blue) TOOL_MODE(ZX, nullptr)
             group.End();
-        }
+        });
         {
             ToolSegment group("space");
-            TOOL_TOGGLE(CsLocal) TOOL_TOGGLE(NuScale)
+            TOOL_TOGGLE(CsLocal)
+            folded(31.f * dpi, [&]() { TOOL_TOGGLE(NuScale) });
             group.End();
         }
         {
@@ -342,7 +362,7 @@ void UITopBarForm::RefreshBar()
 		}
 	}
 	// settings
-	m_bCsLocal = Tools->GetSettings(etfCSParent);
+	m_bCsLocal = Gizmo.Active() ? Gizmo.Orientation() == CGizmo::goLocal : !!Tools->GetSettings(etfCSParent);
 	m_bNuScale = Tools->GetSettings(etfNUScale);
 	m_bNSnap = Tools->GetSettings(etfNormalAlign);
 	m_bGSnap = Tools->GetSettings(etfGSnap);
@@ -450,7 +470,13 @@ void UITopBarForm::ClickZX()
 	RefreshBar();
 }
 
-void UITopBarForm::ClickCsLocal() { ExecCommand(COMMAND_SET_SETTINGS, etfCSParent, m_bCsLocal); }
+void UITopBarForm::ClickCsLocal()
+{
+	if (Gizmo.Active())
+		Gizmo.SetOrientation(m_bCsLocal ? CGizmo::goLocal : CGizmo::goGlobal);
+	else
+		ExecCommand(COMMAND_SET_SETTINGS, etfCSParent, m_bCsLocal);
+}
 void UITopBarForm::ClickNuScale() { ExecCommand(COMMAND_SET_SETTINGS, etfNUScale, m_bNuScale); }
 void UITopBarForm::ClickGSnap() { ExecCommand(COMMAND_SET_SETTINGS, etfGSnap, m_bGSnap); }
 void UITopBarForm::ClickOSnap() { ExecCommand(COMMAND_SET_SETTINGS, etfOSnap, m_bOSnap); }

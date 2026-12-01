@@ -119,6 +119,14 @@ public:
     virtual bool Pick(TShiftState Shift);
     virtual bool RayPick(const Fvector &start, const Fvector &dir, float &dist, Fvector *pt, Fvector *n);
 
+    virtual bool GizmoSupported() { return true; }
+    virtual bool GizmoEnabled();
+    virtual void GizmoEnable(bool on);
+    virtual bool GizmoUpdate(const ImVec2 &min, const ImVec2 &max, bool hovered);
+    virtual bool GizmoDragging();
+    virtual void GizmoDraw(ImDrawList *draw);
+    virtual void DrawViewportControls(SViewportHud &hud, const ImVec2 &min, const ImVec2 &max, bool busy);
+
     virtual void ShowProperties(LPCSTR focused_item);
     virtual void UpdateProperties(BOOL bForced)
     {

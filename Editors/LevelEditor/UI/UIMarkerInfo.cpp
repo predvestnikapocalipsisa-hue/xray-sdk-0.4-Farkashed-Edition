@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "UIMarkerInfo.h"
 #include "UIStatusBar.h"
+#include "UIGizmo.h"
 #include "../../XrECore/Editor/EditorMarkers.h"
 #include "../../XrEUI/ModernUI.h"
 #include "../../XrEUI/imgui_internal.h"
@@ -66,13 +67,19 @@ void UIMarkerInfo::Fly(CCustomObject *object)
 	EDevice.m_Camera.FlyAround(center, direction, clampr(radius * 2.8f, 4.f, 30.f));
 }
 
-void UIMarkerInfo::Open(CCustomObject *object)
+void UIMarkerInfo::Choose(CCustomObject *object)
 {
 	if (LTools->GetTarget() != object->FClassID)
 		ExecCommand(COMMAND_CHANGE_TARGET, object->FClassID);
 	Scene->SelectObjects(false, OBJCLASS_DUMMY);
 	object->Select(true);
 	ExecCommand(COMMAND_UPDATE_PROPERTIES);
+	UI->RedrawScene();
+}
+
+void UIMarkerInfo::Open(CCustomObject *object)
+{
+	Choose(object);
 	m_Name = object->GetName();
 	m_Class = object->FClassID;
 	m_Icon = ObjectClassIcon(m_Class);
@@ -336,7 +343,13 @@ void UIMarkerInfo::Draw()
 	bool emptyClick = false;
 	if (Markers.TakeClick(emptyClick))
 	{
-		if (object)
+		// Objects are taken one after another to be moved: the camera stays where it is
+		if (object && Gizmo.Active() && Gizmo.Mode() != CGizmo::gmSelect)
+		{
+			Choose(object);
+			m_Open = false;
+		}
+		else if (object)
 			Open(object);
 	}
 	else if (emptyClick)

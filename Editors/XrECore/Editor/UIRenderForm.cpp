@@ -177,6 +177,8 @@ void SViewportHud::Draw(const ImVec2 &origin, const ImVec2 &size, bool busy)
 		}
 	}
 	flag("realtime", "Motion", rsRenderRealTime, "Real time");
+	if (Tools->GizmoSupported() && HudButton("gizmo", "Transform", nullptr, Tools->GizmoEnabled(), "Gizmo"))
+		Tools->GizmoEnable(!Tools->GizmoEnabled());
 	divider();
 	// Lists open under their buttons and do not fade with the panel
 	const ImVec2 qualityPos(ImGui::GetCursorScreenPos().x, end.y + 6.f * dpi);
@@ -276,8 +278,9 @@ void SViewportHud::Draw(const ImVec2 &origin, const ImVec2 &size, bool busy)
 	if (Core.DebugMode)
 		draw->AddText(ImVec2(origin.x + 10.f * dpi, origin.y + size.y - 10.f * dpi - ImGui::GetFontSize()), ImGui::GetColorU32(ImGuiCol_TextDisabled), "SDK DEBUG");
 	ImGui::PopID();
-	draw->PopClipRect();
 	ImGui::PopStyleVar();
+	Tools->DrawViewportControls(*this, origin, ImVec2(origin.x + size.x, origin.y + size.y), busy);
+	draw->PopClipRect();
 }
 
 // Names of objects: small plates, far ones are smaller and fainter
@@ -400,8 +403,16 @@ void UIRenderForm::Draw()
 				ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight | ImGuiButtonFlags_MouseButtonMiddle);
 		const bool cursor_in_zone = !over_hud && ImGui::IsItemHovered() && !ImGui::GetIO().AppFocusLost;
 
+		// Handles of the gizmo are the first to get the mouse
+		const bool gizmo = Tools->GizmoUpdate(canvas_pos, ImVec2(canvas_pos.x + canvas_size.x, canvas_pos.y + canvas_size.y), cursor_in_zone && !m_mouse_down);
+		const bool gizmo_dragged = Tools->GizmoDragging();
+		if (gizmo && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+			ImGui::SetWindowFocus();
+		// The right button cancels the drag, its menu must not open after that
+		m_block_menu = gizmo_dragged || (m_block_menu && (ImGui::IsMouseDown(ImGuiMouseButton_Right) || ImGui::IsMouseReleased(ImGuiMouseButton_Right)));
+
 		// Markers of objects are buttons while objects are selected
-		const bool markers_enabled = cursor_in_zone && !m_mouse_down && !(ShiftState & (ssShift | ssCtrl | ssAlt | ssRight | ssMiddle)) &&
+		const bool markers_enabled = cursor_in_zone && !gizmo && !m_mouse_down && !(ShiftState & (ssShift | ssCtrl | ssAlt | ssRight | ssMiddle)) &&
 			Tools->GetAction() == etaSelect && UI->GetEState() == esEditScene;
 		const bool marker_hovered = Markers.UpdateHover(Fvector2().set(canvas_pos.x, canvas_pos.y), Fvector2().set(canvas_pos.x + canvas_size.x, canvas_pos.y + canvas_size.y),
 			Fvector2().set(ImGui::GetIO().MousePos.x, ImGui::GetIO().MousePos.y), markers_enabled, ImGui::IsMouseClicked(ImGuiMouseButton_Left));
@@ -424,7 +435,8 @@ void UIRenderForm::Draw()
 			m_mouse_move = false;
 			m_shiftstate_down = false;
 		}
-		else if (!m_mouse_down && mouse_clicked && cursor_in_zone && !marker_hovered)
+		else if (!m_mouse_down && mouse_clicked && cursor_in_zone && !marker_hovered && !m_block_menu &&
+			!(gizmo && ImGui::IsMouseClicked(ImGuiMouseButton_Left)))
 		{
 			ImGui::SetWindowFocus();
 			UI->MousePress(TShiftState(ShiftState), mouse_pos.x - canvas_pos.x, mouse_pos.y - canvas_pos.y);
@@ -438,12 +450,12 @@ void UIRenderForm::Draw()
 			m_shiftstate_down = m_shiftstate_down || (ShiftState & (ssShift | ssCtrl | ssAlt | ssMiddle));
 		}
 
-		if (cursor_in_zone && (!m_mouse_down || EDevice.m_Camera.IsMoving()))
+		if (cursor_in_zone && !gizmo_dragged && (!m_mouse_down || EDevice.m_Camera.IsMoving()))
 			EDevice.m_Camera.Zoom(ImGui::GetIO().MouseWheel);
 
 		m_mouse_position.set(mouse_pos.x - canvas_pos.x, mouse_pos.y - canvas_pos.y);
 
-		if (!m_OnContextMenu.empty() && !curent_shiftstate_down)
+		if (!m_OnContextMenu.empty() && !curent_shiftstate_down && !m_block_menu)
 		{
 			if (over_hud ? ImGui::BeginPopup("Menu") : ImGui::BeginPopupContextItem("Menu"))
 			{
@@ -484,7 +496,8 @@ void UIRenderForm::Draw()
 				ImVec2(0.f, 0.f), ImVec2(1.f, 1.f), IM_COL32(255, 255, 255, 185));
 		}
 		DrawMarkerTexts(draw_list, canvas_pos, canvas_size);
-		m_Hud.Draw(canvas_pos, canvas_size, m_mouse_down);
+		Tools->GizmoDraw(draw_list);
+		m_Hud.Draw(canvas_pos, canvas_size, m_mouse_down || gizmo_dragged);
 	}
 	ImGui::End();
 }

@@ -1,8 +1,10 @@
 #include "stdafx.h"
+#include "../UI/UIGizmo.h"
 
 void CLevelPreferences::Load(CInifile *I)
 {
     inherited::Load(I);
+    Gizmo.Load(I);
     {
         OpenObjectList = R_BOOL_SAFE("windows", "object_list", false);
     }
@@ -22,6 +24,7 @@ void CLevelPreferences::Save(CInifile *I)
     inherited::Save(I);
     I->w_bool("windows", "object_list", OpenObjectList);
     I->w_bool("windows", "properties", OpenProperties);
+    Gizmo.Save(I);
     SceneToolsMapPairIt _I = Scene->FirstTool();
     SceneToolsMapPairIt _E = Scene->LastTool();
     for (; _I != _E; _I++)

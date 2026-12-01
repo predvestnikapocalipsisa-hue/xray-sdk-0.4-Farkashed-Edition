@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../UI/UIGizmo.h"
 
 extern bool IsTransformInProgress();
 
@@ -145,6 +146,12 @@ bool CLevelTool::KeyPress(WORD Key, TShiftState Shift)
 
 void CLevelTool::RealSetAction(ETAction act)
 {
+    // Commands of the old tools switch handles of the gizmo
+    if (act >= etaMove && Gizmo.Active())
+    {
+        Gizmo.SetMode(act == etaMove ? CGizmo::gmMove : act == etaRotate ? CGizmo::gmRotate : CGizmo::gmScale);
+        act = etaSelect;
+    }
     inherited::SetAction(act);
     if (pCurTool)
         pCurTool->SetAction(act);
@@ -489,4 +496,24 @@ void CLevelTool::Simulate()
 void CLevelTool::UseSimulatePositions()
 {
     g_scene_physics.UseSimulatePoses();
+}
+
+bool CLevelTool::GizmoEnabled() { return Gizmo.Enabled(); }
+bool CLevelTool::GizmoUpdate(const ImVec2 &min, const ImVec2 &max, bool hovered) { return Gizmo.Update(min, max, hovered); }
+bool CLevelTool::GizmoDragging() { return Gizmo.Dragging(); }
+void CLevelTool::GizmoDraw(ImDrawList *draw) { Gizmo.Draw(draw); }
+
+void CLevelTool::GizmoEnable(bool on)
+{
+    // Without the gizmo its mode continues in the old tools
+    const bool was = Gizmo.Active();
+    Gizmo.Enable(on);
+    if (was && !on && GetAction() == etaSelect && Gizmo.Mode() >= CGizmo::gmMove && Gizmo.Mode() <= CGizmo::gmScale)
+        SetAction(ETAction(etaMove + Gizmo.Mode() - CGizmo::gmMove));
+}
+
+void CLevelTool::DrawViewportControls(SViewportHud &hud, const ImVec2 &min, const ImVec2 &max, bool busy)
+{
+    if (!LUI->IsInGame())
+        Gizmo.DrawShelf(hud, min, max, busy);
 }

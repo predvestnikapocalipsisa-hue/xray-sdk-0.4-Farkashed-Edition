@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "UIStatusBar.h"
 #include "UICommandPalette.h"
+#include "UIGizmo.h"
 #include "../../XrECore/Editor/UILogForm.h"
 #include "../../XrEUI/ModernUI.h"
 #include "../../XrEUI/imgui_internal.h"
@@ -214,6 +215,8 @@ void UIStatusBar::Draw()
 	}
 	const int action = int(Tools->GetAction());
 	LPCSTR actionName = action >= 0 && action < IM_ARRAYSIZE(actions) ? actions[action] : "";
+	if (action == etaSelect && Gizmo.Active())
+		actionName = CGizmo::ModeName(Gizmo.Mode());
 	if (action >= etaMove && axis[0])
 		xr_sprintf(text, "%s %s", actionName, axis);
 	else

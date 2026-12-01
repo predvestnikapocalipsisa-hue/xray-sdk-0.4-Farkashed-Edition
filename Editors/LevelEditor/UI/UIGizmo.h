@@ -146,6 +146,7 @@ private:
 	float m_Shelf = 0.f;
 	float m_ShelfMark = 1.f;
 	float m_ShelfFade = 0.8f;
+	float m_ShelfMarkAlpha = 1.f;
 
 	// dragging
 	EHandle m_Hover = hNone;

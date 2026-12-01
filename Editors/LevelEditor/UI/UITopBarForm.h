@@ -8,6 +8,7 @@ public:
 	void RefreshBar();
 
 private:
+	float m_Old = -1.f; // buttons which the gizmo replaces, 0 - hidden
 #define ADD_BUTTON_IMAGE_T1(Class, Name) void Click##Class##Name();
 #define ADD_BUTTON_IMAGE_T2(Class, Name) void Click##Class##Name();
 #define ADD_BUTTON_IMAGE_S(Name) void Click##Name();

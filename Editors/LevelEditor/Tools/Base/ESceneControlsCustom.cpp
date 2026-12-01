@@ -4,6 +4,7 @@
 static bool s_transformInProgress = false;
 
 bool IsTransformInProgress() { return s_transformInProgress; }
+void SetTransformInProgress(bool on) { s_transformInProgress = on; }
 
 TUI_CustomControl::TUI_CustomControl(int st, int act, ESceneToolBase* parent)
 {

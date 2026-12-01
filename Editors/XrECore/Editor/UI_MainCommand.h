@@ -72,6 +72,9 @@ enum
     COMMAND_SIMULATE,
     COMMAND_USE_SIMULATE_POSITIONS,
 
+    COMMAND_TOGGLE_GIZMO,
+    COMMAND_GIZMO_TRANSFORM,
+
     COMMAND_MAIN_LAST
 };
 //------------------------------------------------------------------------------

@@ -13,6 +13,7 @@ private:
 		xr_string value;
 	};
 	void Open(CCustomObject *object);
+	void Choose(CCustomObject *object);
 	void Fly(CCustomObject *object);
 	void Collect(CCustomObject *object);
 	bool DrawCard(CCustomObject *object, const ImVec2 &min, const ImVec2 &max);
