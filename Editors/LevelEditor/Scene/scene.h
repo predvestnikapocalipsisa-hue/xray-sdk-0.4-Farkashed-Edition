@@ -592,6 +592,15 @@ public:
 	void RenderSky(const Fmatrix &camera);
 
 	void Render(const Fmatrix &camera);
+	void RenderShadowCasters();
+	// Lit viewport draws the geometry and the markers of the same objects separately
+	enum ERenderPhase
+	{
+		rpAll,
+		rpGeometry,
+		rpMarkers
+	};
+	ERenderPhase m_RenderPhase = rpAll;
 
 	void OnFrame(float dT);
 

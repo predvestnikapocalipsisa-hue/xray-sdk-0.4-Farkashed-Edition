@@ -82,6 +82,8 @@ public:
 
     virtual void Render();
     virtual void RenderEnvironment();
+    virtual bool SupportsViewportEffects();
+    virtual void RenderShadowCasters();
     virtual void OnFrame();
 
     virtual bool OnCreate();

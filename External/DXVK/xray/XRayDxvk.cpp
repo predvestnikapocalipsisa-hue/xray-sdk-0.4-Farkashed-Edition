@@ -25,6 +25,12 @@ IDirect3D9* CreateD3D9(const char* logDirectory)
     if (redirect)
         _putenv_s("DXVK_LOG_PATH", logDirectory);
 
+    // Anisotropic filtering of all mipmapped textures, whatever filter a material asks for.
+    const char* config = std::getenv("DXVK_CONFIG");
+    const bool configure = !config || !*config;
+    if (configure)
+        _putenv_s("DXVK_CONFIG", "d3d9.samplerAnisotropy = 16");
+
     IDirect3D9* result = nullptr;
     try
     {
@@ -44,8 +50,11 @@ IDirect3D9* CreateD3D9(const char* logDirectory)
         dxvk::Logger::err(error.what());
     }
 
+    // Do not leak into child processes.
     if (redirect)
-        _putenv_s("DXVK_LOG_PATH", ""); // Do not leak into child processes.
+        _putenv_s("DXVK_LOG_PATH", "");
+    if (configure)
+        _putenv_s("DXVK_CONFIG", "");
     return result;
 }
 }

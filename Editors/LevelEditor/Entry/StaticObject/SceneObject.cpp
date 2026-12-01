@@ -103,14 +103,18 @@ u8 CSceneObject::RenderPasses()
 
 void CSceneObject::Render(int priority, bool strictB2F)
 {
-    inherited::Render(priority, strictB2F);
+    if (Scene->m_RenderPhase != EScene::rpGeometry)
+        inherited::Render(priority, strictB2F);
     if (!m_pReference)
         return;
+    if (Scene->m_RenderPhase != EScene::rpMarkers)
+    {
 #ifdef _LEVEL_EDITOR
-    Scene->SelectLightsForObject(this);
+        Scene->SelectLightsForObject(this);
 #endif
-    m_pReference->Render(_Transform(), priority, strictB2F, &m_Surfaces);
-    if (Selected() && !LUI->IsInGame())
+        m_pReference->Render(_Transform(), priority, strictB2F, &m_Surfaces);
+    }
+    if (Selected() && !LUI->IsInGame() && Scene->m_RenderPhase != EScene::rpGeometry)
     {
         if (1 == priority)
         {
@@ -127,6 +131,16 @@ void CSceneObject::Render(int priority, bool strictB2F)
             }
         }
     }
+}
+
+void CSceneObject::RenderShadow()
+{
+    if (!m_pReference || m_pReference->m_objectFlags.is_any(CEditableObject::eoHOM | CEditableObject::eoSoundOccluder))
+        return;
+    const u8 passes = m_pReference->RenderPasses();
+    for (int priority = 0; priority < 4; ++priority)
+        if (passes & (1 << CEditableObject::RenderPass(priority, false)))
+            m_pReference->Render(_Transform(), priority, false, &m_Surfaces);
 }
 
 void CSceneObject::RenderBlink()

@@ -209,6 +209,9 @@ public:
 
     virtual void Render() = 0;
     virtual void RenderEnvironment() = 0;
+    // Lit viewport: tools supporting it call UI->ApplyViewportEffects() after the scene geometry.
+    virtual bool SupportsViewportEffects() { return false; }
+    virtual void RenderShadowCasters() {}
     virtual void OnFrame() = 0;
 
     virtual bool OnCreate() = 0;

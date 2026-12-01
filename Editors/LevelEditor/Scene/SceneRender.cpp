@@ -10,6 +10,25 @@ doug_lea_allocator g_render_lua_allocator(0, 0, "render:lua");
 
 namespace
 {
+// Geometry is lit, everything else is drawn over the result.
+bool IsLitClass(ObjClassID cls)
+{
+    return cls == OBJCLASS_GROUP || cls == OBJCLASS_SCENEOBJECT || cls == OBJCLASS_DO || cls == OBJCLASS_WM;
+}
+
+bool IsToolInPhase(ObjClassID cls, EScene::ERenderPhase phase)
+{
+    return phase == EScene::rpAll || (IsLitClass(cls) == (phase == EScene::rpGeometry));
+}
+
+bool IsObjectInPhase(CCustomObject *object, EScene::ERenderPhase phase)
+{
+    if (IsToolInPhase(object->FClassID, phase))
+        return true;
+    // Selection of lit objects
+    return phase == EScene::rpMarkers && object->Selected();
+}
+
 struct SRenderItem
 {
     float distance;
@@ -30,19 +49,19 @@ void RenderObject(CCustomObject *object, int priority, bool strictB2F)
 }
 
 // opaque: front to back, blended: back to front
-void RenderObjects(const xr_vector<SRenderItem> &items, int priority)
+void RenderObjects(const xr_vector<SRenderItem> &items, int priority, EScene::ERenderPhase phase)
 {
     const u32 normal = 1 << CEditableObject::RenderPass(priority, false);
     for (auto it = items.begin(); it != items.end(); ++it)
-        if (it->passes & normal)
+        if ((it->passes & normal) && IsObjectInPhase(it->object, phase))
             RenderObject(it->object, priority, false);
 }
 
-void RenderObjectsB2F(const xr_vector<SRenderItem> &items, int priority)
+void RenderObjectsB2F(const xr_vector<SRenderItem> &items, int priority, EScene::ERenderPhase phase)
 {
     const u32 strict = 1 << CEditableObject::RenderPass(priority, true);
     for (auto it = items.rbegin(); it != items.rend(); ++it)
-        if (it->passes & strict)
+        if ((it->passes & strict) && IsObjectInPhase(it->object, phase))
             RenderObject(it->object, priority, true);
 }
 }
@@ -58,7 +77,7 @@ void RenderObjectsB2F(const xr_vector<SRenderItem> &items, int priority)
             RCache.set_xform_world(Fidentity);                                                                                                                \
             try                                                                                                                                               \
             {                                                                                                                                                 \
-                if (!LUI->IsInGame() || IsInGameVisual((*s_it)->FClassID)) (*s_it)->OnRenderRoot(P, B);                                                         \
+                if (!LUI->IsInGame() || IsInGameVisual((*s_it)->FClassID)) if (IsToolInPhase((*s_it)->FClassID, m_RenderPhase)) (*s_it)->OnRenderRoot(P, B);                                                         \
             }                                                                                                                                                 \
             catch (...)                                                                                                                                       \
             {                                                                                                                                                 \
@@ -71,6 +90,20 @@ static bool IsInGameVisual(ObjClassID cls)
 {
     return cls == OBJCLASS_GROUP || cls == OBJCLASS_SCENEOBJECT || cls == OBJCLASS_DO || cls == OBJCLASS_PS ||
         cls == OBJCLASS_GLOW || cls == OBJCLASS_WM;
+}
+
+void EScene::RenderShadowCasters()
+{
+    if (!valid())
+        return;
+    ESceneToolBase *tool = GetTool(OBJCLASS_SCENEOBJECT);
+    ESceneCustomOTool *objects = dynamic_cast<ESceneCustomOTool *>(tool);
+    if (!objects || !objects->IsVisible())
+        return;
+    ObjectList &list = objects->GetObjects();
+    for (ObjectIt it = list.begin(); it != list.end(); ++it)
+        if ((*it)->Visible() && (*it)->IsRender())
+            static_cast<CSceneObject *>(*it)->RenderShadow();
 }
 
 void EScene::RenderSky(const Fmatrix &camera)
@@ -159,35 +192,24 @@ void EScene::Render(const Fmatrix &camera)
 
     std::stable_sort(items.begin(), items.end(), [](const SRenderItem &a, const SRenderItem &b) { return a.distance < b.distance; });
 
-    // priority #0
-    // normal
-    RenderObjects(items, 0);
-    RENDER_SCENE_TOOLS(0, false);
-    // alpha
-    RenderObjectsB2F(items, 0);
-    RENDER_SCENE_TOOLS(0, true);
-
-    // priority #1
-    // normal
-    RenderObjects(items, 1);
-    RENDER_SCENE_TOOLS(1, false);
-    // alpha
-    RenderObjectsB2F(items, 1);
-    RENDER_SCENE_TOOLS(1, true);
-    // priority #2
-    // normal
-    RenderObjects(items, 2);
-    RENDER_SCENE_TOOLS(2, false);
-    // alpha
-    RenderObjectsB2F(items, 2);
-    RENDER_SCENE_TOOLS(2, true);
-    // priority #3
-    // normal
-    RenderObjects(items, 3);
-    RENDER_SCENE_TOOLS(3, false);
-    // alpha
-    RenderObjectsB2F(items, 3);
-    RENDER_SCENE_TOOLS(3, true);
+    const bool effects = UI->IsViewportEffectsPending();
+    const ERenderPhase phases[] = { effects ? rpGeometry : rpAll, rpMarkers };
+    for (int phase = 0; phase < (effects ? 2 : 1); ++phase)
+    {
+        m_RenderPhase = phases[phase];
+        for (int priority = 0; priority < 4; ++priority)
+        {
+            // normal
+            RenderObjects(items, priority, m_RenderPhase);
+            RENDER_SCENE_TOOLS(priority, false);
+            // alpha
+            RenderObjectsB2F(items, priority, m_RenderPhase);
+            RENDER_SCENE_TOOLS(priority, true);
+        }
+        if (m_RenderPhase == rpGeometry)
+            UI->ApplyViewportEffects();
+    }
+    m_RenderPhase = rpAll;
 
     // render snap
     if (!LUI->IsInGame()) RenderSnapList();

@@ -1,6 +1,76 @@
 #include "stdafx.h"
 #include "UIRenderForm.h"
 #include "ui_main.h"
+#include "UI_ToolsCustom.h"
+#include "ViewportEffects.h"
+
+static void DrawViewportSettings()
+{
+    CViewportEffects::SSettings &s = ViewportEffects.Settings;
+    bool changed = false;
+    const float width = 190.f * XrUIManager::GetUIScale();
+    auto slider = [&changed, width](const char *label, float &value, float lo, float hi, const char *format = "%.2f") {
+        ImGui::SetNextItemWidth(width);
+        changed |= ImGui::SliderFloat(label, &value, lo, hi, format, ImGuiSliderFlags_AlwaysClamp);
+    };
+
+    const char *limits[] = {"Unlimited", "30", "60", "75", "120", "144", "165", "240"};
+    const u32 values[] = {0, 30, 60, 75, 120, 144, 165, 240};
+    int current = 0;
+    for (int i = 0; i < IM_ARRAYSIZE(values); ++i)
+        if (values[i] == UI->GetFrameLimit())
+            current = i;
+    ImGui::SetNextItemWidth(width);
+    if (ImGui::Combo("FPS limit", &current, limits, IM_ARRAYSIZE(limits)))
+        UI->SetFrameLimit(values[current]);
+
+    if (Tools->SupportsViewportEffects())
+    {
+        ImGui::Separator();
+        changed |= ImGui::Checkbox("Visual effects", &s.enabled);
+        if (!s.enabled)
+            ImGui::BeginDisabled();
+
+        changed |= ImGui::Checkbox("Lighting", &s.lighting);
+        if (s.lighting)
+        {
+            slider("Sun direction", s.sunAzimuth, 0.f, 360.f, "%.0f deg");
+            slider("Sun height", s.sunElevation, 5.f, 90.f, "%.0f deg");
+            slider("Sun", s.sunIntensity, 0.f, 3.f);
+            slider("Ambient", s.ambientIntensity, 0.f, 3.f);
+            changed |= ImGui::Checkbox("Sky", &s.sky);
+            slider("Haze", s.haze, 0.f, 1.f);
+            changed |= ImGui::Checkbox("Shadows", &s.shadows);
+            if (s.shadows)
+                slider("Shadow distance", s.shadowDistance, 30.f, 300.f, "%.0f m");
+        }
+        ImGui::Separator();
+        changed |= ImGui::Checkbox("Ambient occlusion", &s.ambientOcclusion);
+        if (s.ambientOcclusion)
+        {
+            slider("AO radius", s.aoRadius, 0.2f, 4.f, "%.1f m");
+            slider("AO intensity", s.aoIntensity, 0.f, 2.f);
+        }
+        ImGui::Separator();
+        changed |= ImGui::Checkbox("FXAA", &s.antialiasing);
+        slider("Sharpness", s.sharpness, 0.f, 1.f);
+        if (s.lighting)
+        {
+            slider("Exposure", s.exposure, 0.3f, 3.f);
+            slider("Contrast", s.contrast, 0.6f, 1.5f);
+            slider("Saturation", s.saturation, 0.f, 2.f);
+        }
+        if (ImGui::Button("Reset to defaults"))
+        {
+            s.Reset();
+            changed = true;
+        }
+        if (!s.enabled)
+            ImGui::EndDisabled();
+    }
+    if (changed)
+        UI->RedrawScene();
+}
 UIRenderForm::UIRenderForm()
 {
 	m_mouse_position.set(0, 0);
@@ -24,6 +94,14 @@ void UIRenderForm::Draw()
         const float scales[] = { 1.f, 1.5f, 2.f };
         ImGui::SetNextItemWidth(130.f*XrUIManager::GetUIScale());
         if (ImGui::Combo("Anti-aliasing", &quality, options, 3)) UI->SetViewportScale(scales[quality]);
+        ImGui::SameLine();
+        if (ImGui::Button("Visual"))
+            ImGui::OpenPopup("##viewport_settings");
+        if (ImGui::BeginPopup("##viewport_settings"))
+        {
+            DrawViewportSettings();
+            ImGui::EndPopup();
+        }
         if (Core.DebugMode)
         {
             if (ImGui::GetContentRegionAvail().x > ImGui::CalcTextSize("SDK DEBUG").x + ImGui::GetStyle().ItemSpacing.x)

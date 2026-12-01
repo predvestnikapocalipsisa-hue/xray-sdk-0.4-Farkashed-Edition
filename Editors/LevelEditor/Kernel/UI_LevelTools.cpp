@@ -358,6 +358,19 @@ void CLevelTool::RenderEnvironment()
     }
 }
 
+bool CLevelTool::SupportsViewportEffects()
+{
+    const EEditorState state = UI->GetEState();
+    // Scene lighting and wireframe have their own look.
+    return (state == esEditScene || state == esEditLightAnim) && Scene->valid() &&
+        EDevice.dwFillMode == D3DFILL_SOLID && !psDeviceFlags.is(rsLighting);
+}
+
+void CLevelTool::RenderShadowCasters()
+{
+    Scene->RenderShadowCasters();
+}
+
 void CLevelTool::Render()
 {
     // Render update

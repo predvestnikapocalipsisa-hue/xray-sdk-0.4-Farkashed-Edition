@@ -18,6 +18,7 @@
 #include "..\XrETools\ETools.h"
 #include "UILogForm.h"
 #include "SDKScriptHost.h"
+#include "ViewportEffects.h"
 #include "gamefont.h"
 #include <exception>
 #include <new>
@@ -31,6 +32,7 @@ TUI::TUI()
     m_RenderPaused = false;
     m_ViewportScale = 1.5f;
     m_FrameLimit = 0;
+    m_EffectsPending = false;
     m_ShowRenderError = false;
     m_bAppActive = false;
     m_bReady = false;
@@ -66,6 +68,7 @@ void TUI::OnDeviceCreate()
 
 void TUI::OnDeviceDestroy()
 {
+    ViewportEffects.DestroyDevice();
     DU_impl.OnDeviceDestroy();
 }
 
@@ -411,6 +414,40 @@ bool TUI::PrepareRedraw()
     return true;
 }
 extern ENGINE_API BOOL g_bRendering;
+void TUI::CreateViewportTargets()
+{
+    const u32 width = RTSize.x * EDevice.m_ScreenQuality;
+    const u32 height = RTSize.y * EDevice.m_ScreenQuality;
+    RT.create("rt_color", width, height, HW.Caps.fTarget);
+    // Effects need a depth that can be sampled
+    ZB.create("rt_depth", width, height, (D3DFORMAT)MAKEFOURCC('I', 'N', 'T', 'Z'));
+    if (!ZB->pRT)
+    {
+        ZB.destroy();
+        ZB.create("rt_depth_surface", width, height, HW.Caps.fDepth);
+    }
+}
+
+void TUI::DrawGridAndPivot()
+{
+    if (psDeviceFlags.is(rsDrawGrid))
+    {
+        DU_impl.DrawGrid();
+        DU_impl.DrawPivot(m_Pivot);
+    }
+}
+
+void TUI::ApplyViewportEffects()
+{
+    if (!m_EffectsPending)
+        return;
+    m_EffectsPending = false;
+    ViewportEffects.Apply(RT->pRT, ZB->pRT);
+    // The grid is neither lit nor antialiased
+    RCache.set_xform_world(Fidentity);
+    DrawGridAndPivot();
+}
+
 void TUI::Redraw()
 {
     if (!PrepareRedraw())
@@ -435,8 +472,7 @@ void TUI::Redraw()
             GetRenderHeight() = RTSize.y * EDevice.m_ScreenQuality;
             RT.destroy();
             ZB.destroy();
-            RT.create("rt_color", RTSize.x * EDevice.m_ScreenQuality, RTSize.y * EDevice.m_ScreenQuality, HW.Caps.fTarget);
-            ZB.create("rt_depth", RTSize.x * EDevice.m_ScreenQuality, RTSize.y * EDevice.m_ScreenQuality, HW.Caps.fDepth);
+            CreateViewportTargets();
             m_Flags.set(flRedraw, TRUE);
             EDevice.fASPECT = ((float)RTSize.y) / ((float)RTSize.x);
             EDevice.mProject.build_projection(deg2rad(EDevice.fFOV), EDevice.fASPECT, EDevice.m_Camera.m_Znear, EDevice.m_Camera.m_Zfar);
@@ -454,6 +490,10 @@ void TUI::Redraw()
             {
 
                 m_Flags.set(flRedraw, FALSE);
+                m_EffectsPending = !m_RenderPaused && Tools->SupportsViewportEffects() &&
+                    ViewportEffects.Begin(ZB->pSurface, RT->dwWidth, RT->dwHeight);
+                if (m_EffectsPending)
+                    ViewportEffects.UpdateShadows();
                 RCache.set_RT(RT->pRT);
                 RCache.set_ZB(ZB->pRT);
                 EDevice.Statistic->RenderDUMP_RT.Begin();
@@ -462,6 +502,9 @@ void TUI::Redraw()
                 }
                 EDevice.UpdateView();
                 EDevice.ResetMaterial();
+
+                if (m_EffectsPending)
+                    ViewportEffects.RenderSky(RT->pRT, ZB->pRT);
 
                 RenderScene(true);
 
@@ -483,13 +526,11 @@ void TUI::Redraw()
                 }
 
                 // draw grid
-                if (psDeviceFlags.is(rsDrawGrid))
-                {
-                    DU_impl.DrawGrid();
-                    DU_impl.DrawPivot(m_Pivot);
-                }
+                if (!m_EffectsPending)
+                    DrawGridAndPivot();
 
                 RenderScene(false);
+                ApplyViewportEffects();
 
                 // draw selection rect
                 if (m_SelectionRect)
@@ -735,8 +776,7 @@ bool TUI::OnCreate()
 
     RCache.set_xform_project(EDevice.mProject);
     RCache.set_xform_world(Fidentity);
-    RT.create("rt_color", RTSize.x * EDevice.m_ScreenQuality, RTSize.y * EDevice.m_ScreenQuality, HW.Caps.fTarget);
-    ZB.create("rt_depth", RTSize.x * EDevice.m_ScreenQuality, RTSize.y * EDevice.m_ScreenQuality, HW.Caps.fDepth);
+    CreateViewportTargets();
 
     return true;
 }
@@ -745,6 +785,7 @@ void TUI::OnDestroy()
 {
     RT.destroy();
     ZB.destroy();
+    ViewportEffects.DestroyDevice();
 
     VERIFY(m_bReady);
     m_bReady = false;

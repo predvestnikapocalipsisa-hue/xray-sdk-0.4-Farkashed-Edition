@@ -1,6 +1,7 @@
 //---------------------------------------------------------------------------
 #include "stdafx.h"
 #pragma hdrstop
+#include "ViewportEffects.h"
 
 #include "ui_main.h"
 #include "ui_toolscustom.h"
@@ -299,6 +300,7 @@ void CCustomPreferences::Load(CInifile *I)
     object_flags.flags = R_U32_SAFE("editor_prefs", "object_flags", object_flags.flags);
     EDevice.RadiusRender = R_FLOAT_SAFE("render", "render_radius", EDevice.RadiusRender);
 
+    ViewportEffects.Load(I);
     start_w = R_U32_SAFE("render", "w", 1280);
     start_h = R_U32_SAFE("render", "h", 800);
     start_maximized = R_BOOL_SAFE("render", "maximized", false);
@@ -389,6 +391,7 @@ void CCustomPreferences::Save(CInifile *I)
     I->w_u32("render", "h", EDevice.dwHeight);
     I->w_bool("windows", "log", bAllowLogCommands);
     I->w_float("render", "render_radius", EDevice.RadiusRender);
+    ViewportEffects.Save(I);
 
     // load shortcuts
     SaveShortcuts(I);
