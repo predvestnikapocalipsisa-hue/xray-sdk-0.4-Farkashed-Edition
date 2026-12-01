@@ -376,9 +376,11 @@ void CCustomObject::RenderRoot(int priority, bool strictB2F)
 	if (fade <= 0.f)
 		return;
 	Markers.SetAlpha(fade);
+	Markers.SetOwner(this);
 	RCache.editor_fade = fade;
 	Render(priority, strictB2F);
 	RCache.editor_fade = 1.f;
+	Markers.SetOwner(nullptr);
 	Markers.SetAlpha(1.f);
 }
 

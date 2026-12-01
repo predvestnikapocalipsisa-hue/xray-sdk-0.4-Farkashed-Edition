@@ -312,7 +312,7 @@ static void DrawMarkerTexts(ImDrawList *draw, const ImVec2 &origin, const ImVec2
 		ImVec4 back = style.Colors[ImGuiCol_WindowBg];
 		back.w = 0.78f * alpha;
 		draw->AddRectFilled(a, b, ImGui::GetColorU32(back), 5.f * dpi);
-		draw->AddText(ImGui::GetFont(), font, at, ImGui::GetColorU32(ImVec4(color_get_R(text->color) / 255.f, color_get_G(text->color) / 255.f, color_get_B(text->color) / 255.f, alpha)), utf8.c_str());
+		draw->AddText(ImGui::GetFont(), font, at, ImGui::GetColorU32(ImVec4(color_get_R(text->color) / 255.f, color_get_G(text->color) / 255.f, color_get_B(text->color) / 255.f, alpha * color_get_A(text->color) / 255.f)), utf8.c_str());
 	}
 	draw->PopClipRect();
 }
@@ -400,6 +400,14 @@ void UIRenderForm::Draw()
 				ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight | ImGuiButtonFlags_MouseButtonMiddle);
 		const bool cursor_in_zone = !over_hud && ImGui::IsItemHovered() && !ImGui::GetIO().AppFocusLost;
 
+		// Markers of objects are buttons while objects are selected
+		const bool markers_enabled = cursor_in_zone && !m_mouse_down && !(ShiftState & (ssShift | ssCtrl | ssAlt | ssRight | ssMiddle)) &&
+			Tools->GetAction() == etaSelect && UI->GetEState() == esEditScene;
+		const bool marker_hovered = Markers.UpdateHover(Fvector2().set(canvas_pos.x, canvas_pos.y), Fvector2().set(canvas_pos.x + canvas_size.x, canvas_pos.y + canvas_size.y),
+			Fvector2().set(ImGui::GetIO().MousePos.x, ImGui::GetIO().MousePos.y), markers_enabled, ImGui::IsMouseClicked(ImGuiMouseButton_Left));
+		if (marker_hovered)
+			ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+
 		bool curent_shiftstate_down = m_shiftstate_down;
 		const bool buttons_down = (ShiftState & (ssLeft | ssRight | ssMiddle)) != 0;
 		const bool mouse_clicked = ImGui::IsMouseClicked(ImGuiMouseButton_Left) ||
@@ -416,7 +424,7 @@ void UIRenderForm::Draw()
 			m_mouse_move = false;
 			m_shiftstate_down = false;
 		}
-		else if (!m_mouse_down && mouse_clicked && cursor_in_zone)
+		else if (!m_mouse_down && mouse_clicked && cursor_in_zone && !marker_hovered)
 		{
 			ImGui::SetWindowFocus();
 			UI->MousePress(TShiftState(ShiftState), mouse_pos.x - canvas_pos.x, mouse_pos.y - canvas_pos.y);

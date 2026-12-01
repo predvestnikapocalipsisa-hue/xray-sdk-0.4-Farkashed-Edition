@@ -44,6 +44,8 @@ public:
     ESoundType m_Type;
 
 public:
+    LPCSTR WaveName() const { return *m_WAVName; }
+    const CSound_params &Params() const { return m_Params; }
     virtual const Fvector &GetPosition() const { return m_Params.position; }
     virtual void SetPosition(const Fvector &pos)
     {

@@ -75,6 +75,16 @@ void CUI_Camera::FlyTo(const Fvector &hpb, const Fvector &pos)
     m_FlyTime = 0.f;
 }
 
+void CUI_Camera::FlyAround(const Fvector &point, const Fvector &direction, float distance)
+{
+    Fvector position, angles = {0, 0, 0};
+    position.mad(point, direction, -distance);
+    direction.getHP(angles.x, angles.y);
+    // Orbit camera turns around its target
+    m_Target.set(point);
+    FlyTo(angles, position);
+}
+
 void CUI_Camera::Reset()
 {
     StopFly();

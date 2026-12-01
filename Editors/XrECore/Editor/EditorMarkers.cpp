@@ -395,8 +395,11 @@ void ToFloat(u32 color, float *out)
 }
 
 CEditorMarkers::CEditorMarkers()
-    : m_Declaration(nullptr), m_States(nullptr), m_Mesh(nullptr), m_Atlas(nullptr), m_Depth(nullptr), m_Width(1), m_Height(1), m_Accent(0xFFD12932), m_Scale(1.f), m_Alpha(1.f), m_Active(false), m_Failed(false)
+    : m_Declaration(nullptr), m_States(nullptr), m_Mesh(nullptr), m_Atlas(nullptr), m_Depth(nullptr), m_Width(1), m_Height(1), m_Accent(0xFFD12932), m_Scale(1.f), m_Alpha(1.f), m_Owner(nullptr), m_Blocked(nullptr), m_BlockedTime(0), m_Highlight(nullptr), m_HighlightPhase(0.f), m_Clicked(false), m_EmptyClick(false), m_Active(false), m_Failed(false)
 {
+    ZeroMemory(&m_Hovered, sizeof(m_Hovered));
+    m_ViewMin.set(0, 0);
+    m_ViewMax.set(1, 1);
     ZeroMemory(m_VS, sizeof(m_VS));
     ZeroMemory(m_PS, sizeof(m_PS));
 }
@@ -534,12 +537,14 @@ void CEditorMarkers::Begin(IDirect3DTexture9 *depth, u32 width, u32 height)
 {
     m_Texts.clear();
     m_Alpha = 1.f;
+    m_Owner = nullptr;
     m_Active = CreateDevice();
     if (strstr(GetCommandLineA(), "-old_markers")) m_Active = false; //DBG
     if (!m_Active)
         return;
     m_Lines.clear();
     m_Icons.clear();
+    m_Picks.clear();
     m_Cells.clear();
     m_Flat.clear();
     m_Volumes.clear();
@@ -576,6 +581,13 @@ void CEditorMarkers::Icon(const Fvector &position, EIcon icon, u32 color, bool s
         const u32 alpha = u32(170.f * (1.f - distance / 160.f));
         Line(position, top, subst_alpha(color, alpha), 1.4f);
     }
+    float highlight = selected ? 1.f : 0.f;
+    if (m_Owner)
+    {
+        m_Picks.push_back({m_Owner, top, size, m_Alpha, 0.f});
+        if (m_Owner == m_Highlight)
+            highlight = _max(highlight, m_HighlightPhase * 0.75f);
+    }
     static const float corners[6][2] = {{-1, -1}, {1, -1}, {1, 1}, {-1, -1}, {1, 1}, {-1, 1}};
     for (const auto &corner : corners)
     {
@@ -584,7 +596,7 @@ void CEditorMarkers::Icon(const Fvector &position, EIcon icon, u32 color, bool s
         v.a[0] = corner[0];
         v.a[1] = corner[1];
         v.a[2] = 0.38f * size;
-        v.a[3] = selected ? 1.f : 0.f;
+        v.a[3] = highlight;
         v.b[0] = float(icon % AtlasColumns) / AtlasColumns;
         v.b[1] = float(icon / AtlasColumns) / AtlasRows;
         v.b[2] = size;
@@ -592,6 +604,76 @@ void CEditorMarkers::Icon(const Fvector &position, EIcon icon, u32 color, bool s
         v.color = Faded(selected ? m_Accent : color);
         m_Icons.push_back(v);
     }
+}
+
+bool CEditorMarkers::UpdateHover(const Fvector2 &min, const Fvector2 &max, const Fvector2 &mouse, bool enabled, bool clicked)
+{
+    m_ViewMin = min;
+    m_ViewMax = max;
+    const float dt = ImGui::GetIO().DeltaTime;
+    const void *previous = m_Hovered.owner;
+    m_Hovered.owner = nullptr;
+    if (enabled)
+    {
+        const Fmatrix &m = EDevice.mFullTransform;
+        const float width = max.x - min.x, height = max.y - min.y, scale = EDevice.mProject._22 * height * 0.5f;
+        float nearest = flt_max;
+        for (const SPick &pick : m_Picks)
+        {
+            if (pick.alpha < 0.3f || (pick.owner == m_Blocked && ::GetTickCount() - m_BlockedTime < 350))
+                continue;
+            const Fvector &p = pick.position;
+            const float w = p.x * m._14 + p.y * m._24 + p.z * m._34 + m._44;
+            // Far dots and those right before the eye are dissolved
+            if (w < 0.6f || w > EDevice.RadiusRender * 0.8f || w >= nearest)
+                continue;
+            const float x = min.x + ((p.x * m._11 + p.y * m._21 + p.z * m._31 + m._41) / w * 0.5f + 0.5f) * width;
+            const float y = min.y + (0.5f - (p.x * m._12 + p.y * m._22 + p.z * m._32 + m._42) / w * 0.5f) * height;
+            float radius = 0.38f * pick.size * scale / w;
+            clamp(radius, 3.6f, 18.f * pick.size);
+            // Small dots are easier to hit, the hovered one does not slip away
+            const float reach = _max(radius, 7.f) + (pick.owner == previous ? 3.f : 1.f);
+            if (_sqr(mouse.x - x) + _sqr(mouse.y - y) > reach * reach)
+                continue;
+            nearest = w;
+            m_Hovered = pick;
+            m_Hovered.pixels = radius * 1.2f;
+        }
+    }
+    if (m_Hovered.owner && m_Hovered.owner != m_Highlight)
+    {
+        m_Highlight = m_Hovered.owner;
+        m_HighlightPhase = 0.f;
+    }
+    const float phase = ModernUI::Step(m_HighlightPhase, m_Hovered.owner ? 1.f : 0.f, 16.f);
+    if (phase != m_HighlightPhase)
+    {
+        m_HighlightPhase = phase;
+        UI->RedrawScene();
+    }
+    (void)dt;
+    if (clicked && enabled)
+    {
+        m_Clicked = m_Hovered.owner != nullptr;
+        m_EmptyClick = !m_Clicked;
+    }
+    return m_Hovered.owner != nullptr;
+}
+
+void CEditorMarkers::Block(const void *owner)
+{
+    m_Blocked = owner;
+    m_BlockedTime = ::GetTickCount();
+    m_Hovered.owner = nullptr;
+    m_Clicked = false;
+}
+
+bool CEditorMarkers::TakeClick(bool &empty)
+{
+    const bool clicked = m_Clicked;
+    empty = m_EmptyClick;
+    m_Clicked = m_EmptyClick = false;
+    return clicked;
 }
 
 void CEditorMarkers::Line(const Fvector &a, const Fvector &b, u32 color, float width)
@@ -681,7 +763,9 @@ void CEditorMarkers::Brackets(const Fmatrix &world, const Fvector &center, const
             const float side = (&size.x)[axis];
             if (side < EPS_L)
                 continue;
-            (&q.x)[axis] -= (&sign.x)[axis] * side * 0.24f;
+            // Corners of big boxes are not longer than those of houses
+            const float scale = Fvector().set(world.m[axis][0], world.m[axis][1], world.m[axis][2]).magnitude();
+            (&q.x)[axis] -= (&sign.x)[axis] * _min(side * 0.24f, 2.5f / _max(scale, EPS_L));
             world.transform_tiny(to, q);
             Line(from, to, color, 2.2f);
         }

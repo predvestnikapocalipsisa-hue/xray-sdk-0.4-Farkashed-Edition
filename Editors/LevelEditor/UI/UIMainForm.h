@@ -1,6 +1,7 @@
 #pragma once
 class UIStatusBar;
 class UIWelcome;
+class UIMarkerInfo;
 class UIMainForm : public XrUI
 {
 public:
@@ -22,6 +23,7 @@ private:
 	UILPropertiesFrom *m_Properties;
 	UIStatusBar       *m_StatusBar;
 	UIWelcome         *m_Welcome;
+	UIMarkerInfo      *m_MarkerInfo;
 
 private:
 	void DrawContextMenu();

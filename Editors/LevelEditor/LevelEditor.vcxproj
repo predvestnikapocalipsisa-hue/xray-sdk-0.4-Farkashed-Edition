@@ -163,6 +163,7 @@
     <ClCompile Include="UI\UIBigPreview.cpp" />
     <ClCompile Include="UI\UICommandPalette.cpp" />
     <ClCompile Include="UI\UIStatusBar.cpp" />
+    <ClCompile Include="UI\UIMarkerInfo.cpp" />
     <ClCompile Include="UI\UIWelcome.cpp" />
     <ClCompile Include="UI\Tools\UIAIMapTool.cpp" />
     <ClCompile Include="UI\Tools\UIDOTool.cpp" />
@@ -261,6 +262,7 @@
     <ClInclude Include="UI\UIBigPreview.h" />
     <ClInclude Include="UI\UICommandPalette.h" />
     <ClInclude Include="UI\UIStatusBar.h" />
+    <ClInclude Include="UI\UIMarkerInfo.h" />
     <ClInclude Include="UI\UIWelcome.h" />
     <ClInclude Include="Uitiletoolhelper.h" />
     <ClInclude Include="UI\converter_menu.h" />

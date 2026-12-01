@@ -50,6 +50,7 @@ void RenderObject(CCustomObject *object, int priority, bool strictB2F)
     {
         RCache.editor_fade = 1.f;
         Markers.SetAlpha(1.f);
+        Markers.SetOwner(nullptr);
         ELog.DlgMsg(mtError, "Please notify AlexMX!!! Critical error has occured in render routine!!! [Type B] - Tools: '%s' Object: '%s'", object->FParentTools->ClassName(), object->GetName());
     }
 }

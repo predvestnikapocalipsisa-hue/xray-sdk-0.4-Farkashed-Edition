@@ -42,6 +42,16 @@ public:
         float distance;
     };
 
+    // Icons of the last frame, they work as buttons
+    struct SPick
+    {
+        const void *owner;
+        Fvector position;
+        float size;
+        float alpha;
+        float pixels;
+    };
+
     CEditorMarkers();
     ~CEditorMarkers();
 
@@ -65,6 +75,18 @@ public:
     void Text(const Fvector &position, LPCSTR text, u32 color);
     // Visibility of everything added next
     void SetAlpha(float alpha) { m_Alpha = alpha; }
+    // Object which the next icons belong to
+    void SetOwner(const void *owner) { m_Owner = owner; }
+
+    // Called by the viewport. Returns true when there is a button under the cursor.
+    bool UpdateHover(const Fvector2 &min, const Fvector2 &max, const Fvector2 &mouse, bool enabled, bool clicked);
+    const SPick *Hovered() const { return m_Hovered.owner ? &m_Hovered : nullptr; }
+    // The button does not react for a while
+    void Block(const void *owner);
+    // A button was pressed, or the click was in an empty place
+    bool TakeClick(bool &empty);
+    const Fvector2 &ViewMin() const { return m_ViewMin; }
+    const Fvector2 &ViewMax() const { return m_ViewMax; }
 
     const xr_vector<SText> &Texts() const { return m_Texts; }
     u32 Accent() const { return m_Accent; }
@@ -127,6 +149,17 @@ private:
     u32 m_Accent;
     float m_Scale;
     float m_Alpha;
+    const void *m_Owner;
+    xr_vector<SPick> m_Picks;
+    SPick m_Hovered;
+    const void *m_Blocked;
+    u32 m_BlockedTime;
+    const void *m_Highlight; // keeps the phase while it fades
+    float m_HighlightPhase;
+    bool m_Clicked;
+    bool m_EmptyClick;
+    Fvector2 m_ViewMin;
+    Fvector2 m_ViewMax;
     bool m_Active;
     bool m_Failed;
 };

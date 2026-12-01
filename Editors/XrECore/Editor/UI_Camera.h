@@ -85,6 +85,8 @@ public:
     const Fvector &GetNormal() const { return m_CamMat.j; }
     const Fvector &GetDirection() const { return m_CamMat.k; }
     void FlyTo(const Fvector &hpb, const Fvector &pos);
+    // Looks at the point from the distance
+    void FlyAround(const Fvector &point, const Fvector &direction, float distance);
     void StopFly() { m_FlyTime = 1.f; }
     void Set(float h, float p, float b, float x, float y, float z);
     void Set(const Fvector &hpb, const Fvector &pos);
