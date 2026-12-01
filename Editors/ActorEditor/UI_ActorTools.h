@@ -353,7 +353,6 @@ public:
     void CreatePhysicsWorld();
     void DestroyPhysicsWorld();
 
-    virtual bool GetSelectionPosition(Fmatrix &result);
 
     // commands
     CCommandVar CommandClear(CCommandVar p1, CCommandVar p2);

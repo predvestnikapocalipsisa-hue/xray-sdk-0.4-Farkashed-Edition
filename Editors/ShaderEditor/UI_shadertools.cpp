@@ -339,12 +339,6 @@ void CShaderTool::OnItemFocused(ListItem *items)
 	ExecCommand(COMMAND_UPDATE_PROPERTIES);
 }
 
-bool CShaderTool::GetSelectionPosition(Fmatrix &result)
-{
-	result = Fidentity;
-	return true;
-}
-
 //------------------------------------------------------------------------------
 
 xr_string CShaderTool::DiscordDocument()

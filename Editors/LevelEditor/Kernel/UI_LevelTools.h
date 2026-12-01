@@ -144,7 +144,6 @@ public:
 
     void ShowObjectList();
     void MoveToCursor();
-    virtual bool GetSelectionPosition(Fmatrix &result);
 
     // commands
     CCommandVar CommandChangeTarget(CCommandVar p1, CCommandVar p2);

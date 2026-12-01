@@ -68,7 +68,7 @@
     <ClInclude Include="SDKMessageBox.h" />
     <ClInclude Include="SDKBackdrop.h" />
     <ClInclude Include="SDKLoading.h" />
-    <ClInclude Include="SDKProgressBar.h" />
+    <ClInclude Include="SDKPanel.h" />
   </ItemGroup>
   <ItemGroup>
     <Natvis Include="imgui.natvis" />

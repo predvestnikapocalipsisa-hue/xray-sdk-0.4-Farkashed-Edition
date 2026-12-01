@@ -1023,12 +1023,6 @@ void CParticleTool::FillObjectPrefs()
     m_ObjectProps->AssignItems(items);
 }
 
-bool CParticleTool::GetSelectionPosition(Fmatrix &result)
-{
-    result = m_Transform;
-    return true;
-}
-
 xr_string CParticleTool::DiscordDocument()
 {
     if (m_EditMode == emGroup && m_LibPGD && m_LibPGD->m_Name.size())

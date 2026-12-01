@@ -4,6 +4,7 @@
 #include "imgui_impl_win32.h"
 #include "imgui_internal.h"
 #include "ModernUI.h"
+#include "SDKPanel.h"
 #include "MediaPlayer.h"
 #include "../../Launcher/DiscordPresence.h"
 #include "../../Launcher/UpdateBridge.h"
@@ -147,53 +148,74 @@ namespace
         }
     };
 
+    // The look is shared with the launcher, dialogs and the loading window
     void DrawAbout()
     {
+        using SDKBackdrop::Color;
         if (aboutRequested) { ImGui::OpenPopup("About X-Ray SDK"); aboutRequested = false; }
-        const float dpi = uiScale;
-        ImGuiViewport* viewport = ImGui::GetMainViewport();
-        ImGui::SetNextWindowPos(viewport->GetCenter(),ImGuiCond_Appearing,ImVec2(.5f,.5f));
-        ImGui::SetNextWindowSize(ImVec2(510.f*dpi,390.f*dpi));
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding,16.f*dpi);
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,ImVec2(28.f*dpi,18.f*dpi));
-        const bool visible = ImGui::BeginPopupModal("About X-Ray SDK",nullptr,
-            ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings);
-        ImGui::PopStyleVar(2);
-        if (!visible) return;
+        // The height follows from the contents, the picture has wide transparent margins
+        const float panelWidth = 580.f, padding = 28.f, logoWidth = 400.f, logoTop = 34.f;
+        const float linkWidth = 172.f, linkHeight = 36.f, linkGap = 10.f, gap = 14.f, footer = 56.f;
+        const float cardTop = std::floor(logoTop+logoWidth/aboutLogoAspect*.86f+gap);
+        const float cardHeight = linkHeight*3.f+linkGap*2.f;
+        static SDKUI::Panel panel;
+        if (!panel.Begin("About X-Ray SDK",panelWidth,cardTop+cardHeight+20.f+footer,uiScale)) return;
         static const LauncherBuildInfo info;
-        const unsigned imageWidth = ImMax(1u,unsigned(ImMin(410.f*dpi,ImGui::GetContentRegionAvail().x)+.5f));
-        PrepareAboutLogo(imageWidth);
-        const ImVec2 windowPos = ImGui::GetWindowPos();
-        ImGui::SetCursorScreenPos(ImVec2(std::floor(windowPos.x+(ImGui::GetWindowWidth()-imageWidth)*.5f),
-            std::floor(ImGui::GetCursorScreenPos().y)));
-        if (aboutLogo) ImGui::Image(aboutLogo,ImVec2(float(aboutLogoWidth),float(aboutLogoHeight)));
-        else { ImGui::TextUnformatted("X-RAY SDK / FARKASHED EDITION"); ImGui::Dummy(ImVec2(0,130.f*dpi)); }
-        ImGui::Spacing();
-        if (ImGui::BeginTable("About information",2,ImGuiTableFlags_SizingStretchProp))
+        const float s = panel.s;
+        const ImVec2 min = panel.min, max = panel.max;
+        const ImVec4 ink = panel.ink, accent = panel.accent;
+        ImDrawList* draw = ImGui::GetWindowDrawList();
+        panel.Background(accent,250.f,54);
+
+        // ---- logo
+        PrepareAboutLogo(ImMax(1u,unsigned(logoWidth*s+.5f)));
+        const float logoAppear = panel.Appear(.05f);
+        if (aboutLogo)
         {
-            ImGui::TableSetupColumn("Build",ImGuiTableColumnFlags_WidthStretch,.62f);
-            ImGui::TableSetupColumn("Links",ImGuiTableColumnFlags_WidthStretch,.38f);
-            ImGui::TableNextRow(); ImGui::TableNextColumn();
-            ImGui::TextDisabled("X-Ray SDK"); ImGui::Spacing();
-            ImGui::TextDisabled("VERSION: %s",info.version.c_str());
-            ImGui::TextDisabled("DATE: %s",info.date.c_str());
-            ImGui::TextDisabled("HASH: %s",info.hash.c_str());
-            ImGui::TextDisabled("BRANCH: %s",info.branch.c_str());
-            ImGui::TableNextColumn();
-            if (ImGui::Button("Support")) ShellExecuteW(nullptr,L"open",L"https://t.me/+nIwAehu-AX8xMjRi",nullptr,nullptr,SW_SHOWNORMAL);
-            if (ImGui::Button("GitHub")) ShellExecuteW(nullptr,L"open",L"https://github.com/predvestnikapocalipsisa-hue/xray-sdk-0.4-Farkashed-Edition",nullptr,nullptr,SW_SHOWNORMAL);
-            if (ImGui::Button("Check Updates") && !SDKUpdates::Open(FarkashedLauncher::ModuleDirectory()))
-                SDKDialogs::Notify("Cannot open SDK updater.", "SDK updates", MB_OK | MB_ICONERROR);
-            ImGui::EndTable();
+            const ImVec2 p(std::floor(min.x+(panel.size.x-aboutLogoWidth)*.5f),min.y+logoTop*s+std::sin(panel.time*1.3f)*2.f*s+(1.f-logoAppear)*14.f*s);
+            draw->AddImage(aboutLogo,p,ImVec2(p.x+aboutLogoWidth,p.y+aboutLogoHeight),ImVec2(0,0),ImVec2(1,1),Color(ImVec4(1,1,1,1),logoAppear));
         }
-        const char* credits = "Credits: TSMP, Red Panda, Lunar, Zarya";
-        ImGui::SetCursorPosX((ImGui::GetWindowWidth()-ImGui::CalcTextSize(credits).x)*.5f);
-        ImGui::TextDisabled("%s",credits);
-        const float closeWidth = 100.f*dpi;
-        ImGui::SetCursorPosY(ImMax(ImGui::GetCursorPosY(),ImGui::GetWindowHeight()-18.f*dpi-ImGui::GetFrameHeight()));
-        ImGui::SetCursorPosX((ImGui::GetWindowWidth()-closeWidth)*.5f);
-        if (ImGui::Button("Close",ImVec2(closeWidth,0)) || ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
-        ImGui::EndPopup();
+        else
+        {
+            const char* name = "X-RAY SDK / FARKASHED EDITION";
+            SDKUI::Text(ImVec2((min.x+max.x-SDKUI::TextWidth(name,22.f*s))*.5f,min.y+120.f*s),22.f*s,ink,logoAppear,name);
+        }
+
+        // ---- build
+        const float cardAppear = panel.Appear(.15f);
+        const ImVec2 cardMin(min.x+padding*s-(1.f-cardAppear)*22.f*s,min.y+cardTop*s);
+        const ImVec2 cardMax(cardMin.x+(panelWidth-padding*2.f-linkWidth-gap)*s,cardMin.y+cardHeight*s);
+        draw->AddRectFilled(cardMin,cardMax,Color(SDKBackdrop::Mix(panel.base,ink,.04f),.72f*cardAppear),12.f*s);
+        draw->AddRect(cardMin,cardMax,Color(ink,.10f*cardAppear),12.f*s);
+        const char* labels[] = { "Version","Date","Hash","Branch" };
+        const std::string* values[] = { &info.version,&info.date,&info.hash,&info.branch };
+        const float rowHeight = (cardHeight-20.f)*s/4.f;
+        const ImVec4 clip(cardMin.x,cardMin.y,cardMax.x-14.f*s,cardMax.y);
+        for (int i=0;i<4;++i)
+        {
+            const float y = cardMin.y+10.f*s+rowHeight*i;
+            SDKUI::Text(ImVec2(cardMin.x+16.f*s,y+(rowHeight-14.f*s)*.5f),14.f*s,ink,.5f*cardAppear,labels[i]);
+            SDKUI::Text(ImVec2(cardMin.x+92.f*s,y+(rowHeight-15.f*s)*.5f),15.f*s,i ? ink : accent,cardAppear,values[i]->c_str(),&clip);
+        }
+
+        // ---- links
+        const ImVec2 linkSize(linkWidth*s,linkHeight*s);
+        const float linkX = max.x-(padding+linkWidth)*s, linkY = min.y+cardTop*s, linkStep = (linkHeight+linkGap)*s;
+        if (panel.Button("Support","Support",ImVec2(linkX,linkY),linkSize,false,panel.Appear(.2f)))
+            ShellExecuteW(nullptr,L"open",L"https://t.me/+nIwAehu-AX8xMjRi",nullptr,nullptr,SW_SHOWNORMAL);
+        if (panel.Button("GitHub","GitHub",ImVec2(linkX,linkY+linkStep),linkSize,false,panel.Appear(.27f)))
+            ShellExecuteW(nullptr,L"open",L"https://github.com/predvestnikapocalipsisa-hue/xray-sdk-0.4-Farkashed-Edition",nullptr,nullptr,SW_SHOWNORMAL);
+        if (panel.Button("Check Updates","Refresh",ImVec2(linkX,linkY+linkStep*2.f),linkSize,false,panel.Appear(.34f)) && !SDKUpdates::Open(FarkashedLauncher::ModuleDirectory()))
+            SDKDialogs::Notify("Cannot open SDK updater.", "SDK updates", MB_OK | MB_ICONERROR);
+
+        // ---- footer
+        const float footerY = panel.Footer(footer);
+        SDKUI::Text(ImVec2(min.x+padding*s,footerY+(footer-14.f)*s*.5f),14.f*s,ink,.55f*panel.Appear(.3f),"Credits: TSMP, Red Panda, Lunar, Zarya");
+        const ImVec2 closeSize(110.f*s,34.f*s);
+        bool close = panel.Button("Close",nullptr,ImVec2(max.x-padding*s-closeSize.x,footerY+(footer*s-closeSize.y)*.5f),closeSize,true);
+        close |= panel.Caption("About",true);
+        if (close || ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
+        panel.End(accent);
     }
 
     void ApplyUIScale()

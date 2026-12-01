@@ -198,7 +198,6 @@ public:
 
     bool Validate(bool bMsg);
 
-    virtual bool GetSelectionPosition(Fmatrix &result);
 
     CCommandVar Compact(CCommandVar p1, CCommandVar p2);
     CCommandVar CreateGroupFromSelected(CCommandVar p1, CCommandVar p2);

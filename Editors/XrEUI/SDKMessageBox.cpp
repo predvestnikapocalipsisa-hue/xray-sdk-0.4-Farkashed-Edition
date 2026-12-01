@@ -6,7 +6,6 @@
 #include "stdafx.h"
 #endif
 #include "SDKMessageBox.h"
-#include "SDKProgressBar.h"
 #include "SDKBackdrop.h"
 #include "SDKLoading.h"
 #include "ModernUI.h"
