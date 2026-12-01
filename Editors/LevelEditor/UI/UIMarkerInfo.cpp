@@ -63,7 +63,7 @@ void UIMarkerInfo::Fly(CCustomObject *object)
 	// Looking along the ground or straight down shows nothing
 	direction.y = clampr(direction.y, -0.75f, 0.1f);
 	direction.normalize_safe();
-	EDevice.m_Camera.FlyAround(center, direction, clampr(radius * 2.6f, 2.5f, 30.f));
+	EDevice.m_Camera.FlyAround(center, direction, clampr(radius * 2.8f, 4.f, 30.f));
 }
 
 void UIMarkerInfo::Open(CCustomObject *object)

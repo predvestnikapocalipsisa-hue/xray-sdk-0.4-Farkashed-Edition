@@ -539,7 +539,6 @@ void CEditorMarkers::Begin(IDirect3DTexture9 *depth, u32 width, u32 height)
     m_Alpha = 1.f;
     m_Owner = nullptr;
     m_Active = CreateDevice();
-    if (strstr(GetCommandLineA(), "-old_markers")) m_Active = false; //DBG
     if (!m_Active)
         return;
     m_Lines.clear();
@@ -610,7 +609,6 @@ bool CEditorMarkers::UpdateHover(const Fvector2 &min, const Fvector2 &max, const
 {
     m_ViewMin = min;
     m_ViewMax = max;
-    const float dt = ImGui::GetIO().DeltaTime;
     const void *previous = m_Hovered.owner;
     m_Hovered.owner = nullptr;
     if (enabled)
@@ -651,7 +649,6 @@ bool CEditorMarkers::UpdateHover(const Fvector2 &min, const Fvector2 &max, const
         m_HighlightPhase = phase;
         UI->RedrawScene();
     }
-    (void)dt;
     if (clicked && enabled)
     {
         m_Clicked = m_Hovered.owner != nullptr;
