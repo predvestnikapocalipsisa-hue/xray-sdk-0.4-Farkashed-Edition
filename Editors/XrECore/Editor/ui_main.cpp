@@ -2,6 +2,7 @@
 
 #include "stdafx.h"
 #pragma hdrstop
+#include <mmsystem.h>
 
 #include "xr_input.h"
 #include "UI_ToolsCustom.h"
@@ -29,6 +30,7 @@ TUI::TUI()
     m_AppClosed = false;
     m_RenderPaused = false;
     m_ViewportScale = 1.5f;
+    m_FrameLimit = 0;
     m_ShowRenderError = false;
     m_bAppActive = false;
     m_bReady = false;
@@ -580,6 +582,41 @@ void TUI::OnFrame()
     // Progress
     ProgressDraw();
 }
+void TUI::LimitFrameRate()
+{
+    // Nothing is rendered in the background, do not spin there.
+    if (!m_bAppActive)
+    {
+        Sleep(10);
+        return;
+    }
+    if (!m_FrameLimit)
+        return;
+
+    static const s64 frequency = [] { LARGE_INTEGER v; QueryPerformanceFrequency(&v); return s64(v.QuadPart); }();
+    static s64 next = 0;
+    LARGE_INTEGER now;
+    QueryPerformanceCounter(&now);
+    const s64 period = frequency / m_FrameLimit;
+    if (next > now.QuadPart)
+    {
+        // Default timer granularity is 15.6 ms: sleep with 1 ms granularity, spin the remainder.
+        const s64 ms = (next - now.QuadPart) * 1000 / frequency;
+        if (ms > 2)
+        {
+            timeBeginPeriod(1);
+            Sleep(DWORD(ms - 2));
+            timeEndPeriod(1);
+        }
+        do
+        {
+            YieldProcessor();
+            QueryPerformanceCounter(&now);
+        } while (next > now.QuadPart);
+    }
+    next = _max(next + period, s64(now.QuadPart));
+}
+
 bool TUI::Idle()
 {
     VERIFY(m_bReady);
@@ -620,8 +657,15 @@ bool TUI::Idle()
         RealResetUI();
 
     pInput->OnFrame();
-    Sleep(1);
-    UpdateDiscordPresence();
+    LimitFrameRate();
+    // Strings for the presence are rebuilt on every call; Discord polls them 4 times per second.
+    static u32 nextPresenceUpdate = 0;
+    const u32 presenceTime = ::GetTickCount();
+    if (int(presenceTime - nextPresenceUpdate) >= 0)
+    {
+        nextPresenceUpdate = presenceTime + 250;
+        UpdateDiscordPresence();
+    }
 
     // Tools may also use renderer resources; keep them paused until a pending
     // reset succeeds, while continuing to dispatch window messages above.

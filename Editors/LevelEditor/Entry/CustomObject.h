@@ -170,6 +170,8 @@ public:
 
     virtual bool IsRender();
     virtual void Render(int priority, bool strictB2F);
+    // Mask of passes (see CEditableObject::RenderPass) worth calling Render() for
+    virtual u8 RenderPasses() { return 0xFF; }
     void RenderRoot(int priority, bool strictB2F);
     virtual void OnFrame();
     virtual void OnUpdateTransform();

@@ -8,30 +8,44 @@ doug_lea_allocator g_render_lua_allocator(s_fake_array, s_arena_size, "render:lu
 doug_lea_allocator g_render_lua_allocator(0, 0, "render:lua");
 #endif // #ifdef USE_ARENA_ALLOCATOR
 
-#define RENDER_OBJECT(P, B)                                                                                                                                                                                \
-    {                                                                                                                                                                                                      \
-        try                                                                                                                                                                                                \
-        {                                                                                                                                                                                                  \
-            (N->val)->RenderRoot(P, B);                                                                                                                                                                    \
-        }                                                                                                                                                                                                  \
-        catch (...)                                                                                                                                                                                        \
-        {                                                                                                                                                                                                  \
-            ELog.DlgMsg(mtError, "Please notify AlexMX!!! Critical error has occured in render routine!!! [Type B] - Tools: '%s' Object: '%s'", (N->val)->FParentTools->ClassName(), (N->val)->GetName()); \
-        }                                                                                                                                                                                                  \
-    }
-
-void object_Normal_0(EScene::mapObject_Node *N)
+namespace
 {
-    RENDER_OBJECT(0, false);
+struct SRenderItem
+{
+    float distance;
+    u32 passes;
+    CCustomObject *object;
+};
+
+void RenderObject(CCustomObject *object, int priority, bool strictB2F)
+{
+    try
+    {
+        object->RenderRoot(priority, strictB2F);
+    }
+    catch (...)
+    {
+        ELog.DlgMsg(mtError, "Please notify AlexMX!!! Critical error has occured in render routine!!! [Type B] - Tools: '%s' Object: '%s'", object->FParentTools->ClassName(), object->GetName());
+    }
 }
-void object_Normal_1(EScene::mapObject_Node *N) { RENDER_OBJECT(1, false); }
-void object_Normal_2(EScene::mapObject_Node *N) { RENDER_OBJECT(2, false); }
-void object_Normal_3(EScene::mapObject_Node *N) { RENDER_OBJECT(3, false); }
-//------------------------------------------------------------------------------
-void object_StrictB2F_0(EScene::mapObject_Node *N) { RENDER_OBJECT(0, true); }
-void object_StrictB2F_1(EScene::mapObject_Node *N) { RENDER_OBJECT(1, true); }
-void object_StrictB2F_2(EScene::mapObject_Node *N) { RENDER_OBJECT(2, true); }
-void object_StrictB2F_3(EScene::mapObject_Node *N) { RENDER_OBJECT(3, true); }
+
+// opaque: front to back, blended: back to front
+void RenderObjects(const xr_vector<SRenderItem> &items, int priority)
+{
+    const u32 normal = 1 << CEditableObject::RenderPass(priority, false);
+    for (auto it = items.begin(); it != items.end(); ++it)
+        if (it->passes & normal)
+            RenderObject(it->object, priority, false);
+}
+
+void RenderObjectsB2F(const xr_vector<SRenderItem> &items, int priority)
+{
+    const u32 strict = 1 << CEditableObject::RenderPass(priority, true);
+    for (auto it = items.rbegin(); it != items.rend(); ++it)
+        if (it->passes & strict)
+            RenderObject(it->object, priority, true);
+}
+}
 //------------------------------------------------------------------------------
 
 #define RENDER_SCENE_TOOLS(P, B)                                                                                                                              \
@@ -122,6 +136,8 @@ void EScene::Render(const Fmatrix &camera)
     }
 
     // insert objects
+    static xr_vector<SRenderItem> items;
+    items.clear();
     {
         SceneOToolsIt t_it = object_tools.begin();
         SceneOToolsIt t_end = object_tools.end();
@@ -135,47 +151,49 @@ void EScene::Render(const Fmatrix &camera)
                 if ((*o_it)->Visible() && (*o_it)->IsRender())
                 {
                     float distSQ = EDevice.vCameraPosition.distance_to_sqr((*o_it)->FPosition);
-                    mapRenderObjects.insertInAnyWay(distSQ, *o_it);
+                    items.push_back({ distSQ, (*o_it)->RenderPasses(), *o_it });
                 }
             }
         }
     }
 
+    std::stable_sort(items.begin(), items.end(), [](const SRenderItem &a, const SRenderItem &b) { return a.distance < b.distance; });
+
     // priority #0
     // normal
-    mapRenderObjects.traverseLR(object_Normal_0);
+    RenderObjects(items, 0);
     RENDER_SCENE_TOOLS(0, false);
     // alpha
-    mapRenderObjects.traverseRL(object_StrictB2F_0);
+    RenderObjectsB2F(items, 0);
     RENDER_SCENE_TOOLS(0, true);
 
     // priority #1
     // normal
-    mapRenderObjects.traverseLR(object_Normal_1);
+    RenderObjects(items, 1);
     RENDER_SCENE_TOOLS(1, false);
     // alpha
-    mapRenderObjects.traverseRL(object_StrictB2F_1);
+    RenderObjectsB2F(items, 1);
     RENDER_SCENE_TOOLS(1, true);
     // priority #2
     // normal
-    mapRenderObjects.traverseLR(object_Normal_2);
+    RenderObjects(items, 2);
     RENDER_SCENE_TOOLS(2, false);
     // alpha
-    mapRenderObjects.traverseRL(object_StrictB2F_2);
+    RenderObjectsB2F(items, 2);
     RENDER_SCENE_TOOLS(2, true);
     // priority #3
     // normal
-    mapRenderObjects.traverseLR(object_Normal_3);
+    RenderObjects(items, 3);
     RENDER_SCENE_TOOLS(3, false);
     // alpha
-    mapRenderObjects.traverseRL(object_StrictB2F_3);
+    RenderObjectsB2F(items, 3);
     RENDER_SCENE_TOOLS(3, true);
 
     // render snap
     if (!LUI->IsInGame()) RenderSnapList();
 
     // clear
-    mapRenderObjects.clear();
+    items.clear();
 
     SceneMToolsIt s_it = scene_tools.begin();
     SceneMToolsIt s_end = scene_tools.end();

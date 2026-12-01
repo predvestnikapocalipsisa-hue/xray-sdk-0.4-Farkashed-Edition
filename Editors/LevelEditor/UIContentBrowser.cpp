@@ -18,6 +18,7 @@ UIContentBrowser::UIContentBrowser()
     , m_View(CBV_ALL)
     , m_ViewDirty(false)
     , m_CacheNeedsAssign(false)
+    , m_GridDirty(true)
 {
     m_SearchBuf[0] = 0;
     m_ObjectList = xr_new<UIItemListForm>();
@@ -156,8 +157,10 @@ void UIContentBrowser::AddCachedItem(const char* key, int flags, LPVOID data)
 
 void UIContentBrowser::ApplyView()
 {
+    m_GridDirty = true;
     if (m_CacheNeedsAssign)
     {
+        m_GridItems.clear();
         ListItemsVec items;
         for (const CachedItem& entry : m_CachedItems)
             LHelper().CreateItem(items, entry.key.c_str(), 0, entry.flags, entry.data);
@@ -283,6 +286,43 @@ void UIContentBrowser::DrawBreadcrumb()
 }
 
 // â"€â"€ tile grid â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
+void UIContentBrowser::UpdateGridItems(const char* filter)
+{
+    const char* folder = filter ? filter : "";
+    if (!m_GridDirty && m_GridFilter == folder && m_GridSearch == m_SearchBuf)
+        return;
+    m_GridDirty = false;
+    m_GridFilter = folder;
+    m_GridSearch = m_SearchBuf;
+    m_GridItems.clear();
+
+    const size_t plen = strlen(folder);
+    // m_SearchBuf is UTF-8, item names are CP1251
+    const xr_string query = UTF8ToLower(m_SearchBuf);
+    for (ListItem* item : m_ObjectList->GetItems())
+    {
+        if (!item->Visible()) continue;
+
+        const char* key = item->Key();
+        const char* name = key ? key : "";
+        if (plen)
+        {
+            if (strncmp(name, folder, plen) != 0)          continue;
+            if (name[plen] != '\\')                        continue;
+            if (strchr(name + plen + 1, '\\') != nullptr) continue;
+        }
+        if (!query.empty())
+        {
+            const char* lbl = strrchr(name, '\\');
+            lbl = lbl ? lbl + 1 : name;
+            const xr_string nameUtf8 = XrUIManager::ConvertCP1251ToUTF8(lbl);
+            if (UTF8ToLower(nameUtf8.c_str()).find(query) == xr_string::npos)
+                continue;
+        }
+        m_GridItems.push_back(item);
+    }
+}
+
 void UIContentBrowser::DrawTileGridCustom()
 {
     const float tileSize = kBaseTile * m_TileScale;
@@ -294,43 +334,21 @@ void UIContentBrowser::DrawTileGridCustom()
     const float avail = ImGui::GetContentRegionAvail().x;
     const int   cols = std::max(1, (int)(avail / cellW));
     const char* filter = m_FolderHelper.CurrentFilter();
-    bool doSearch = m_SearchBuf[0] != 0;
+    UpdateGridItems(filter);
 
     ImDrawList* dl = ImGui::GetWindowDrawList();
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(2, 2));
 
-    int col = 0;
-    for (ListItem* item : m_ObjectList->GetItems())
+    const int count = int(m_GridItems.size());
+    ImGuiListClipper clipper;
+    clipper.Begin((count + cols - 1) / cols, cellH + ImGui::GetStyle().ItemSpacing.y);
+    bool rebuilt = false;
+    while (!rebuilt && clipper.Step())
+    for (int index = clipper.DisplayStart * cols; index < _min(clipper.DisplayEnd * cols, count); ++index)
     {
-        if (!item->Visible()) continue;
-
+        ListItem* item = m_GridItems[index];
         const char* key = item->Key();
         const char* name = key ? key : "";
-
-        if (filter && filter[0])
-        {
-            size_t plen = strlen(filter);
-            if (strncmp(name, filter, plen) != 0)         continue;
-            if (name[plen] != '\\')                        continue;
-            if (strchr(name + plen + 1, '\\') != nullptr) continue;
-        }
-
-        // â"€â"€ ÐšÐ¾Ñ€Ñ€ÐµÐºÑ‚Ð½Ñ‹Ð¹ Ð¿Ð¾Ð¸ÑÐº Ñ Ð¿Ð¾Ð´Ð´ÐµÑ€Ð¶ÐºÐ¾Ð¹ ÐºÐ¸Ñ€Ð¸Ð»Ð»Ð¸Ñ†Ñ‹ UTF-8 â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
-        if (doSearch)
-        {
-            const char* lbl = strrchr(name, '\\');
-            lbl = lbl ? lbl + 1 : name;
-
-            // ÐšÐ¾Ð½Ð²ÐµÑ€Ñ‚Ð¸Ñ€ÑƒÐµÐ¼ Ð¸Ð¼Ñ Ð¿Ñ€ÐµÐ´Ð¼ÐµÑ‚Ð° Ð¸Ð· CP1251 Ð² UTF-8
-            xr_string nameUtf8 = XrUIManager::ConvertCP1251ToUTF8(lbl);
-
-            // ÐŸÐµÑ€ÐµÐ²Ð¾Ð´Ð¸Ð¼ Ð¾Ð±Ðµ ÑÑ‚Ñ€Ð¾ÐºÐ¸ Ð² lower case Ñ Ð¿Ð¾Ð´Ð´ÐµÑ€Ð¶ÐºÐ¾Ð¹ UTF-8 ÐºÐ¸Ñ€Ð¸Ð»Ð»Ð¸Ñ†Ñ‹
-            xr_string s = UTF8ToLower(nameUtf8.c_str());
-            xr_string q = UTF8ToLower(m_SearchBuf); // m_SearchBuf Ð¿Ñ€Ð¸Ñ…Ð¾Ð´Ð¸Ñ‚ Ð¾Ñ‚ ImGui ÑƒÐ¶Ðµ Ð² UTF-8
-
-            if (s.find(q) == xr_string::npos)
-                continue;
-        }
 
         const ListItemsVec& sel = m_ObjectList->m_SelectedItems;
         bool selected = (!sel.empty() && sel.back() == item) || item->selected;
@@ -444,9 +462,9 @@ void UIContentBrowser::DrawTileGridCustom()
         }
 
 
-        col++;
-        if (col < cols) ImGui::SameLine();
-        else            col = 0;
+        // A click may rebuild the list.
+        if (m_GridDirty) { rebuilt = true; break; }
+        if ((index + 1) % cols && index + 1 < count) ImGui::SameLine();
     }
     if (m_ViewDirty) ApplyView();
     ImGui::PopStyleVar();

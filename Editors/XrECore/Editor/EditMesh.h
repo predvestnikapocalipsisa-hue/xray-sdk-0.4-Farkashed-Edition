@@ -415,7 +415,7 @@ public:
 #endif
 
 	// render routine
-	void Render(const Fmatrix &parent, CSurface *S);
+	void Render(const Fmatrix &parent, CSurface *S, bool cull = true);
 	void RenderSkeleton(const Fmatrix &parent, CSurface *S);
 	void RenderList(const Fmatrix &parent, u32 color, bool bEdge, IntVec &fl);
 	void RenderSelection(const Fmatrix &parent, CSurface *s, u32 color);

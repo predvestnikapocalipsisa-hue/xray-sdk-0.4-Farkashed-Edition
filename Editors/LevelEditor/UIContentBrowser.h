@@ -70,6 +70,13 @@ private:
     xr_vector<CachedItem> m_CachedItems;
     bool m_ViewDirty;
     bool m_CacheNeedsAssign;
+
+    // Items passing the folder/search/view filters, rebuilt only when one of them changes.
+    void UpdateGridItems(const char* filter);
+    xr_vector<ListItem*> m_GridItems;
+    xr_string m_GridFilter;
+    xr_string m_GridSearch;
+    bool m_GridDirty;
     xr_vector<xr_string> m_RecentItems;
     xr_vector<xr_string> m_FavoriteItems;
 };

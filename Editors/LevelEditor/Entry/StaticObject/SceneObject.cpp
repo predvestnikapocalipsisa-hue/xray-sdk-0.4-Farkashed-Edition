@@ -95,6 +95,12 @@ bool CSceneObject::IsRender()
     return inherited::IsRender();
 }
 
+u8 CSceneObject::RenderPasses()
+{
+    // Selection, pivot and motion path are drawn in additional passes.
+    return Selected() || !m_pReference ? 0xFF : m_pReference->RenderPasses();
+}
+
 void CSceneObject::Render(int priority, bool strictB2F)
 {
     inherited::Render(priority, strictB2F);

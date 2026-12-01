@@ -146,7 +146,15 @@ void UITopBarForm::Draw()
             if (ImGui::MenuItem("Free fly")) ClickCameraF();
             ImGui::EndPopup();
         }
-        const int selected = Scene->SelectionCount(true, OBJCLASS_DUMMY);
+        // Walks every object and AI node of the level: refresh a few times per second.
+        static int selected = 0;
+        static u32 nextSelectionUpdate = 0;
+        const u32 selectionTime = ::GetTickCount();
+        if (int(selectionTime - nextSelectionUpdate) >= 0)
+        {
+            nextSelectionUpdate = selectionTime + 150;
+            selected = Scene->SelectionCount(true, OBJCLASS_DUMMY);
+        }
         if (selected > 0)
         {
             ImGui::SameLine(0,12);
