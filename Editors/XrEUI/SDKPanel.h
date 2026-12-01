@@ -64,7 +64,6 @@ namespace SDKUI
                 light = ImVec2(.5f, .3f);
             }
             const ImGuiStyle& style = ImGui::GetStyle();
-            const ImGuiIO& io = ImGui::GetIO();
             motion = style.MotionSpeed > 0.f;
             elapsed = float(ImGui::GetTime() - opened);
             time = motion ? elapsed : 0.f;
