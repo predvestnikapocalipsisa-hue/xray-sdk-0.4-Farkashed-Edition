@@ -202,7 +202,7 @@ namespace SDKUI
                 if (right > finish.x) right = finish.x;
                 if (right - left < h) return;
             }
-            SDKBackdrop::Glow(draw, ImVec2(measured ? right : (left + right) * .5f, pos.y + h * .5f), (measured ? 22.f : 34.f) * s, accent, .5f);
+            SDKBackdrop::Glow(draw, ImVec2(measured ? right : (left + right) * .5f, pos.y + h * .5f), 22.f * s, accent, .5f);
             draw->AddRectFilled(ImVec2(left, pos.y), ImVec2(right, finish.y), Color(accent), h * .5f);
             if (!measured || !motion || right - left < h * 2.f) return;
             const float run = std::fmod(time * .7f, 1.f) * 1.5f - .25f, center = left + (right - left) * run, half = 46.f * s;

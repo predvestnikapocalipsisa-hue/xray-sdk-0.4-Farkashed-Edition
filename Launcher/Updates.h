@@ -152,7 +152,7 @@ namespace SDKUpdates
             ModernUI::DrawPath(ModernUI::IconPath(look.icon),ImVec2(center.x-glyph*.5f,center.y-glyph*.5f),glyph,Color(tint,appear),draw);
             const float textX=min.x+(padding+plate+16.f)*s;
             SDKUI::Text(ImVec2(textX+shift,min.y+65.f*s),21.f*s,panel.ink,appear,look.title);
-            const std::string installed="Installed version: "+(localVersion.empty() ? std::string("unknown") : localVersion);
+            const std::string installed=std::string(phase=="done" ? "Previous version: " : "Installed version: ")+(localVersion.empty() ? std::string("unknown") : localVersion);
             SDKUI::Text(ImVec2(textX+shift,min.y+94.f*s),14.f*s,panel.ink,.5f*appear,installed.c_str());
 
             // ---- message, a long one scrolls in its own place
