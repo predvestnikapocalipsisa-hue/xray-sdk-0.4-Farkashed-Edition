@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../../../XrECore/Editor/EditorMarkers.h"
 
 #define CPSOBJECT_VERSION 0x0013
 
@@ -114,11 +115,14 @@ void EParticlesObject::Render(int priority, bool strictB2F)
             {
                 // draw emitter
                 EDevice.SetShader(EDevice.m_WireShader);
-                if (!Selected())
+                if (Markers.IsActive())
+                    Markers.Icon(GetPosition(), CEditorMarkers::icParticles, 0xFFFF9A52, !!Selected(), 0.f, 0.9f);
+                else if (!Selected())
                     DU_impl.DrawCross(GetPosition(), 0.30f, 0.1f, 0.3f, 0.3f, 0.3f, 0.3f, 0xFFFFEBAA, false);
 
                 Fvector p = GetPosition();
-                DU_impl.DrawRomboid(p, 0.1f, 0x0AFFEBAA);
+                if (!Markers.IsActive())
+                    DU_impl.DrawRomboid(p, 0.1f, 0x0AFFEBAA);
                 if (Selected())
                 {
                     Fbox bb;

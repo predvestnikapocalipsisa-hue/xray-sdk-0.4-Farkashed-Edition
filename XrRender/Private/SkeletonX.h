@@ -56,6 +56,15 @@ protected:
 		u32 RMS_bonecount; // skinning, maximal bone ID
 	};
 
+#ifdef _EDITOR
+	// Vertices of a pose which does not change are skinned once
+	IDirect3DVertexBuffer9 *skin_vb;
+	u32 skin_vb_count;
+	u32 skin_stable;
+	xr_vector<Fmatrix> skin_pose;
+	bool _Skin(void *dest, u32 vCount);
+	bool _Render_cached(ref_geom &hGeom, u32 vCount, u32 iOffset, u32 pCount);
+#endif
 	void _Copy(CSkeletonX *V);
 	void _Render_soft(ref_geom &hGeom, u32 vCount, u32 iOffset, u32 pCount);
 	void _Render(ref_geom &hGeom, u32 vCount, u32 iOffset, u32 pCount);
@@ -90,7 +99,16 @@ public:
 	{
 		Parent = 0;
 		ChildIDX = u16(-1);
+#ifdef _EDITOR
+		skin_vb = nullptr;
+		skin_vb_count = skin_stable = 0;
+#endif
 	}
+#ifdef _EDITOR
+	CSkeletonX(const CSkeletonX &) = delete;
+	CSkeletonX &operator=(const CSkeletonX &) = delete;
+	~CSkeletonX() { _RELEASE(skin_vb); }
+#endif
 
 	virtual void SetParent(CKinematics *K) { Parent = K; }
 	virtual void AfterLoad(CKinematics *parent, u16 child_idx) = 0;

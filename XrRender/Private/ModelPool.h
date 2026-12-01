@@ -81,6 +81,8 @@ public:
 	void memory_stats(u32 &vb_mem_video, u32 &vb_mem_system, u32 &ib_mem_video, u32 &ib_mem_system);
 #ifdef _EDITOR
 	void OnDeviceDestroy();
+	// Bits of CEditableObject::RenderPass the model is drawn in
+	u8 Passes(dxRender_Visual *visual);
 	void Render(dxRender_Visual *m_pVisual, const Fmatrix &mTransform, int priority, bool strictB2F, float m_fLOD);
 	void RenderSingle(dxRender_Visual *m_pVisual, const Fmatrix &mTransform, float m_fLOD);
 #endif

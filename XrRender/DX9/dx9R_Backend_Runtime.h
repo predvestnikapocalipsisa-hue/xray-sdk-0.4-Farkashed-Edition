@@ -98,6 +98,40 @@ ICF void CBackend::set_Indices(ID3DIndexBuffer *_ib)
 	}
 }
 
+#ifdef _EDITOR
+// Models appear and disappear smoothly: an opaque one is blended with what is already drawn
+struct CEditorFade
+{
+	DWORD enabled, source, destination;
+	bool active;
+	ICF CEditorFade(float fade) : active(false)
+	{
+		if (fade >= 0.999f)
+			return;
+		IDirect3DDevice9 *device = HW.pDevice;
+		device->GetRenderState(D3DRS_ALPHABLENDENABLE, &enabled);
+		if (enabled)
+			return;
+		active = true;
+		device->GetRenderState(D3DRS_SRCBLEND, &source);
+		device->GetRenderState(D3DRS_DESTBLEND, &destination);
+		const DWORD value = DWORD(fade * 255.f + 0.5f);
+		device->SetRenderState(D3DRS_BLENDFACTOR, D3DCOLOR_ARGB(value, value, value, value));
+		device->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
+		device->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_BLENDFACTOR);
+		device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVBLENDFACTOR);
+	}
+	ICF ~CEditorFade()
+	{
+		if (!active)
+			return;
+		HW.pDevice->SetRenderState(D3DRS_ALPHABLENDENABLE, enabled);
+		HW.pDevice->SetRenderState(D3DRS_SRCBLEND, source);
+		HW.pDevice->SetRenderState(D3DRS_DESTBLEND, destination);
+	}
+};
+#endif
+
 ICF void CBackend::Render(D3DPRIMITIVETYPE T, u32 baseV, u32 startV, u32 countV, u32 startI, u32 PC)
 {
 	// Fix D3D ERROR
@@ -108,6 +142,9 @@ ICF void CBackend::Render(D3DPRIMITIVETYPE T, u32 baseV, u32 startV, u32 countV,
 	stat.verts += countV;
 	stat.polys += PC;
 	constants.flush();
+#ifdef _EDITOR
+	CEditorFade fade(editor_fade);
+#endif
 	CHK_DX(HW.pDevice->DrawIndexedPrimitive(T, baseV, startV, countV, startI, PC));
 	PGO(Msg("PGO:DIP:%dv/%df", countV, PC));
 }
@@ -122,6 +159,9 @@ ICF void CBackend::Render(D3DPRIMITIVETYPE T, u32 startV, u32 PC)
 	stat.verts += 3 * PC;
 	stat.polys += PC;
 	constants.flush();
+#ifdef _EDITOR
+	CEditorFade fade(editor_fade);
+#endif
 	CHK_DX(HW.pDevice->DrawPrimitive(T, startV, PC));
 	PGO(Msg("PGO:DIP:%dv/%df", 3 * PC, PC));
 }

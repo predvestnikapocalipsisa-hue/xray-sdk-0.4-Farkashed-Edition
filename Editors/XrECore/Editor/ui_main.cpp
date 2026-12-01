@@ -19,6 +19,7 @@
 #include "UILogForm.h"
 #include "SDKScriptHost.h"
 #include "ViewportEffects.h"
+#include "EditorMarkers.h"
 #include "ObjectPreview.h"
 #include "gamefont.h"
 #include <exception>
@@ -70,6 +71,7 @@ void TUI::OnDeviceCreate()
 void TUI::OnDeviceDestroy()
 {
     ViewportEffects.DestroyDevice();
+    Markers.DestroyDevice();
     CObjectPreview::DestroyDeviceObjects();
     DU_impl.OnDeviceDestroy();
 }
@@ -439,6 +441,12 @@ void TUI::DrawGridAndPivot()
     }
 }
 
+void TUI::BeginMarkers()
+{
+    if (RT->pRT && ZB->pRT)
+        Markers.Begin(ZB->pSurface, RT->dwWidth, RT->dwHeight);
+}
+
 void TUI::ApplyViewportEffects()
 {
     if (!m_EffectsPending)
@@ -613,6 +621,7 @@ void TUI::OnFrame()
         RealUpdateScene();
     Tools->OnFrame();
     SDKScript::Tick();
+    if (strstr(GetCommandLineA(), "-render_background")) { static DWORD dbgT = 0; static float dbgC[5] = {}; if (GetTickCount() - dbgT > 300) { dbgT = GetTickCount(); if (FILE *dbgF = fopen("bench_camera.txt", "r")) { float c[5]; if (fscanf(dbgF, "%f %f %f %f %f", c, c + 1, c + 2, c + 3, c + 4) == 5 && memcmp(c, dbgC, sizeof(c))) { memcpy(dbgC, c, sizeof(c)); EDevice.m_Camera.Set(c[3], c[4], 0, c[0], c[1], c[2]); } fclose(dbgF); } } } //DBG
     // show hint
     ShowObjectHint();
     ResetBreak();
@@ -683,7 +692,9 @@ bool TUI::Idle()
     // receive focus on restore without activating the main editor window.
     const HWND foreground = ::GetForegroundWindow();
     const HWND foregroundRoot = foreground ? ::GetAncestor(foreground, GA_ROOT) : NULL;
-    const bool appActive = !::IsIconic(EDevice.m_hWnd) && foregroundRoot &&
+    static const bool dbgBackground = strstr(GetCommandLineA(), "-render_background") != nullptr; //DBG
+    const bool appActive = dbgBackground || //DBG
+        !::IsIconic(EDevice.m_hWnd) && foregroundRoot &&
         (foregroundRoot == EDevice.m_hWnd ||
             (ImGui::GetCurrentContext() && ImGui::FindViewportByPlatformHandle(foregroundRoot)));
     if (appActive != m_bAppActive)
@@ -786,6 +797,7 @@ void TUI::OnDestroy()
     RT.destroy();
     ZB.destroy();
     ViewportEffects.DestroyDevice();
+    Markers.DestroyDevice();
     CObjectPreview::DestroyDeviceObjects();
 
     VERIFY(m_bReady);

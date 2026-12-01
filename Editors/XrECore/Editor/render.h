@@ -100,6 +100,7 @@ public:
 			F = NULL;
 		}
 	}
+	u8 model_Passes(IRenderVisual *visual);
 	void model_Render(IRenderVisual* m_pVisual, const Fmatrix& mTransform, int priority, bool strictB2F, float m_fLOD);
 	void model_RenderSingle(IRenderVisual* m_pVisual, const Fmatrix& mTransform, float m_fLOD);
 	virtual GenerationLevel get_generation() { return GENERATION_R1; }

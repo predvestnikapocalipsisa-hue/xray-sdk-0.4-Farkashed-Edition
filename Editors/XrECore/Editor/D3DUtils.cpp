@@ -1,6 +1,7 @@
 // file: D3DUtils.cpp
 
 #include "stdafx.h"
+#include "EditorMarkers.h"
 #pragma hdrstop
 
 #include "gamefont.h"
@@ -279,6 +280,27 @@ void CDrawUtilities::OnDeviceDestroy()
 
 void CDrawUtilities::DrawSpotLight(const Fvector &p, const Fvector &d, float range, float phi, u32 clr)
 {
+    if (Markers.IsActive())
+    {
+        Fvector axis = d, center, u, v, helper = {0, 1, 0};
+        axis.normalize_safe();
+        const float length = range * _cos(phi / 2), radius = range * _sin(phi / 2);
+        center.mad(p, axis, length);
+        if (_abs(axis.y) > 0.95f)
+            helper.set(1, 0, 0);
+        u.crossproduct(helper, axis).normalize();
+        v.crossproduct(axis, u);
+        Markers.Circle(center, axis, radius, clr);
+        for (int i = 0; i < 8; ++i)
+        {
+            const float a = float(i) / 8.f * PI_MUL_2;
+            Fvector to;
+            to.mad(center, u, _cos(a) * radius);
+            to.mad(v, _sin(a) * radius);
+            Markers.Line(p, to, subst_alpha(clr, 150), 1.3f);
+        }
+        return;
+    }
     Fmatrix T;
     Fvector p1;
     float H, P;
@@ -368,12 +390,22 @@ void CDrawUtilities::DrawDirectionalLight(const Fvector &p, const Fvector &d, fl
 
 void CDrawUtilities::DrawPointLight(const Fvector &p, float radius, u32 c)
 {
+    if (Markers.IsActive())
+    {
+        Markers.Icon(p, CEditorMarkers::icLight, c);
+        return;
+    }
     RCache.set_xform_world(Fidentity);
     DrawCross(p, radius, radius, radius, radius, radius, radius, c, true);
 }
 
 void CDrawUtilities::DrawEntity(u32 clr, ref_shader s)
 {
+    if (Markers.IsActive())
+    {
+        Markers.Icon(RCache.get_xform_world().c, CEditorMarkers::icTeam, clr, false, 0.8f);
+        return;
+    }
     // fill VB
     _VertexStream *Stream = &RCache.Vertex;
     u32 vBase;
@@ -557,6 +589,11 @@ void CDrawUtilities::DrawRomboid(const Fvector &p, float r, u32 c)
 
 void CDrawUtilities::DrawSound(const Fvector &p, float r, u32 c)
 {
+    if (Markers.IsActive())
+    {
+        Markers.Icon(p, CEditorMarkers::icSound, c);
+        return;
+    }
     DrawCross(p, r, r, r, r, r, r, c, true);
 }
 //------------------------------------------------------------------------------
@@ -577,6 +614,11 @@ void CDrawUtilities::DrawIdentCone(BOOL bSolid, BOOL bWire, u32 clr_s, u32 clr_w
 
 void CDrawUtilities::DrawIdentSphere(BOOL bSolid, BOOL bWire, u32 clr_s, u32 clr_w)
 {
+    if (bSolid && Markers.IsActive() && color_get_A(clr_s) < 254)
+    {
+        Markers.Volume(RCache.get_xform_world(), true, clr_s, false);
+        return;
+    }
     if (bWire)
     {
         DU_DRAW_SH_C(EDevice.m_WireShader, clr_w);
@@ -622,6 +664,11 @@ void CDrawUtilities::DrawIdentCylinder(BOOL bSolid, BOOL bWire, u32 clr_s, u32 c
 
 void CDrawUtilities::DrawIdentBox(BOOL bSolid, BOOL bWire, u32 clr_s, u32 clr_w)
 {
+    if (bSolid && Markers.IsActive() && color_get_A(clr_s) < 254)
+    {
+        Markers.Volume(RCache.get_xform_world(), false, clr_s, false);
+        return;
+    }
     if (bWire)
     {
         DU_DRAW_SH_C(EDevice.m_WireShader, clr_w);
@@ -637,6 +684,16 @@ void CDrawUtilities::DrawIdentBox(BOOL bSolid, BOOL bWire, u32 clr_s, u32 clr_w)
 
 void CDrawUtilities::DrawLineSphere(const Fvector &p, float radius, u32 c, BOOL bCross)
 {
+    if (Markers.IsActive())
+    {
+        for (int axis = 0; axis < 3; ++axis)
+        {
+            Fvector n = {0, 0, 0};
+            (&n.x)[axis] = 1.f;
+            Markers.Circle(p, n, radius, c);
+        }
+        return;
+    }
     // fill VB
     _VertexStream *Stream = &RCache.Vertex;
     u32 vBase;
@@ -783,6 +840,14 @@ void CDrawUtilities::dbgDrawFace(const Fvector &p0, const Fvector &p1, const Fve
 
 void CDrawUtilities::DrawLine(const Fvector &p0, const Fvector &p1, u32 c)
 {
+    if (Markers.IsActive())
+    {
+        Fvector a, b;
+        RCache.get_xform_world().transform_tiny(a, p0);
+        RCache.get_xform_world().transform_tiny(b, p1);
+        Markers.Line(a, b, c);
+        return;
+    }
     // fill VB
     _VertexStream *Stream = &RCache.Vertex;
     u32 vBase;
@@ -807,6 +872,12 @@ void CDrawUtilities::DrawSelectionBoxB(const Fbox &box, u32 *c)
 //----------------------------------------------------
 void CDrawUtilities::DrawSelectionBox(const Fvector &C, const Fvector &S, u32 *clr)
 {
+    if (Markers.IsActive())
+    {
+        const u32 color = clr ? *clr : boxcolor;
+        Markers.Brackets(RCache.get_xform_world(), C, S, (color & 0xFFFFFF) == 0xFFFFFF ? Markers.Accent() : color);
+        return;
+    }
     u32 cc = (clr) ? *clr : boxcolor;
 
     // fill VB
@@ -1426,6 +1497,13 @@ void CDrawUtilities::DrawCircleSector(const Fvector &center, const Fvector &N, c
 
 void CDrawUtilities::DrawCross(const Fvector &p, float szx1, float szy1, float szz1, float szx2, float szy2, float szz2, u32 clr, BOOL bRot45)
 {
+    if (Markers.IsActive())
+    {
+        const Fvector ends[6] = {{p.x + szx2, p.y, p.z}, {p.x - szx1, p.y, p.z}, {p.x, p.y + szy2, p.z}, {p.x, p.y - szy1, p.z}, {p.x, p.y, p.z + szz2}, {p.x, p.y, p.z - szz1}};
+        for (int i = 0; i < 3; ++i)
+            DrawLine(ends[i * 2], ends[i * 2 + 1], clr);
+        return;
+    }
     _VertexStream *Stream = &RCache.Vertex;
     // actual rendering
     u32 vBase;
@@ -1511,6 +1589,20 @@ void CDrawUtilities::DrawAxis(const Fmatrix& T)
 
 void CDrawUtilities::DrawObjectAxis(const Fmatrix &T, float sz, BOOL sel)
 {
+    if (Markers.IsActive())
+    {
+        const float length = EDevice.vCameraPosition.distance_to(T.c) * sz;
+        const Fvector axes[3] = {T.i, T.j, T.k};
+        const u32 colors[3] = {0xFFED5560, 0xFF78CC50, 0xFF4D94F5};
+        for (int i = 0; i < 3; ++i)
+        {
+            Fvector to = axes[i];
+            to.normalize_safe();
+            to.mul(length).add(T.c);
+            Markers.Arrow(T.c, to, length * 0.22f, sel ? colors[i] : subst_alpha(colors[i], 130), 2.4f);
+        }
+        return;
+    }
     VERIFY(EDevice.b_is_Ready);
 
     _VertexStream *Stream = &RCache.Vertex;
@@ -1619,6 +1711,12 @@ void CDrawUtilities::DrawSelectionRect(const Ivector2 &m_SelStart, const Ivector
 
 void CDrawUtilities::DrawPrimitiveL(D3DPRIMITIVETYPE pt, u32 pc, Fvector *vertices, int vc, u32 color, BOOL bCull, BOOL bCycle)
 {
+    if (pt == D3DPT_LINESTRIP && Markers.IsActive())
+    {
+        for (u32 i = 0; i < pc && vc > 1; ++i)
+            DrawLine(vertices[i % vc], vertices[(i + 1) % vc], color);
+        return;
+    }
     // fill VB
     _VertexStream *Stream = &RCache.Vertex;
     u32 vBase, dwNeed = (bCycle) ? vc + 1 : vc;
@@ -1709,6 +1807,11 @@ void CDrawUtilities::DrawPrimitiveLIT(D3DPRIMITIVETYPE pt, u32 pc, FVF::LIT *ver
 
 void CDrawUtilities::DrawLink(const Fvector &p0, const Fvector &p1, float sz, u32 clr)
 {
+    if (Markers.IsActive())
+    {
+        Markers.Arrow(p0, p1, sz * 1.4f, clr, 2.f);
+        return;
+    }
     if (p0.similar(p1))
         return;   
 
@@ -1756,6 +1859,11 @@ void CDrawUtilities::OnRender()
 
 void CDrawUtilities::OutText(const Fvector &pos, LPCSTR text, u32 color, u32 shadow_color)
 {
+    if (Markers.IsActive())
+    {
+        Markers.Text(pos, text, color);
+        return;
+    }
     if (!m_Font)
         return;
     Fvector p;

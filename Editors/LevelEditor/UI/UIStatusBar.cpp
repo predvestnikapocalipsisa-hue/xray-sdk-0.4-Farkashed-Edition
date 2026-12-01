@@ -95,7 +95,15 @@ void UIStatusBar::UpdateCounters()
 	if (int(now - m_NextUpdate) < 0)
 		return;
 	m_NextUpdate = now + 150;
-	s_Selected = Scene->SelectionCount(true, OBJCLASS_DUMMY);
+	static u32 nextSelection = 0;
+	if (int(now - nextSelection) >= 0)
+	{
+		// Every node of the AI map is visited: big levels are asked rarer
+		CTimer timer;
+		timer.Start();
+		s_Selected = Scene->SelectionCount(true, OBJCLASS_DUMMY);
+		nextSelection = now + _max(150u, timer.GetElapsed_ms() * 100u);
+	}
 	s_Objects = Scene->ObjCount();
 	m_Fps = ImGui::GetIO().Framerate;
 	m_History[m_HistoryPos] = m_Fps;

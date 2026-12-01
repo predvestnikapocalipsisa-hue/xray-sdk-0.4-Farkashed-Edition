@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../../../XrECore/Editor/EditorMarkers.h"
 #include "../../xrSound/stdafx.h"
 #include "../../xrSound/SoundRender_Source.h"
 #include "../../Recovery/LevelRecovery.h"
@@ -70,6 +71,17 @@ void ESoundSource::Render(int priority, bool strictB2F)
     {
         RCache.set_xform_world(Fidentity);
         EDevice.SetShader(EDevice.m_WireShader);
+        if (Markers.IsActive())
+        {
+            const u32 color = 0xFF5AA2FF;
+            Markers.Icon(m_Params.position, CEditorMarkers::icSound, color, !!Selected());
+            if (Selected())
+            {
+                DU_impl.DrawLineSphere(m_Params.position, m_Params.max_distance, Markers.Accent(), false);
+                DU_impl.DrawLineSphere(m_Params.position, m_Params.min_distance, color, false);
+            }
+            return;
+        }
         u32 clr0 = Selected() ? SOUND_SEL0_COLOR : SOUND_NORM_COLOR;
         u32 clr1 = Selected() ? SOUND_SEL1_COLOR : SOUND_NORM_COLOR;
         if (Selected())

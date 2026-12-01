@@ -103,8 +103,69 @@ void CSkeletonX::_Render(ref_geom &hGeom, u32 vCount, u32 iOffset, u32 pCount)
 	break;
 	}
 }
+#ifdef _EDITOR
+bool CSkeletonX::_Skin(void *dest, u32 vCount)
+{
+	vertRender *Dest = (vertRender *)dest;
+	if (*Vertices1W)
+		PSGP.skin1W(Dest, *Vertices1W, vCount, Parent->bone_instances);
+	else if (*Vertices2W)
+		PSGP.skin2W(Dest, *Vertices2W, vCount, Parent->bone_instances);
+	else if (*Vertices3W)
+		PSGP.skin3W(Dest, *Vertices3W, vCount, Parent->bone_instances);
+	else if (*Vertices4W)
+		PSGP.skin4W(Dest, *Vertices4W, vCount, Parent->bone_instances);
+	else
+		return false;
+	return true;
+}
+
+bool CSkeletonX::_Render_cached(ref_geom &hGeom, u32 vCount, u32 iOffset, u32 pCount)
+{
+	const u32 bones = Parent->LL_BoneCount();
+	bool same = skin_pose.size() == bones;
+	for (u32 i = 0; i < bones && same; ++i)
+		same = !memcmp(&skin_pose[i], &Parent->LL_GetTransform_R(u16(i)), sizeof(Fmatrix));
+	if (!same)
+	{
+		skin_pose.resize(bones);
+		for (u32 i = 0; i < bones; ++i)
+			skin_pose[i] = Parent->LL_GetTransform_R(u16(i));
+		skin_stable = 0;
+		skin_vb_count = 0;
+		return false;
+	}
+	// Animated models are skinned as before
+	if (++skin_stable < 3)
+		return false;
+	if (skin_vb_count < vCount)
+	{
+		_RELEASE(skin_vb);
+		skin_vb_count = 0;
+		void *data = nullptr;
+		if (FAILED(HW.pDevice->CreateVertexBuffer(vCount * hGeom->vb_stride, D3DUSAGE_WRITEONLY, 0, D3DPOOL_MANAGED, &skin_vb, nullptr)) ||
+			FAILED(skin_vb->Lock(0, 0, &data, 0)))
+			return false;
+		const bool done = hGeom->vb_stride == sizeof(vertRender) && _Skin(data, vCount);
+		skin_vb->Unlock();
+		if (!done)
+			return false;
+		skin_vb_count = vCount;
+	}
+	RCache.set_Format(hGeom->dcl->dcl);
+	RCache.set_Vertices(skin_vb, hGeom->vb_stride);
+	RCache.set_Indices(hGeom->ib);
+	RCache.Render(D3DPT_TRIANGLELIST, 0, 0, vCount, iOffset, pCount);
+	return true;
+}
+#endif
+
 void CSkeletonX::_Render_soft(ref_geom &hGeom, u32 vCount, u32 iOffset, u32 pCount)
 {
+#ifdef _EDITOR
+	if (_Render_cached(hGeom, vCount, iOffset, pCount))
+		return;
+#endif
 	u32 vOffset = cache_vOffset;
 
 	_VertexStream &_VS = RCache.Vertex;

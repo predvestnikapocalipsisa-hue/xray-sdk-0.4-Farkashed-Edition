@@ -2,6 +2,7 @@
 #include "stdafx.h"
 #pragma hdrstop
 #include "ViewportEffects.h"
+#include "EditorMarkers.h"
 #include "ObjectPreview.h"
 #include "gamefont.h"
 #include <sal.h>
@@ -313,6 +314,7 @@ bool CEditorRenderDevice::Reset()
 		Resources->reset_begin();
 		UI->ResetBegin();
 		ViewportEffects.DestroyDevice();
+    Markers.DestroyDevice();
 		CObjectPreview::DestroyDeviceObjects();
 		Memory.mem_compact();
 	}

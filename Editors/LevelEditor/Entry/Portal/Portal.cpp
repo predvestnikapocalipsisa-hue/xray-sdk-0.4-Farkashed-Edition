@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../../../XrECore/Editor/EditorMarkers.h"
 
 #define PORTAL_VERSION 0x0010
 
@@ -58,6 +59,38 @@ void CPortal::Render(int priority, bool strictB2F)
         for (i = 0; i < src.size(); i++)
             V[i + 1].set(src[i]);
         V[V.size() - 1].set(src[0]);
+        if (Markers.IsActive())
+        {
+            // The color of the sector the camera looks into
+            Fvector toEye;
+            toEye.sub(EDevice.vCameraPosition, m_Center);
+            CSector *sector = toEye.dotproduct(m_Normal) > 0.f ? m_SectorFront : m_SectorBack;
+            if (!sector)
+                sector = m_SectorFront ? m_SectorFront : m_SectorBack;
+            Fcolor color;
+            color.set(0.5f, 0.5f, 0.5f, 1.f);
+            if (sector)
+                color.set(sector->sector_color);
+            color.a = Selected() ? 0.5f : 0.26f;
+            xr_vector<Fvector> triangles;
+            for (i = 0; i + 2 < V.size(); ++i)
+            {
+                triangles.push_back(V[0]);
+                triangles.push_back(V[i + 1]);
+                triangles.push_back(V[i + 2]);
+            }
+            Markers.Triangles(triangles.data(), triangles.size(), color.get());
+            color.a = 1.f;
+            const u32 edge = Selected() ? Markers.Accent() : color.get();
+            EScenePortalTool *tool = dynamic_cast<EScenePortalTool *>(FParentTools);
+            FvectorVec &outline = tool && tool->m_Flags.is(EScenePortalTool::flDrawSimpleModel) ? m_SimplifyVertices : m_Vertices;
+            for (i = 0; i < outline.size(); ++i)
+                Markers.Line(outline[i], outline[(i + 1) % outline.size()], edge, 2.2f);
+            Fvector to;
+            to.mad(m_Center, m_Normal, 1.f);
+            Markers.Arrow(m_Center, to, 0.3f, edge, 2.f);
+            return;
+        }
         // render portal tris
         Fcolor col;
         // front

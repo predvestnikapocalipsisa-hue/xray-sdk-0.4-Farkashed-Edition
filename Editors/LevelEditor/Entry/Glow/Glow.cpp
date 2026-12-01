@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../../../XrECore/Editor/EditorMarkers.h"
 #include <windows.h>
 #include <commdlg.h>
 
@@ -72,6 +73,8 @@ void CGlow::Render(int priority, bool strictB2F)
         ESceneGlowTool *gt = dynamic_cast<ESceneGlowTool *>(FParentTools);
         VERIFY(gt);
         RCache.set_xform_world(Fidentity);
+        if (!LUI->IsInGame() && Markers.IsActive())
+            Markers.Icon(GetPosition(), CEditorMarkers::icGlow, 0xFFFFC04D, !!Selected(), 0.f, 0.8f);
 
         if (gt->m_Flags.is(ESceneGlowTool::flTestVisibility))
         {
@@ -90,13 +93,13 @@ void CGlow::Render(int priority, bool strictB2F)
                 }
                 Fvector p = GetPosition();
                 m_RenderSprite.Render(p, m_fRadius, m_Flags.is(gfFixedSize));
-                if (!LUI->IsInGame()) DU_impl.DrawRomboid(p, VIS_RADIUS, 0x00FF8507);
+                if (!LUI->IsInGame() && !Markers.IsActive()) DU_impl.DrawRomboid(p, VIS_RADIUS, 0x00FF8507);
             }
             else
             {
                 // рендерим bounding sphere
                 EDevice.SetShader(EDevice.m_WireShader);
-                if (!LUI->IsInGame()) DU_impl.DrawRomboid(GetPosition(), VIS_RADIUS, 0x00FF8507);
+                if (!LUI->IsInGame() && !Markers.IsActive()) DU_impl.DrawRomboid(GetPosition(), VIS_RADIUS, 0x00FF8507);
             }
         }
         else

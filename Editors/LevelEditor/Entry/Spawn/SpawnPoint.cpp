@@ -1,4 +1,5 @@
 ﻿#include "stdafx.h"
+#include "../../../XrECore/Editor/EditorMarkers.h"
 
 #include "../../Recovery/LevelRecovery.h"
 
@@ -540,17 +541,116 @@ void CSpawnPoint::SSpawnData::FillProp(LPCSTR pref, PropItemVec& items)
     }
 }
 
+struct SSpawnLook
+{
+    CEditorMarkers::EIcon icon;
+    u32 color;
+};
+
+// Kind of an entity is known by its class, sections only refine it
+static const SSpawnLook& SpawnLook(shared_str section)
+{
+    static xr_map<shared_str, SSpawnLook> cache;
+    xr_map<shared_str, SSpawnLook>::iterator cached = cache.find(section);
+    if (cached != cache.end())
+        return cached->second;
+    xr_string cls = pSettings->line_exist(section, "class") ? pSettings->r_string(section, "class") : "";
+    xr_string name = *section;
+    xr_strlwr(cls);
+    xr_strlwr(name);
+    const auto is = [](const xr_string& text, LPCSTR prefix) { return text.compare(0, xr_strlen(prefix), prefix) == 0; };
+    const auto has = [](const xr_string& text, LPCSTR part) { return text.find(part) != xr_string::npos; };
+    typedef CEditorMarkers M;
+    SSpawnLook look = {M::icObject, 0xFF9AA7B4};
+    if (is(cls, "ai_graph") || name == "graph_point")
+        look = {M::icGraph, 0xFF3FB8A6};
+    else if (has(cls, "actor") || name == "actor")
+        look = {M::icActor, 0xFF4DA3FF};
+    else if (is(cls, "ai_stl") || is(cls, "ai_trd") || has(cls, "stalker") || has(cls, "trader"))
+        look = {M::icHuman, 0xFF5AA9FF};
+    else if (is(cls, "lvl_chng") || has(name, "level_changer"))
+        look = {M::icLevelChanger, 0xFFFFD24D};
+    else if (has(cls, "smrt_c") || has(name, "smart_cover"))
+        look = {M::icSmartCover, 0xFF8FB8FF};
+    else if (has(cls, "smrt") || has(cls, "smart") || has(name, "smart_terrain") || has(name, "sim_squad"))
+        look = {M::icSmartTerrain, 0xFF9BE15D};
+    else if (has(name, "campfire") || has(cls, "cfire"))
+        look = {M::icFire, 0xFFFF9A3D};
+    else if (has(cls, "space_rs") || has(cls, "script") || has(cls, "spc_rs") || has(name, "restrictor"))
+        look = {M::icRestrictor, 0xFF46D3C8};
+    else if (is(cls, "z_") || is(cls, "zs_") || has(cls, "_zone") || has(name, "zone_") || has(name, "field_") || has(cls, "torrid") || has(cls, "ameb") || has(cls, "nogravity"))
+        look = {M::icAnomaly, 0xFFB57BFF};
+    else if (is(cls, "sm_") || is(cls, "ai_") || is(name, "m_"))
+        look = {M::icMonster, 0xFFFF6B5E};
+    else if (has(cls, "o_phys") || has(cls, "o_dstr") || is(cls, "p_") || has(name, "physic") || has(cls, "brkbl") || has(cls, "clmbl") || has(cls, "o_clsd"))
+        look = {M::icPhysics, 0xFFA9B4C2};
+    else if (has(cls, "lamp") || has(name, "lamp") || has(cls, "o_search") || has(cls, "projector"))
+        look = {M::icLamp, 0xFFFFE27A};
+    else if (is(cls, "c_") || has(cls, "car") || has(cls, "helic") || has(name, "vehicle"))
+        look = {M::icVehicle, 0xFF7FD0FF};
+    else if (has(cls, "invbox") || has(name, "inventory_box") || has(name, "treasure"))
+        look = {M::icBox, 0xFFE0A860};
+    else if (is(cls, "w_") || is(cls, "wp_") || is(name, "wpn_") || is(cls, "g_"))
+        look = {M::icWeapon, 0xFF6FD47A};
+    else if (is(name, "af_") || has(cls, "artefact") || has(cls, "arti"))
+        look = {M::icGlow, 0xFFFFC04D};
+    else if (is(name, "ammo") || is(cls, "am") || is(cls, "e_") || is(cls, "equ") || is(cls, "ii_") || is(cls, "o_") || has(name, "outfit") || has(name, "medkit") || has(cls, "item") || has(cls, "food"))
+        look = {M::icItem, 0xFF6FD47A};
+    return cache[section] = look;
+}
+const SSpawnLook& CSpawnPoint::SSpawnData::Look()
+{
+    if (!m_Look)
+        m_Look = &SpawnLook(m_Data->name());
+    return *m_Look;
+}
+
+u8 CSpawnPoint::SSpawnData::ModelPasses()
+{
+    const void* visual = m_Visual ? (const void*)m_Visual->visual : nullptr;
+    if (visual != m_PassesOf)
+    {
+        m_PassesOf = visual;
+        m_ModelPasses = visual ? ::Render->model_Passes(m_Visual->visual) : 0;
+    }
+    return m_ModelPasses;
+}
+
+void CSpawnPoint::SSpawnData::RenderModel(bool bSelected, const Fmatrix& parent, int priority, bool strictB2F)
+{
+    if (Scene->m_RenderPhase != EScene::rpMarkers && m_Visual && m_Visual->visual)
+    {
+        // Less triangles at a distance, nothing at all when the model is smaller than a couple of pixels
+        const float radius = m_Visual->visual->getVisData().sphere.R;
+        const float size = radius / _max(0.1f, EDevice.vCameraPosition.distance_to(parent.c) - radius);
+        if (size > 0.004f || bSelected)
+        {
+            m_RenderFrame = EDevice.dwFrame;
+            const float fade = RCache.editor_fade;
+            RCache.editor_fade = bSelected ? fade : fade * clampr((size - 0.004f) / 0.004f, 0.f, 1.f);
+            ::Render->model_Render(m_Visual->visual, parent, priority, strictB2F, bSelected ? 1.f : clampr(size * 7.f, 0.05f, 1.f));
+            RCache.editor_fade = fade;
+        }
+    }
+}
+
 void CSpawnPoint::SSpawnData::Render(bool bSelected, const Fmatrix& parent, int priority, bool strictB2F)
 {
-    if (m_Visual && m_Visual->visual)
-        ::Render->model_Render(m_Visual->visual, parent, priority, strictB2F, 1.f);
+    RenderModel(bSelected, parent, priority, strictB2F);
+    if (Scene->m_RenderPhase == EScene::rpGeometry)
+    {
+        RCache.set_xform_world(Fidentity);
+        return;
+    }
 
     if (m_Motion && m_Motion->animator && bSelected && (1 == priority) && (false == strictB2F))
         m_Motion->animator->DrawPath();
 
     RCache.set_xform_world(Fidentity);
     EDevice.SetShader(EDevice.m_WireShader);
-    m_Data->on_render(&DU_impl, this, bSelected, parent, priority, strictB2F);
+    // Graph points are icons, their pyramids were drawn eight times
+    if (!Markers.IsActive() || Look().icon != CEditorMarkers::icGraph)
+        m_Data->on_render(&DU_impl, this, bSelected, parent, priority, strictB2F);
 
     if (bSelected)
     {
@@ -588,7 +688,7 @@ void CSpawnPoint::SSpawnData::OnFrame()
             m_Data->m_editor_flags.set(ISE_Abstract::flVisualAnimationChange, FALSE);
         }
 
-        if (m_Visual->visual && PKinematics(m_Visual->visual))
+        if (m_Visual->visual && EDevice.dwFrame - m_RenderFrame < 3 && PKinematics(m_Visual->visual))
             PKinematics(m_Visual->visual)->CalculateBones(TRUE);
     }
     // motion part
@@ -1034,21 +1134,108 @@ void CSpawnPoint::RenderSimBox()
     u32 clr = 0x06005000;
     DU_impl.DrawIdentBox(true, false, clr, clr);
 }
+u8 CSpawnPoint::RenderPasses()
+{
+    // Selection and scripted drawing use any pass
+    if (Selected() || m_physics_shell || !Markers.IsActive() || m_Type == ptRPoint)
+        return 0xFF;
+    u8 passes = u8(1 << CEditableObject::RenderPass(1, false)) | u8(1 << CEditableObject::RenderPass(1, true));
+    if (m_SpawnData.Valid())
+    {
+        if (m_SpawnData.Look().icon == CEditorMarkers::icSmartCover)
+            return 0xFF;
+        passes |= m_SpawnData.ModelPasses();
+    }
+    return passes;
+}
+
+void CSpawnPoint::RenderMark()
+{
+    const bool selected = !!Selected();
+    if (m_SpawnData.Valid())
+    {
+        const SSpawnLook& look = m_SpawnData.Look();
+        float leg = look.icon == CEditorMarkers::icGraph ? 0.45f : 0.75f;
+        if (m_SpawnData.m_Visual && m_SpawnData.m_Visual->visual)
+            leg = clampr(m_SpawnData.m_Visual->visual->getVisData().box.max.y + 0.3f, 0.35f, 3.5f);
+        if (selected && m_SpawnData.m_Visual)
+            leg += 0.1f;
+        Markers.Icon(FTransformRP.c, look.icon, look.color, selected, leg, look.icon == CEditorMarkers::icGraph ? 0.8f : 1.f);
+        return;
+    }
+    if (m_Type == ptRPoint)
+        Markers.Icon(FTransformRP.c, CEditorMarkers::icTeam, RP_COLORS[m_RP_TeamID], selected, 0.8f);
+    else
+    {
+        Markers.Icon(FTransformRP.c, CEditorMarkers::icEnvironment, 0xFFFFAE3D, selected, 0.3f);
+        if (selected)
+        {
+            Fmatrix world;
+            world.scale(m_EM_Radius, m_EM_Radius, m_EM_Radius);
+            world.translate_over(GetPosition());
+            Markers.Volume(world, true, 0xFFFFAE3D, false);
+        }
+    }
+}
+
 void CSpawnPoint::Render(int priority, bool strictB2F)
 {
 
+    // The usual case is short: there are thousands of elements
+    if (Markers.IsActive() && m_SpawnData.Valid() && !m_physics_shell && !Selected() && m_SpawnData.Look().icon != CEditorMarkers::icSmartCover)
+    {
+        if (Scene->m_RenderPhase != EScene::rpMarkers && (m_SpawnData.ModelPasses() & (1 << CEditableObject::RenderPass(priority, strictB2F))))
+        {
+            Scene->SelectLightsForObject(this);
+            m_SpawnData.RenderModel(false, FTransformRP, priority, strictB2F);
+            RCache.set_xform_world(Fidentity);
+        }
+        if (Scene->m_RenderPhase == EScene::rpGeometry || priority != 1)
+            return;
+        if (m_AttachedObject)
+        {
+            if (CEditShape* shape = dynamic_cast<CEditShape*>(m_AttachedObject))
+            {
+                shape->m_MarkColor = m_SpawnData.Look().color;
+                shape->m_MarkSelected = false;
+            }
+            m_AttachedObject->Render(priority, strictB2F);
+        }
+        if (strictB2F)
+            RenderMark();
+        else if (dynamic_cast<ESceneSpawnTool*>(FParentTools)->m_Flags.is(ESceneSpawnTool::flShowSpawnType))
+        {
+            Fvector D;
+            D.sub(EDevice.vCameraPosition, GetPosition());
+            float dist = D.normalize_magn();
+            if (!dynamic_cast<ESceneSpawnTool*>(FParentTools)->m_Flags.is(ESceneSpawnTool::flPickSpawnType) ||
+                !Scene->RayPickObject(dist, GetPosition(), D, OBJCLASS_SCENEOBJECT, 0, 0))
+                DU_impl.OutText(GetPosition(), m_SpawnData.m_Data->name(), 0xffffffff, 0xff000000);
+        }
+        return;
+    }
+
     Fmatrix SaveTransform = FTransformRP;
+    const bool marks = Scene->m_RenderPhase != EScene::rpGeometry;
 
     if (m_physics_shell)
     {
         UpdateObjectXform(FTransformRP);
-        RenderSimBox();
+        if (marks)
+            RenderSimBox();
     }
-    inherited::Render(priority, strictB2F);
-    Scene->SelectLightsForObject(this);
+    if (marks)
+        inherited::Render(priority, strictB2F);
+    if (Scene->m_RenderPhase != EScene::rpMarkers)
+        Scene->SelectLightsForObject(this);
 
     // render attached object
-    if (m_AttachedObject)
+    if (CEditShape* shape = marks ? dynamic_cast<CEditShape*>(m_AttachedObject) : nullptr)
+    {
+        shape->m_MarkColor = m_SpawnData.Valid() ? m_SpawnData.Look().color : 0;
+        shape->m_MarkSelected = !!Selected();
+    }
+    if (marks && m_AttachedObject)
         m_AttachedObject->Render(priority, strictB2F);
     if (m_SpawnData.Valid())
         m_SpawnData.Render(Selected(), FTransformRP, priority, strictB2F);
@@ -1056,9 +1243,15 @@ void CSpawnPoint::Render(int priority, bool strictB2F)
     RCache.set_xform_world(Fidentity);
 
     // render spawn point
-    if (1 == priority)
+    if (marks && 1 == priority)
     {
-        if (strictB2F)
+        if (strictB2F && Markers.IsActive())
+        {
+            ESceneSpawnTool* st = dynamic_cast<ESceneSpawnTool*>(FParentTools);
+            if (m_Type != ptRPoint || !st->get_draw_visual(m_RP_TeamID, m_RP_Type, m_GameType))
+                RenderMark();
+        }
+        else if (strictB2F)
         {
             RCache.set_xform_world(FTransformRP);
             if (m_SpawnData.Valid())
@@ -1149,7 +1342,7 @@ void CSpawnPoint::Render(int priority, bool strictB2F)
         }
     }
 
-    if (m_Type == ptRPoint)
+    if (m_Type == ptRPoint && Scene->m_RenderPhase != EScene::rpMarkers)
     {
         ESceneSpawnTool* st = dynamic_cast<ESceneSpawnTool*>(FParentTools);
         VERIFY(st);

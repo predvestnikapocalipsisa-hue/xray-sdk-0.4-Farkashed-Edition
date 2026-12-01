@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../../XrECore/Editor/EditorMarkers.h"
 
 #ifdef USE_ARENA_ALLOCATOR
 static const u32 s_arena_size = 32 * 1024 * 1024;
@@ -25,6 +26,9 @@ bool IsObjectInPhase(CCustomObject *object, EScene::ERenderPhase phase)
 {
     if (IsToolInPhase(object->FClassID, phase))
         return true;
+    // Models of spawn elements are lit, their marks are not
+    if (phase == EScene::rpGeometry && object->FClassID == OBJCLASS_SPAWNPOINT)
+        return true;
     // Selection of lit objects
     return phase == EScene::rpMarkers && object->Selected();
 }
@@ -44,6 +48,8 @@ void RenderObject(CCustomObject *object, int priority, bool strictB2F)
     }
     catch (...)
     {
+        RCache.editor_fade = 1.f;
+        Markers.SetAlpha(1.f);
         ELog.DlgMsg(mtError, "Please notify AlexMX!!! Critical error has occured in render routine!!! [Type B] - Tools: '%s' Object: '%s'", object->FParentTools->ClassName(), object->GetName());
     }
 }
@@ -157,6 +163,16 @@ void EScene::Render(const Fmatrix &camera)
         for (; t_it != t_end; t_it++)
             if (t_it->second)
             {
+                // Classes are shown and hidden smoothly
+                float &appear = t_it->second->m_Appear;
+                const float wanted = t_it->second->IsVisible() ? 1.f : 0.f;
+                const float motion = ImGui::GetCurrentContext() ? ImGui::GetStyle().MotionSpeed : 0.f;
+                if (appear != wanted)
+                {
+                    const float step = motion > 0.f ? _min(EDevice.fTimeDelta, 0.05f) * 4.f * motion : 1.f;
+                    appear = wanted > appear ? _min(wanted, appear + step) : _max(wanted, appear - step);
+                    UI->RedrawScene();
+                }
                 // before render
                 t_it->second->BeforeRender();
                 // sort tools
@@ -193,6 +209,7 @@ void EScene::Render(const Fmatrix &camera)
     std::stable_sort(items.begin(), items.end(), [](const SRenderItem &a, const SRenderItem &b) { return a.distance < b.distance; });
 
     const bool effects = UI->IsViewportEffectsPending();
+    UI->BeginMarkers();
     const ERenderPhase phases[] = { effects ? rpGeometry : rpAll, rpMarkers };
     for (int phase = 0; phase < (effects ? 2 : 1); ++phase)
     {
@@ -210,6 +227,8 @@ void EScene::Render(const Fmatrix &camera)
             UI->ApplyViewportEffects();
     }
     m_RenderPhase = rpAll;
+
+    Markers.Flush();
 
     // render snap
     if (!LUI->IsInGame()) RenderSnapList();

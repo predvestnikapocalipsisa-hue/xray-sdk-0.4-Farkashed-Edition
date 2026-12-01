@@ -169,6 +169,8 @@ public:
     void SetRenderIfSelected(BOOL flag) { m_CO_Flags.set(flRenderAnyWayIfSelected, flag); }
 
     virtual bool IsRender();
+    // 1 - visible, 0 - at the border of the render radius or the class is hidden
+    float Visibility();
     virtual void Render(int priority, bool strictB2F);
     // Mask of passes (see CEditableObject::RenderPass) worth calling Render() for
     virtual u8 RenderPasses() { return 0xFF; }

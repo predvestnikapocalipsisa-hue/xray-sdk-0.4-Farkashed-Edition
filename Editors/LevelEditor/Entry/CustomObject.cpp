@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../../XrECore/Editor/EditorMarkers.h"
 
 #define CUSTOMOBJECT_CHUNK_PARAMS 0xF900
 #define CUSTOMOBJECT_CHUNK_LOCK 0xF902
@@ -89,6 +90,20 @@ bool CCustomObject::IsRender()
 		return false;
 
 	return ::Render->occ_visible(m_CachedBox) || (Selected() && m_CO_Flags.is_any(flRenderAnyWayIfSelected | flMotion));
+}
+
+float CCustomObject::Visibility()
+{
+	float fade = FParentTools ? FParentTools->m_Appear : 1.f;
+	if (!m_bBoxDirty && m_CachedBox.is_valid() && !Selected())
+	{
+		Fvector center;
+		m_CachedBox.getcenter(center);
+		const float limit = m_CachedBox.getradius() + EDevice.RadiusRender;
+		const float zone = EDevice.RadiusRender * 0.14f;
+		fade *= clampr((limit - center.distance_to(EDevice.vCameraPosition)) / zone, 0.f, 1.f);
+	}
+	return fade;
 }
 
 void CCustomObject::OnUpdateTransform()
@@ -355,8 +370,16 @@ void CCustomObject::OnFrame()
 
 void CCustomObject::RenderRoot(int priority, bool strictB2F)
 {
-	if (FParentTools->IsVisible())
-		Render(priority, strictB2F);
+	if (!FParentTools->IsVisible() && FParentTools->m_Appear <= 0.f)
+		return;
+	const float fade = Visibility();
+	if (fade <= 0.f)
+		return;
+	Markers.SetAlpha(fade);
+	RCache.editor_fade = fade;
+	Render(priority, strictB2F);
+	RCache.editor_fade = 1.f;
+	Markers.SetAlpha(1.f);
 }
 
 void CCustomObject::Render(int priority, bool strictB2F)

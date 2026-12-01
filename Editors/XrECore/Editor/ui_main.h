@@ -302,6 +302,7 @@ public:
     // True between the start of the frame and ApplyViewportEffects()
     bool IsViewportEffectsPending() const { return m_EffectsPending; }
     void ApplyViewportEffects();
+    void BeginMarkers();
     ref_rt RT;
     ref_rt ZB;
     _vector2<u32> RTSize;

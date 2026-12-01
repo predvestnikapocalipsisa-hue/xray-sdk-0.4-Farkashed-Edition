@@ -3,6 +3,7 @@
 #include "ui_main.h"
 #include "UI_ToolsCustom.h"
 #include "ViewportEffects.h"
+#include "EditorMarkers.h"
 #include "../XrEUI/ModernUI.h"
 #include "../XrEUI/imgui_internal.h"
 
@@ -279,6 +280,43 @@ void SViewportHud::Draw(const ImVec2 &origin, const ImVec2 &size, bool busy)
 	ImGui::PopStyleVar();
 }
 
+// Names of objects: small plates, far ones are smaller and fainter
+static void DrawMarkerTexts(ImDrawList *draw, const ImVec2 &origin, const ImVec2 &size)
+{
+	const xr_vector<CEditorMarkers::SText> &texts = Markers.Texts();
+	if (texts.empty())
+		return;
+	const float dpi = XrUIManager::GetUIScale();
+	const ImGuiStyle &style = ImGui::GetStyle();
+	const Fmatrix &m = EDevice.mFullTransform;
+	xr_vector<const CEditorMarkers::SText *> order;
+	for (const CEditorMarkers::SText &text : texts)
+		order.push_back(&text);
+	std::sort(order.begin(), order.end(), [](const CEditorMarkers::SText *a, const CEditorMarkers::SText *b) { return a->distance > b->distance; });
+	draw->PushClipRect(origin, ImVec2(origin.x + size.x, origin.y + size.y), true);
+	for (const CEditorMarkers::SText *text : order)
+	{
+		const Fvector &p = text->position;
+		const float w = p.x * m._14 + p.y * m._24 + p.z * m._34 + m._44;
+		if (w < 0.1f)
+			continue;
+		const float x = (p.x * m._11 + p.y * m._21 + p.z * m._31 + m._41) / w, y = (p.x * m._12 + p.y * m._22 + p.z * m._32 + m._42) / w;
+		if (_abs(x) > 1.2f || _abs(y) > 1.2f)
+			continue;
+		const float near_ = clampr(1.f - (text->distance - 12.f) / 110.f, 0.f, 1.f);
+		const float alpha = 0.30f + 0.70f * near_, font = ImGui::GetFontSize() * (0.72f + 0.18f * near_);
+		const xr_string utf8 = XrUIManager::ConvertCP1251ToUTF8(text->text.c_str());
+		const ImVec2 extent = ImGui::GetFont()->CalcTextSizeA(font, FLT_MAX, 0.f, utf8.c_str());
+		const ImVec2 at(floorf(origin.x + (x * 0.5f + 0.5f) * size.x - extent.x * 0.5f), floorf(origin.y + (0.5f - y * 0.5f) * size.y + 5.f * dpi));
+		const ImVec2 a(at.x - 6.f * dpi, at.y - 2.f * dpi), b(at.x + extent.x + 6.f * dpi, at.y + extent.y + 2.f * dpi);
+		ImVec4 back = style.Colors[ImGuiCol_WindowBg];
+		back.w = 0.78f * alpha;
+		draw->AddRectFilled(a, b, ImGui::GetColorU32(back), 5.f * dpi);
+		draw->AddText(ImGui::GetFont(), font, at, ImGui::GetColorU32(ImVec4(color_get_R(text->color) / 255.f, color_get_G(text->color) / 255.f, color_get_B(text->color) / 255.f, alpha)), utf8.c_str());
+	}
+	draw->PopClipRect();
+}
+
 UIRenderForm::UIRenderForm()
 {
 	m_mouse_position.set(0, 0);
@@ -437,6 +475,7 @@ void UIRenderForm::Draw()
 				ImVec2(overlay_pos.x + overlay_size.x, overlay_pos.y + overlay_size.y),
 				ImVec2(0.f, 0.f), ImVec2(1.f, 1.f), IM_COL32(255, 255, 255, 185));
 		}
+		DrawMarkerTexts(draw_list, canvas_pos, canvas_size);
 		m_Hud.Draw(canvas_pos, canvas_size, m_mouse_down);
 	}
 	ImGui::End();

@@ -110,6 +110,7 @@ protected:
 	void BuildNodes(bool bFromSelectedOnly);
 	BOOL CreateNode(Fvector &vAt, SAINode &N, bool bIgnoreConstraints);
 	BOOL CanTravel(Fvector _from, Fvector _at);
+	void RenderCells();
 
 	SAINode *GetNode(Fvector vAt, bool bIgnoreConstraints);
 	void UpdateLinks(SAINode *N, bool bIgnoreConstraints);
