@@ -19,6 +19,7 @@
 #include "UILogForm.h"
 #include "SDKScriptHost.h"
 #include "ViewportEffects.h"
+#include "ObjectPreview.h"
 #include "gamefont.h"
 #include <exception>
 #include <new>
@@ -69,6 +70,7 @@ void TUI::OnDeviceCreate()
 void TUI::OnDeviceDestroy()
 {
     ViewportEffects.DestroyDevice();
+    CObjectPreview::DestroyDeviceObjects();
     DU_impl.OnDeviceDestroy();
 }
 
@@ -786,6 +788,7 @@ void TUI::OnDestroy()
     RT.destroy();
     ZB.destroy();
     ViewportEffects.DestroyDevice();
+    CObjectPreview::DestroyDeviceObjects();
 
     VERIFY(m_bReady);
     m_bReady = false;

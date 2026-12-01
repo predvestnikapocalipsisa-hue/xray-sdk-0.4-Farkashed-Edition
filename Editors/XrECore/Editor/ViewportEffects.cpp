@@ -34,7 +34,8 @@ float4 cGround : register(c10);   // rgb
 float4 cHaze : register(c11);     // rgb, density
 float4 cGrade : register(c12);    // exposure, contrast, saturation, sharpness
 float4 cBlur : register(c13);     // step
-float4 cFinal : register(c14);    // antialiasing
+float4 cFinal : register(c14);    // antialiasing, transparent background
+float4 cBack : register(c15);     // background color
 float4 cShadowX : register(c16);
 float4 cShadowY : register(c17);
 float4 cShadowZ : register(c18);
@@ -207,7 +208,9 @@ float4 main(float2 uv : TEXCOORD0, float2 vpos : VPOS) : COLOR
     float3 result = cSky.a > 0 ? Grade(lit) : source.rgb * ao;
 
     result += (Noise(vpos + 17) - 0.5) / 255;
-    return float4(d >= 0.999999 ? source.rgb : result, 1);
+    float3 back = abs(source.rgb - cBack.rgb);
+    float covered = d < 0.999999 || max(back.r, max(back.g, back.b)) > 0.006 ? 1 : 0;
+    return float4(d >= 0.999999 ? source.rgb : result, cFinal.y > 0 ? covered : 1);
 }
 )";
 
@@ -218,7 +221,8 @@ float Luma(float3 c) { return dot(c, float3(0.299, 0.587, 0.114)); }
 float4 main(float2 uv : TEXCOORD0) : COLOR
 {
     float2 px = cSize.xy;
-    float3 m = C(uv);
+    float4 center = tex2Dlod(sColor, float4(uv, 0, 0));
+    float3 m = center.rgb;
     float3 n = C(uv - float2(0, px.y)), s = C(uv + float2(0, px.y));
     float3 w = C(uv - float2(px.x, 0)), e = C(uv + float2(px.x, 0));
 
@@ -242,7 +246,7 @@ float4 main(float2 uv : TEXCOORD0) : COLOR
     float3 mx = max(m, max(max(n, s), max(w, e)));
     float3 sharp = clamp(result + (m - (n + s + w + e) * 0.25) * cGrade.w, mn, mx);
     result = edge && cFinal.x > 0 ? result : sharp;
-    return float4(result, 1);
+    return float4(result, cFinal.y > 0 ? center.a : 1);
 }
 )";
 
@@ -255,8 +259,14 @@ float4 main(float2 uv : TEXCOORD0, float2 vpos : VPOS) : COLOR
 }
 )";
 
-ID3DXBuffer *Compile(LPCSTR name, const char *common, const char *source, LPCSTR profile)
+// Compiled once per run: instances are recreated together with the device
+typedef xr_vector<DWORD> ShaderCode;
+const ShaderCode *Compile(LPCSTR name, const char *common, const char *source, LPCSTR profile)
 {
+    static xr_map<xr_string, ShaderCode> cache;
+    xr_map<xr_string, ShaderCode>::iterator cached = cache.find(name);
+    if (cached != cache.end())
+        return &cached->second;
     xr_string text = common;
     text += source;
     ID3DXBuffer *code = nullptr;
@@ -265,7 +275,13 @@ ID3DXBuffer *Compile(LPCSTR name, const char *common, const char *source, LPCSTR
     if (FAILED(result))
         Msg("! Viewport effects: shader '%s' failed (0x%08X): %s", name, u32(result), errors ? (LPCSTR)errors->GetBufferPointer() : "");
     _RELEASE(errors);
-    return SUCCEEDED(result) ? code : nullptr;
+    if (FAILED(result) || !code)
+        return nullptr;
+    ShaderCode &binary = cache[name];
+    binary.resize(code->GetBufferSize() / sizeof(DWORD));
+    CopyMemory(&binary.front(), code->GetBufferPointer(), binary.size() * sizeof(DWORD));
+    _RELEASE(code);
+    return &binary;
 }
 
 struct SVertex
@@ -303,11 +319,13 @@ void CViewportEffects::SSettings::Reset()
     contrast = 1.f;
     saturation = 1.f;
     sharpness = 0.35f;
+    transparent = false;
+    background = 0;
 }
 
 CViewportEffects::CViewportEffects()
     : m_VS(nullptr), m_Declaration(nullptr), m_States(nullptr), m_Color(nullptr), m_ShadowMap(nullptr), m_ShadowTarget(nullptr),
-      m_Depth(nullptr), m_Width(0), m_Height(0), m_Failed(false), m_ShadowFailed(false), m_ShadowPass(false), m_ShadowValid(false),
+      m_Depth(nullptr), m_Format(D3DFMT_UNKNOWN), m_Width(0), m_Height(0), m_Failed(false), m_ShadowFailed(false), m_ShadowPass(false), m_ShadowValid(false),
       m_ShadowTime(0), m_ShadowDistance(0.f)
 {
     ZeroMemory(m_PS, sizeof(m_PS));
@@ -393,25 +411,17 @@ bool CViewportEffects::CreateShaders()
 {
     if (m_VS)
         return true;
-    ID3DXBuffer *code = Compile("vertex", "", VertexShader, "vs_3_0");
-    if (!code || FAILED(HW.pDevice->CreateVertexShader((const DWORD *)code->GetBufferPointer(), &m_VS)))
-    {
-        _RELEASE(code);
+    const ShaderCode *code = Compile("vertex", "", VertexShader, "vs_3_0");
+    if (!code || FAILED(HW.pDevice->CreateVertexShader(&code->front(), &m_VS)))
         return false;
-    }
-    _RELEASE(code);
 
     const char *sources[eShaderCount] = {GeometryShader, BlurShader, CompositeShader, FinalShader, SkyShader};
     LPCSTR names[eShaderCount] = {"geometry", "blur", "composite", "final", "sky"};
     for (u32 i = 0; i < eShaderCount; ++i)
     {
         code = Compile(names[i], Common, sources[i], "ps_3_0");
-        if (!code || FAILED(HW.pDevice->CreatePixelShader((const DWORD *)code->GetBufferPointer(), &m_PS[i])))
-        {
-            _RELEASE(code);
+        if (!code || FAILED(HW.pDevice->CreatePixelShader(&code->front(), &m_PS[i])))
             return false;
-        }
-        _RELEASE(code);
     }
 
     const D3DVERTEXELEMENT9 elements[] = {
@@ -422,15 +432,16 @@ bool CViewportEffects::CreateShaders()
         SUCCEEDED(HW.pDevice->CreateStateBlock(D3DSBT_ALL, &m_States));
 }
 
-bool CViewportEffects::CreateTargets(u32 width, u32 height)
+bool CViewportEffects::CreateTargets(u32 width, u32 height, D3DFORMAT format)
 {
-    if (m_Color && m_Width == width && m_Height == height)
+    if (m_Color && m_Width == width && m_Height == height && m_Format == format)
         return true;
     DestroyTargets();
+    m_Format = format;
     m_Width = width;
     m_Height = height;
     const u32 w = _max(width / 2, 1u), h = _max(height / 2, 1u);
-    return SUCCEEDED(HW.pDevice->CreateTexture(width, height, 1, D3DUSAGE_RENDERTARGET, HW.Caps.fTarget, D3DPOOL_DEFAULT, &m_Color, nullptr)) &&
+    return SUCCEEDED(HW.pDevice->CreateTexture(width, height, 1, D3DUSAGE_RENDERTARGET, format, D3DPOOL_DEFAULT, &m_Color, nullptr)) &&
         SUCCEEDED(HW.pDevice->CreateTexture(w, h, 1, D3DUSAGE_RENDERTARGET, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &m_Geometry[0], nullptr)) &&
         SUCCEEDED(HW.pDevice->CreateTexture(w, h, 1, D3DUSAGE_RENDERTARGET, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &m_Geometry[1], nullptr));
 }
@@ -452,11 +463,11 @@ bool CViewportEffects::CreateShadowMap()
     return !m_ShadowFailed;
 }
 
-bool CViewportEffects::Begin(IDirect3DTexture9 *depth, u32 width, u32 height)
+bool CViewportEffects::Begin(IDirect3DTexture9 *depth, u32 width, u32 height, D3DFORMAT format)
 {
     if (!Settings.enabled || m_Failed || !depth || !width || !height)
         return false;
-    if (!CreateShaders() || !CreateTargets(width, height))
+    if (!CreateShaders() || !CreateTargets(width, height, format == D3DFMT_UNKNOWN ? HW.Caps.fTarget : format))
     {
         Msg("! Viewport effects are disabled: device objects can't be created");
         DestroyDevice();
@@ -623,7 +634,8 @@ void CViewportEffects::SetConstants()
     set(10, 0.46f * ambient, 0.42f * ambient, 0.37f * ambient, 0);
     set(11, 0.90f + 0.25f * warm, 0.97f, 1.08f - 0.35f * warm, s.haze * 0.003f);
     set(12, 0.80f * s.exposure, s.contrast, s.saturation, s.sharpness);
-    set(14, s.antialiasing ? 1.f : 0.f, 0, 0, 0);
+    set(14, s.antialiasing ? 1.f : 0.f, s.transparent ? 1.f : 0.f, 0, 0);
+    set(15, float((s.background >> 16) & 0xFF) / 255.f, float((s.background >> 8) & 0xFF) / 255.f, float(s.background & 0xFF) / 255.f, 0);
     const Fmatrix &m = m_ShadowMatrix;
     set(16, m._11, m._21, m._31, m._41);
     set(17, m._12, m._22, m._32, m._42);

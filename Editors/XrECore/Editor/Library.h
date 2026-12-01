@@ -36,6 +36,9 @@ public:
 
     CEditableObject *CreateEditObject(LPCSTR name);
     void RemoveEditObject(CEditableObject *&object);
+    bool IsObjectLoaded(LPCSTR name) const;
+    // Frees a loaded object nobody references
+    void UnloadUnused(LPCSTR name);
 
     int GetObjects(FS_FileSet &files);
     int ObjectCount() { return m_EditObjects.size(); }

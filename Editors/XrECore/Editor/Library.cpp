@@ -283,6 +283,24 @@ void ELibrary::RenameObject(LPCSTR nm0, LPCSTR nm1, EItemType type)
 }
 //---------------------------------------------------------------------------
 
+bool ELibrary::IsObjectLoaded(LPCSTR nm) const
+{
+    xr_string name = nm;
+    xr_strlwr(name);
+    return m_EditObjects.find(name) != m_EditObjects.end();
+}
+//---------------------------------------------------------------------------
+
+void ELibrary::UnloadUnused(LPCSTR nm)
+{
+    xr_string name = nm;
+    xr_strlwr(name);
+    EditObjPairIt it = m_EditObjects.find(name);
+    if (it != m_EditObjects.end() && it->second->m_RefCount == 0 && !it->second->IsModified())
+        UnloadEditObject(name.c_str());
+}
+//---------------------------------------------------------------------------
+
 void ELibrary::UnloadEditObject(LPCSTR full_name)
 {
     EditObjPairIt it = m_EditObjects.find(full_name);

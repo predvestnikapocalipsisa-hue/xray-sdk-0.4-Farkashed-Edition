@@ -866,9 +866,12 @@ void XrUIManager::ResetEnd()
 void XrUIManager::OnDrawUI()
 {}
 
+static bool shortcutsBlocked = false;
+void XrUIManager::BlockShortcuts(bool block) { shortcutsBlocked = block; }
+
 void XrUIManager::ApplyShortCut(DWORD Key)
 {
-    if ((ImGui::GetIO().WantTextInput))
+    if (shortcutsBlocked || ImGui::GetIO().WantTextInput)
         return;
     bool IsFail = true;
     if (Key >= 'A' && Key <= 'Z')

@@ -35,6 +35,8 @@ public:
     static float GetToolBarHeight();
     static float GetTitleBarHeight();
     static void ShowAbout();
+    // Editor shortcuts are ignored while a modal view is shown
+    static void BlockShortcuts(bool block);
     static bool HandleWindowFrame(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam, LRESULT& result);
 
 	void ResetBegin();

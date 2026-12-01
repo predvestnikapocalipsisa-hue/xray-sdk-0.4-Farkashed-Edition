@@ -19,6 +19,8 @@ UIContentBrowser::UIContentBrowser()
     , m_ViewDirty(false)
     , m_CacheNeedsAssign(false)
     , m_GridDirty(true)
+    , m_HoverTime(0.f)
+    , m_SideTime(0.f)
 {
     m_SearchBuf[0] = 0;
     m_ObjectList = xr_new<UIItemListForm>();
@@ -98,6 +100,8 @@ void UIContentBrowser::Refresh()
     m_SearchBuf[0] = 0;
     m_FolderHelper.m_CurrentPath = "";
     m_FolderHelper.ReleaseThumbnails();
+    ReleaseObjects();
+    m_Icons.Clear();
 
     m_CachedItems.clear();
     m_CacheNeedsAssign = true;
@@ -196,14 +200,21 @@ void UIContentBrowser::OnItemFocused(ListItem* item)
     if (m_Mode == CBM_OBJECTS)
     {
         // –ó–∞–≥—Ä—É–∑–∏—Ç—å –ø—Ä–µ–≤—å—é—à–∫—É
-        EObjectThumbnail* thm = xr_new<EObjectThumbnail>(*m_CurrentItem);
-        if (thm)
+        m_SideTime = 0.f;
+        m_SideOrbit = SOrbit();
+        if (m_SideObject.Set(*m_CurrentItem))
         {
-            thm->Update((ImTextureID&)m_RealTexture);
+            CEditableObject* object = m_SideObject.Get();
+            Fvector size;
+            object->GetBox().getsize(size);
+            string256 buffer;
             PropItemVec info;
-            thm->FillInfo(info);
+            xr_sprintf(buffer, "%.2f x %.2f x %.2f", size.x, size.y, size.z);
+            PHelper().CreateCaption(info, "Size", buffer);
+            PHelper().CreateCaption(info, "Face Count", xr_string(object->GetFaceCount()).c_str());
+            PHelper().CreateCaption(info, "Vertex Count", xr_string(object->GetVertexCount()).c_str());
+            PHelper().CreateCaption(info, "Materials", xr_string(object->SurfaceCount()).c_str());
             m_Props->AssignItems(info);
-            xr_delete(thm);
         }
         ExecCommand(COMMAND_CHANGE_TARGET, OBJCLASS_SCENEOBJECT);
         ExecCommand(COMMAND_CHANGE_ACTION, etaAdd);
@@ -286,6 +297,50 @@ void UIContentBrowser::DrawBreadcrumb()
 }
 
 // ‚"Ä‚"Ä tile grid ‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä
+static void DrawStar(ImDrawList* list, const ImVec2& center, float radius, ImU32 color, bool filled)
+{
+    ImVec2 points[10];
+    for (int i = 0; i < 10; ++i)
+    {
+        const float a = PI * 0.2f * float(i) - PI_DIV_2, r = i & 1 ? radius * 0.45f : radius;
+        points[i] = ImVec2(center.x + _cos(a) * r, center.y + _sin(a) * r);
+    }
+    if (filled)
+    {
+        const ImDrawListFlags flags = list->Flags;
+        list->Flags &= ~ImDrawListFlags_AntiAliasedFill;
+        for (int i = 0; i < 10; ++i)
+            list->AddTriangleFilled(center, points[i], points[(i + 1) % 10], color);
+        list->Flags = flags;
+    }
+    list->AddPolyline(points, 10, color, ImDrawFlags_Closed, 1.3f);
+}
+
+static void DrawMagnifier(ImDrawList* list, const ImVec2& center, float radius, ImU32 color)
+{
+    const ImVec2 lens(center.x - radius * 0.2f, center.y - radius * 0.2f);
+    const float r = radius * 0.62f;
+    list->AddCircle(lens, r, color, 20, 1.5f);
+    list->AddLine(ImVec2(lens.x + r * 0.75f, lens.y + r * 0.75f), ImVec2(center.x + radius * 0.85f, center.y + radius * 0.85f), color, 2.f);
+    list->AddLine(ImVec2(lens.x - r * 0.45f, lens.y), ImVec2(lens.x + r * 0.45f, lens.y), color, 1.2f);
+    list->AddLine(ImVec2(lens.x, lens.y - r * 0.45f), ImVec2(lens.x, lens.y + r * 0.45f), color, 1.2f);
+}
+
+static void DrawSpinner(ImDrawList* list, const ImVec2& center, float radius, ImU32 color)
+{
+    const float a = float(ImGui::GetTime()) * 5.f;
+    list->PathArcTo(center, radius, a, a + 4.2f, 24);
+    list->PathStroke(color, 0, 2.f);
+}
+
+void UIContentBrowser::ReleaseObjects()
+{
+    m_HoverObject.Clear();
+    m_HoverKey.clear();
+    m_HoverTime = 0.f;
+    m_SideObject.Clear();
+}
+
 void UIContentBrowser::UpdateGridItems(const char* filter)
 {
     const char* folder = filter ? filter : "";
@@ -343,6 +398,8 @@ void UIContentBrowser::DrawTileGridCustom()
     ImGuiListClipper clipper;
     clipper.Begin((count + cols - 1) / cols, cellH + ImGui::GetStyle().ItemSpacing.y);
     bool rebuilt = false;
+    bool anyHovered = false;
+    const float dt = ImGui::GetIO().DeltaTime;
     while (!rebuilt && clipper.Step())
     for (int index = clipper.DisplayStart * cols; index < _min(clipper.DisplayEnd * cols, count); ++index)
     {
@@ -382,7 +439,44 @@ void UIContentBrowser::DrawTileGridCustom()
             ImVec2 iMax = ImVec2(iMin.x + tileSize, iMin.y + tileSize);
 
             ImTextureID thumb = nullptr;
-            if (m_Mode == CBM_OBJECTS || m_Mode == CBM_GROUP)
+            if (m_Mode == CBM_OBJECTS)
+            {
+                // The picture has no background of its own, the tile is visible through it.
+                float alpha = 0.f;
+                thumb = m_Icons.Get(key, alpha);
+                float live = 0.f;
+                if (hovered && key)
+                {
+                    anyHovered = true;
+                    if (m_HoverKey != key)
+                    {
+                        m_HoverKey = key;
+                        m_HoverTime = 0.f;
+                        m_HoverObject.Clear();
+                    }
+                    m_HoverTime += dt;
+                    const float delay = 0.3f;
+                    if (thumb && m_HoverTime > delay && m_HoverObject.Set(key))
+                    {
+                        CObjectPreview::SCamera camera;
+                        const float t = m_HoverTime - delay;
+                        camera.yaw += t * t / (t + 0.4f) * 0.9f;
+                        CObjectPreview::SOptions options;
+                        options.background = selected ? 0x002C5D87 : 0x00414141;
+                        const u32 size = u32(tileSize * 2.f + 7.f) / 8 * 8;
+                        if (m_HoverPreview.Render(m_HoverObject.Get(), size, size, camera, options))
+                            live = 1.f;
+                    }
+                }
+                // Both start from the same angle, so there is nothing to blend
+                if (live > 0.f)
+                    dl->AddImage(m_HoverPreview.Texture(), iMin, iMax);
+                else if (thumb)
+                    dl->AddImage(thumb, iMin, iMax, ImVec2(0, 0), ImVec2(1, 1), IM_COL32(255, 255, 255, int(255 * alpha)));
+                else if (!m_Icons.IsFailed(key))
+                    DrawSpinner(dl, ImVec2((iMin.x + iMax.x) * 0.5f, (iMin.y + iMax.y) * 0.5f), tileSize * 0.14f, IM_COL32(150, 150, 150, 160));
+            }
+            else if (m_Mode == CBM_GROUP)
             {
                 thumb = m_FolderHelper.GetThumb(key);
                 if (!thumb)
@@ -405,7 +499,10 @@ void UIContentBrowser::DrawTileGridCustom()
                     }
                 }
             }
-            if (thumb)
+            if (m_Mode == CBM_OBJECTS && (thumb || !m_Icons.IsFailed(key)))
+            {
+            }
+            else if (thumb)
             {
                 dl->AddImage(thumb, iMin, iMax, ImVec2(0, 0), ImVec2(1, 1));
             }
@@ -437,37 +534,81 @@ void UIContentBrowser::DrawTileGridCustom()
             }
         }
 
-        if (hovered && key) { const xr_string utf8Key = XrUIManager::ConvertCP1251ToUTF8(key); ImGui::SetTooltip("%s", utf8Key.c_str()); }
-
-        bool starClicked = false;
+        bool buttonClicked = false;
         if (key)
         {
-            const ImVec2 starMin(cursor.x + cellW - 23.f, cursor.y + 2.f);
-            const ImVec2 starMax(starMin.x + 20.f, starMin.y + 20.f);
-            const bool starHovered = ImGui::IsMouseHoveringRect(starMin, starMax);
+            // Both buttons live in the top right corner of the tile and react on release like the tile itself.
+            const float button = 20.f;
+            const ImVec2 starMin(cursor.x + cellW - button, cursor.y), starMax(cursor.x + cellW, cursor.y + button);
+            const ImVec2 bigMin(starMin.x - button, starMin.y), bigMax(starMin.x, starMax.y);
+            const bool starHovered = hovered && ImGui::IsMouseHoveringRect(starMin, starMax);
+            const bool bigHovered = hovered && m_Mode == CBM_OBJECTS && ImGui::IsMouseHoveringRect(bigMin, bigMax);
             if (isVisible)
             {
-                const ImU32 starColor = IsFavorite(key) ? IM_COL32(255, 205, 65, 255) : IM_COL32(175, 180, 190, 210);
-                dl->AddText(ImGui::GetFont(), 16.f, starMin, starColor, "\xE2\x98\x85");
+                const bool favorite = IsFavorite(key);
+                if (favorite || hovered)
+                    DrawStar(dl, ImVec2((starMin.x + starMax.x) * 0.5f, (starMin.y + starMax.y) * 0.5f), starHovered ? 7.5f : 6.5f,
+                        favorite ? IM_COL32(255, 205, 65, 255) : starHovered ? IM_COL32(255, 255, 255, 255) : IM_COL32(190, 190, 190, 190), favorite);
+                if (hovered && m_Mode == CBM_OBJECTS)
+                    DrawMagnifier(dl, ImVec2((bigMin.x + bigMax.x) * 0.5f, (bigMin.y + bigMax.y) * 0.5f), bigHovered ? 8.5f : 7.5f,
+                        bigHovered ? IM_COL32(255, 255, 255, 255) : IM_COL32(190, 190, 190, 190));
             }
             if (starHovered) ImGui::SetTooltip(IsFavorite(key) ? "Remove from Favorite" : "Add to Favorite");
-            starClicked = starHovered && ImGui::IsMouseClicked(0);
-            if (starClicked) ToggleFavorite(key);
+            else if (bigHovered) ImGui::SetTooltip("Big Preview");
+            else if (hovered) { const xr_string utf8Key = XrUIManager::ConvertCP1251ToUTF8(key); ImGui::SetTooltip("%s", utf8Key.c_str()); }
+
+            buttonClicked = clicked && (starHovered || bigHovered);
+            if (clicked && starHovered) ToggleFavorite(key);
+            if (clicked && bigHovered)
+                m_BigPreview.Open(key, cursor, ImVec2(cursor.x + cellW, cursor.y + cellH));
         }
 
-        if (clicked && !starClicked)
+        if (clicked && !buttonClicked)
         {
             m_ObjectList->SelectItem(key);
             RememberItem(key);
         }
 
-
         // A click may rebuild the list.
         if (m_GridDirty) { rebuilt = true; break; }
         if ((index + 1) % cols && index + 1 < count) ImGui::SameLine();
     }
+    if (!anyHovered)
+    {
+        m_HoverObject.Clear();
+        m_HoverKey.clear();
+        m_HoverTime = 0.f;
+    }
     if (m_ViewDirty) ApplyView();
     ImGui::PopStyleVar();
+}
+
+void UIContentBrowser::DrawSidePreview(float size)
+{
+    const ImVec2 min = ImGui::GetCursorScreenPos(), max(min.x + size, min.y + size);
+    ImGui::InvisibleButton("##side_preview", ImVec2(size, size));
+    if (!m_SideObject.Get())
+        return;
+    const ImGuiIO& io = ImGui::GetIO();
+    m_SideTime += io.DeltaTime;
+    if (ImGui::IsItemActive())
+        m_SideOrbit.Rotate(io.MouseDelta.x, io.MouseDelta.y);
+    else
+        m_SideOrbit.wanted.yaw += io.DeltaTime * 0.35f;
+    if (ImGui::IsItemHovered())
+    {
+        if (io.MouseWheel != 0.f) m_SideOrbit.Zoom(io.MouseWheel);
+        if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) m_BigPreview.Open(m_SideObject.Name(), min, max);
+        else if (!ImGui::IsItemActive()) ImGui::SetTooltip("Drag to rotate, wheel to zoom, double click for Big Preview");
+    }
+    m_SideOrbit.Update(io.DeltaTime);
+    const u32 pixels = u32(size * 2.f + 7.f) / 8 * 8;
+    const float alpha = m_SideTime < 0.25f ? m_SideTime / 0.25f : 1.f;
+    CObjectPreview::SOptions options;
+    const ImVec4 back = ImGui::GetStyleColorVec4(ImGuiCol_WindowBg);
+    options.background = D3DCOLOR_ARGB(0, int(back.x * 255.f), int(back.y * 255.f), int(back.z * 255.f));
+    if (m_SidePreview.Render(m_SideObject.Get(), pixels, pixels, m_SideOrbit.current, options))
+        ImGui::GetWindowDrawList()->AddImage(m_SidePreview.Texture(), min, max, ImVec2(0, 0), ImVec2(1, 1), IM_COL32(255, 255, 255, int(255 * alpha)));
 }
 
 void UIContentBrowser::RememberItem(const char* key)
@@ -530,6 +671,18 @@ void UIContentBrowser::SaveUserState()
 
 // ‚"Ä‚"Ä main Draw ‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä‚"Ä
 void UIContentBrowser::Draw()
+{
+    // Other tools may modify or delete library objects
+    if (UI->GetEState() != esEditScene)
+    {
+        ReleaseObjects();
+        m_BigPreview.CloseImmediately();
+    }
+    DrawBrowser();
+    m_BigPreview.Draw();
+}
+
+void UIContentBrowser::DrawBrowser()
 {
     if (m_RemoveTexture) { m_RemoveTexture->Release(); m_RemoveTexture = nullptr; }
     if (!m_bVisible) return;
@@ -598,7 +751,13 @@ void UIContentBrowser::Draw()
     {
         ImGui::SameLine(0, 3);
         ImGui::BeginChild("##cb_preview", ImVec2(previewW, bodyH), true);
-        if (m_RealTexture)
+        if (m_Mode == CBM_OBJECTS)
+        {
+            if (!m_SideObject.Get() && m_CurrentItem.size() && UI->GetEState() == esEditScene && !m_SideObject.Is(*m_CurrentItem))
+                m_SideObject.Set(*m_CurrentItem);
+            DrawSidePreview(previewW - 16);
+        }
+        else if (m_RealTexture)
             ImGui::Image(m_RealTexture, ImVec2(previewW - 16, previewW - 16));
         else
             ImGui::Dummy(ImVec2(previewW - 16, previewW - 16));

@@ -2,6 +2,7 @@
 #include "stdafx.h"
 #pragma hdrstop
 #include "ViewportEffects.h"
+#include "ObjectPreview.h"
 #include "gamefont.h"
 #include <sal.h>
 #include "ui_main.h"
@@ -312,6 +313,7 @@ bool CEditorRenderDevice::Reset()
 		Resources->reset_begin();
 		UI->ResetBegin();
 		ViewportEffects.DestroyDevice();
+		CObjectPreview::DestroyDeviceObjects();
 		Memory.mem_compact();
 	}
 	HW.DevPP.BackBufferWidth = dwWidth;

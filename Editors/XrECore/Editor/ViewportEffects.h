@@ -26,6 +26,10 @@ public:
         float saturation;
         float sharpness;
 
+        // Not saved: alpha of the result is the coverage of the background color
+        bool transparent;
+        u32 background;
+
         SSettings() { Reset(); }
         void Reset();
     };
@@ -40,7 +44,7 @@ public:
     void DestroyDevice();
 
     // Must be called inside of BeginScene. Return false when effects are unavailable.
-    bool Begin(IDirect3DTexture9 *depth, u32 width, u32 height);
+    bool Begin(IDirect3DTexture9 *depth, u32 width, u32 height, D3DFORMAT format = D3DFMT_UNKNOWN);
     void UpdateShadows();
     void RenderSky(IDirect3DSurface9 *target, IDirect3DSurface9 *depth);
     void Apply(IDirect3DSurface9 *target, IDirect3DSurface9 *depth);
@@ -62,7 +66,7 @@ private:
     };
 
     bool CreateShaders();
-    bool CreateTargets(u32 width, u32 height);
+    bool CreateTargets(u32 width, u32 height, D3DFORMAT format);
     bool CreateShadowMap();
     void DestroyTargets();
     void BeginStates();
@@ -80,6 +84,7 @@ private:
     IDirect3DTexture9 *m_ShadowMap;
     IDirect3DSurface9 *m_ShadowTarget;
     IDirect3DTexture9 *m_Depth; // not owned
+    D3DFORMAT m_Format;
     u32 m_Width;
     u32 m_Height;
     bool m_Failed;
