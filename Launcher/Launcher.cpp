@@ -9,6 +9,10 @@
 #include "../SDKRuntime/InGame/RuntimeSetup.h"
 #include "../SDKRuntime/InGame/ExternalEngine.h"
 #include "imgui.h"
+#include "../Editors/XrEUI/ModernUI.h"
+#include "../Editors/XrEUI/SDKBackdrop.h"
+#include <fstream>
+#include <shlobj.h>
 #include "imgui_impl_dx9.h"
 #include "imgui_impl_win32.h"
 #include <array>
@@ -32,10 +36,10 @@ namespace
     };
 
     const std::array<Editor, 4> Editors = {{
-        { L"actor", L"ActorEditor.dll", IDR_LAUNCHER_ACTOR, "ACTOR EDITOR", "Objects, actors and animations" },
+        { L"actor", L"ActorEditor.dll", IDR_LAUNCHER_ACTOR, "ACTOR EDITOR", "Models and animations" },
         { L"level", L"LevelEditor.dll", IDR_LAUNCHER_LEVEL, "LEVEL EDITOR", "Levels and scenes" },
-        { L"particle", L"ParticleEditor.dll", IDR_LAUNCHER_PARTICLE, "PARTICLE EDITOR", "Particle effects and libraries" },
-        { L"shader", L"ShaderEditor.dll", IDR_LAUNCHER_SHADER, "SHADER EDITOR", "Shaders and SDK material libraries" }
+        { L"particle", L"ParticleEditor.dll", IDR_LAUNCHER_PARTICLE, "PARTICLE EDITOR", "Effects and libraries" },
+        { L"shader", L"ShaderEditor.dll", IDR_LAUNCHER_SHADER, "SHADER EDITOR", "Shaders and materials" }
     }};
 
     std::string Utf8(const std::wstring& value)
@@ -129,14 +133,24 @@ namespace
         std::wstring sdkDirectory;
         SDKExternalEngine::Profile externalEngine;
         char externalArguments[4096]{};
-        std::array<std::unique_ptr<Texture>, 4> icons;
+        std::array<std::unique_ptr<Texture>, 4> icons, smallIcons;
         std::unique_ptr<Texture> logo;
-        std::unique_ptr<Texture> closeIcon;
-        std::unique_ptr<Texture> minimizeIcon;
         std::vector<FarkashedLauncher::RecentFile> recentFiles;
         std::vector<bool> missingFiles;
         std::array<bool, 4> available = {};
         std::unordered_map<ImGuiID, ButtonAnimation> animations;
+        struct Palette { ImVec4 background, accent, text; };
+        Palette palette = {}, wantedPalette = {};
+        FILETIME paletteTime = {};
+        bool paletteReady = false;
+        SDKBackdrop::Embers embers;
+        ImVec2 light = ImVec2(-1.f, -1.f);
+        double startTime = -1.;
+        float page = 0.f;
+        bool settingsPage = false;
+        int launching = -1;
+        double launchTime = 0.;
+        char search[96]{};
         std::function<void()> pendingAction;
         std::string error;
         std::string status;
@@ -149,7 +163,6 @@ namespace
         std::string resourceCheckMessage;
         bool updateMode = false;
         bool showError = false;
-        bool showSettings = false;
         bool useBlur = true;
         bool minimizeOnLaunch = false;
         bool debugMode = false;
@@ -167,6 +180,111 @@ namespace
         ImU32 Color(float r, float g, float b, float a = 1.f) const
         {
             return ImGui::ColorConvertFloat4ToU32(ImVec4(r, g, b, a * opacity));
+        }
+
+        ImU32 Tint(const ImVec4& color, float alpha = 1.f) const
+        {
+            return ImGui::ColorConvertFloat4ToU32(ImVec4(color.x, color.y, color.z, alpha * opacity));
+        }
+
+        // Colors of the SDK theme: Documents / X-Ray SDK / theme.cfg
+        void ReadPalette()
+        {
+            Palette result = { ImVec4(.035f, .035f, .04f, 1.f), ImVec4(.82f, .16f, .20f, 1.f), ImVec4(.92f, .92f, .94f, 1.f) };
+            wchar_t documents[MAX_PATH] = {};
+            if (SUCCEEDED(SHGetFolderPathW(nullptr, CSIDL_PERSONAL, nullptr, SHGFP_TYPE_CURRENT, documents)))
+            {
+                const std::wstring file = std::wstring(documents) + L"\\X-Ray SDK\\theme.cfg";
+                WIN32_FILE_ATTRIBUTE_DATA data = {};
+                if (GetFileAttributesExW(file.c_str(), GetFileExInfoStandard, &data))
+                {
+                    if (paletteReady && CompareFileTime(&data.ftLastWriteTime, &paletteTime) == 0)
+                        return;
+                    paletteTime = data.ftLastWriteTime;
+                    std::ifstream stream(file.c_str());
+                    std::string tag;
+                    float values[20] = {};
+                    bool valid = bool(stream >> tag) && !tag.empty() && tag[0] == 'v';
+                    for (float& value : values)
+                        valid = valid && bool(stream >> value) && std::isfinite(value);
+                    if (valid)
+                    {
+                        result.background = ImVec4(values[0], values[1], values[2], 1.f);
+                        result.accent = ImVec4(values[12], values[13], values[14], 1.f);
+                        result.text = ImVec4(values[16], values[17], values[18], 1.f);
+                    }
+                }
+            }
+            wantedPalette = result;
+            if (!paletteReady)
+                palette = result;
+            paletteReady = true;
+        }
+
+        void UpdatePalette()
+        {
+            const float t = Approach(0.f, 1.f, 5.f);
+            palette.background = ModernUI::Mix(palette.background, wantedPalette.background, t);
+            palette.accent = ModernUI::Mix(palette.accent, wantedPalette.accent, t);
+            palette.text = ModernUI::Mix(palette.text, wantedPalette.text, t);
+            ImGuiStyle& style = ImGui::GetStyle();
+            const ImVec4 bg = palette.background, accent = palette.accent, text = palette.text;
+            const auto surface = [&](float amount) { return ModernUI::Mix(bg, text, amount); };
+            style.MotionSpeed = reduceMotion ? 0.f : 1.f;
+            style.Colors[ImGuiCol_Text] = text;
+            style.Colors[ImGuiCol_TextDisabled] = surface(.52f);
+            style.Colors[ImGuiCol_WindowBg] = bg;
+            style.Colors[ImGuiCol_ChildBg] = ImVec4(0, 0, 0, 0);
+            style.Colors[ImGuiCol_PopupBg] = surface(.05f);
+            style.Colors[ImGuiCol_Border] = surface(.16f);
+            style.Colors[ImGuiCol_FrameBg] = surface(.08f);
+            style.Colors[ImGuiCol_FrameBgHovered] = surface(.12f);
+            style.Colors[ImGuiCol_FrameBgActive] = ModernUI::Mix(surface(.09f), accent, .14f);
+            style.Colors[ImGuiCol_Button] = surface(.08f);
+            style.Colors[ImGuiCol_ButtonHovered] = surface(.15f);
+            style.Colors[ImGuiCol_ButtonActive] = ModernUI::Mix(surface(.1f), accent, .35f);
+            style.Colors[ImGuiCol_Header] = ModernUI::Mix(surface(.06f), accent, .16f);
+            style.Colors[ImGuiCol_HeaderHovered] = surface(.13f);
+            style.Colors[ImGuiCol_HeaderActive] = ModernUI::Mix(surface(.1f), accent, .3f);
+            style.Colors[ImGuiCol_CheckMark] = accent;
+            style.Colors[ImGuiCol_SliderGrab] = accent;
+            style.Colors[ImGuiCol_SliderGrabActive] = ModernUI::Mix(accent, ImVec4(1, 1, 1, 1), .2f);
+            style.Colors[ImGuiCol_NavHighlight] = accent;
+            style.Colors[ImGuiCol_Separator] = surface(.12f);
+            style.Colors[ImGuiCol_ScrollbarBg] = ImVec4(0, 0, 0, 0);
+            style.Colors[ImGuiCol_ScrollbarGrab] = surface(.25f);
+            style.Colors[ImGuiCol_ScrollbarGrabHovered] = accent;
+            style.Colors[ImGuiCol_ScrollbarGrabActive] = accent;
+            style.Colors[ImGuiCol_TextSelectedBg] = ModernUI::Alpha(accent, .4f);
+            style.Colors[ImGuiCol_TitleBg] = style.Colors[ImGuiCol_TitleBgActive] = surface(.05f);
+            style.Colors[ImGuiCol_PlotHistogram] = accent;
+            style.Colors[ImGuiCol_ModalWindowDimBg] = ImVec4(0, 0, 0, .6f);
+        }
+
+        // 0..1, elements of the window come one after another
+        float Appear(float delay) const
+        {
+            if (reduceMotion)
+                return 1.f;
+            const float t = (float(ImGui::GetTime() - startTime) - delay) / .5f;
+            return ModernUI::EaseOut((std::max)(0.f, (std::min)(1.f, t)));
+        }
+
+        // Sparks rising over the window and a light under the cursor
+        void DrawBackdrop(ImDrawList* draw)
+        {
+            const ImVec2 size = ImGui::GetIO().DisplaySize;
+            const float dt = (std::min)(ImGui::GetIO().DeltaTime, .05f), dpi = platform.dpiScale;
+            const ImVec2 mouse = ImGui::GetIO().MousePos;
+            const bool inside = mouse.x >= 0.f && mouse.y >= 0.f && mouse.x < size.x && mouse.y < size.y;
+            if (light.x < 0.f)
+                light = ImVec2(size.x * .3f, size.y * .3f);
+            const ImVec2 wanted = inside && !platform.moving ? mouse : ImVec2(size.x * .3f, size.y * .3f);
+            light = ImVec2(Approach(light.x, wanted.x, 4.f), Approach(light.y, wanted.y, 4.f));
+            ModernUI::Glow(draw, ImVec2(0, 0), size, light, 300.f * dpi, ImVec4(palette.accent.x, palette.accent.y, palette.accent.z, .13f * opacity));
+            draw->AddRectFilledMultiColor(ImVec2(0, size.y * .55f), size, Tint(palette.accent, 0.f), Tint(palette.accent, 0.f), Tint(palette.accent, .10f), Tint(palette.accent, .05f));
+            if (!reduceMotion)
+                embers.Draw(draw, ImVec2(0, 0), size, float(ImGui::GetTime()), dt, dpi, palette.accent, opacity);
         }
 
         float Approach(float value, float target, float speed) const
@@ -205,7 +323,7 @@ namespace
             if (centered)
                 x = (ImGui::GetIO().DisplaySize.x - font->CalcTextSizeA(fontSize, FLT_MAX, 0, text.c_str()).x) /
                     (2.f * platform.dpiScale);
-            draw->AddText(font, fontSize, Position(x, y), Color(0.94f, 0.94f, 0.95f, alpha), text.c_str());
+            draw->AddText(font, fontSize, Position(x, y), Tint(palette.text, alpha), text.c_str());
         }
 
         void CenteredText(ImDrawList* draw, float y, const std::string& value,
@@ -228,11 +346,13 @@ namespace
             animation.pressed = Approach(animation.pressed, pressed && enabled ? 1.f : 0.f, 24.f);
             const float shift = animation.pressed * 1.5f;
             ImDrawList* draw = ImGui::GetWindowDrawList();
+            const float rounding = 8.f * platform.dpiScale;
+            const float rest = compact ? 0.f : .07f;
             draw->AddRectFilled(Position(x, y), Position(x + width, y + height),
-                Color(0.9f, 0.1f, 0.12f, animation.hover * 0.14f + animation.pressed * 0.17f), 5.f * platform.dpiScale);
-            if ((hovered || focused) && enabled)
+                Tint(ModernUI::Mix(palette.text, palette.accent, animation.hover * .6f), (rest + animation.hover * .12f + animation.pressed * .10f) * (enabled ? 1.f : .5f)), rounding);
+            if (!compact)
                 draw->AddRect(Position(x, y), Position(x + width, y + height),
-                    Color(0.95f, 0.25f, 0.27f, focused ? 0.65f : animation.hover * 0.35f), 5.f * platform.dpiScale);
+                    Tint(ModernUI::Mix(palette.text, palette.accent, focused ? 1.f : animation.hover), .10f + (focused ? .5f : animation.hover * .45f)), rounding);
             const float alpha = enabled ? 0.82f + animation.hover * 0.18f : 0.32f;
             if (icon)
             {
@@ -306,52 +426,176 @@ namespace
             historyDirty = true;
         }
 
-        void DrawRecentFiles()
+        // A large button of an editor
+        void EditorCard(size_t index, float x, float y, float width, float height)
+        {
+            const Editor& editor = Editors[index];
+            const float dpi = platform.dpiScale, appear = Appear(.12f + .07f * float(index));
+            const bool enabled = available[index] && !updates.Busy();
+            ImGui::SetCursorPos(Position(x, y));
+            ImGui::BeginDisabled(!enabled);
+            const bool clicked = ImGui::InvisibleButton(editor.label, Position(width, height));
+            const bool hovered = !platform.moving && ImGui::IsItemHovered();
+            const bool focused = ImGui::GetIO().NavVisible && ImGui::IsItemFocused();
+            auto& animation = animations[ImGui::GetID(editor.label)];
+            animation.hover = Approach(animation.hover, (hovered || focused) && enabled ? 1.f : 0.f, 13.f);
+            animation.pressed = Approach(animation.pressed, ImGui::IsItemActive() && enabled ? 1.f : 0.f, 24.f);
+            ImGui::EndDisabled();
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) && !available[index])
+                ImGui::SetTooltip("Missing: %s", Utf8(sdkDirectory + L"\\" + editor.executable).c_str());
+            ImDrawList* draw = ImGui::GetWindowDrawList();
+            const float lift = animation.hover * 3.f - animation.pressed * 2.f + (1.f - appear) * -26.f;
+            const ImVec2 min = Position(x, y - lift), max = Position(x + width, y + height - lift);
+            const float rounding = 12.f * dpi, alpha = appear * (enabled ? 1.f : .45f);
+            if (animation.hover > .01f)
+                ModernUI::Shadow(draw, min, max, rounding, 14.f * dpi, animation.hover * opacity);
+            draw->AddRectFilled(min, max, Tint(ModernUI::Mix(palette.background, palette.text, .055f), alpha * .88f), rounding);
+            if (animation.hover > .01f)
+            {
+                const SDKBackdrop::Shape card = { min, max, rounding };
+                SDKBackdrop::Glow(draw, ImGui::GetIO().MousePos, 150.f * dpi, palette.accent, .30f * animation.hover * opacity, &card);
+            }
+            draw->AddRect(min, max, Tint(ModernUI::Mix(palette.text, palette.accent, animation.hover), alpha * (.12f + .6f * animation.hover)), rounding, 0, 1.f + animation.hover * .5f);
+            // Icon on a plate
+            const float plate = 46.f * dpi, px = min.x + 16.f * dpi, py = min.y + (max.y - min.y - plate) * .5f;
+            draw->AddRectFilled(ImVec2(px, py), ImVec2(px + plate, py + plate), Tint(palette.accent, alpha * (.16f + .22f * animation.hover)), 11.f * dpi);
+            if (icons[index])
+            {
+                const float scale = 1.f + animation.hover * .10f - animation.pressed * .06f;
+                const float w = float(icons[index]->width) * scale, h = float(icons[index]->height) * scale;
+                const ImVec2 c(px + plate * .5f, py + plate * .5f);
+                const ImVec2 p0(std::round(c.x - w * .5f), std::round(c.y - h * .5f));
+                Image(draw, icons[index].get(), p0, ImVec2(p0.x + w, p0.y + h), alpha);
+            }
+            const float tx = x + 78.f, ty = y - lift + height * .5f;
+            Text(draw, tx, ty - 21.f, editor.label, alpha, 16.f, width - 104.f);
+            Text(draw, tx, ty + 2.f, editor.description, alpha * .55f, 13.f, width - 96.f);
+            // The arrow slides in
+            const float ax = max.x - (30.f - 6.f * animation.hover) * dpi, ay = min.y + 14.f * dpi, as = 14.f * dpi;
+            if (animation.hover > .01f)
+                ModernUI::DrawPath(ModernUI::IconPath("Action"), ImVec2(ax, ay), as, Tint(palette.accent, animation.hover * alpha), draw);
+            // A running light while the editor starts
+            if (launching == int(index))
+            {
+                const float t = float(ImGui::GetTime() - launchTime);
+                if (t > 5.f)
+                    launching = -1;
+                const float run = std::fmod(t * .8f, 1.f) * 1.4f - .2f, left = min.x + rounding, length = max.x - min.x - rounding * 2.f;
+                const float a = (std::max)(0.f, (std::min)(1.f, run - .2f)), b = (std::max)(0.f, (std::min)(1.f, run + .2f));
+                draw->AddRectFilled(ImVec2(left, max.y - 3.f * dpi), ImVec2(left + length, max.y - 1.f * dpi), Tint(palette.accent, .2f), 1.f * dpi);
+                draw->AddRectFilled(ImVec2(left + length * a, max.y - 3.f * dpi), ImVec2(left + length * b, max.y - 1.f * dpi), Tint(palette.accent), 1.f * dpi);
+            }
+            if (clicked && enabled)
+            {
+                launching = int(index);
+                launchTime = ImGui::GetTime();
+                const std::wstring id = editor.id;
+                pendingAction = [this, id] { Launch(id, L"", sdkDirectory); };
+            }
+        }
+
+        static std::string Ago(ULONGLONG time)
+        {
+            FILETIME now;
+            GetSystemTimeAsFileTime(&now);
+            const ULONGLONG current = (ULONGLONG(now.dwHighDateTime) << 32) | now.dwLowDateTime;
+            if (!time || time > current || current - time > 10000000ull * 86400 * 3650)
+                return {};
+            const ULONGLONG minutes = (current - time) / 600000000ull;
+            char text[48];
+            if (minutes < 1) return "just now";
+            if (minutes < 60) std::snprintf(text, sizeof(text), "%d min ago", int(minutes));
+            else if (minutes < 60 * 24) std::snprintf(text, sizeof(text), "%d h ago", int(minutes / 60));
+            else if (minutes < 60 * 48) return "yesterday";
+            else std::snprintf(text, sizeof(text), "%d days ago", int(minutes / (60 * 24)));
+            return text;
+        }
+
+        void DrawRecentFiles(float x, float y, float width, float height)
         {
             ImDrawList* rootDraw = ImGui::GetWindowDrawList();
-            Text(rootDraw, 304.f, 242.f, "Recently opened", 0.65f, 14.f);
-            ImGui::SetCursorPos(Position(300.f, 263.f));
+            const float dpi = platform.dpiScale, appear = Appear(.25f);
+            const ImVec2 min = Position(x + (1.f - appear) * 30.f, y), max = Position(x + width + (1.f - appear) * 30.f, y + height);
+            rootDraw->AddRectFilled(min, max, Tint(ModernUI::Mix(palette.background, palette.text, .04f), .72f * appear), 14.f * dpi);
+            rootDraw->AddRect(min, max, Tint(palette.text, .10f * appear), 14.f * dpi);
+            Text(rootDraw, x + 16.f, y + 14.f, "Recent", appear, 17.f);
+            char count[16];
+            std::snprintf(count, sizeof(count), "%d", int(recentFiles.size()));
+            Text(rootDraw, x + 78.f, y + 17.f, count, appear * .45f, 13.f);
+            ImGui::PushStyleVar(ImGuiStyleVar_Alpha, (std::max)(.01f, opacity * appear));
+            ImGui::SetCursorPos(Position(x + 14.f, y + 44.f));
+            ModernUI::SearchField("##recent search", "Search", search, sizeof(search), (width - 28.f) * dpi);
+            ImGui::SetCursorPos(Position(x + 8.f, y + 80.f));
             ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
-            ImGui::BeginChild("RecentFiles", Position(247.f, 126.f), false,
-                ImGuiWindowFlags_NoBackground);
-            ImGui::PopStyleVar();
+            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 2.f * dpi));
+            ImGui::BeginChild("RecentFiles", Position(width - 14.f, height - 90.f), false, ImGuiWindowFlags_NoBackground);
             ImDrawList* draw = ImGui::GetWindowDrawList();
+            const float rowWidth = width - 30.f, rowHeight = 50.f;
+            int shown = 0;
             if (recentFiles.empty())
             {
-                ImGui::TextDisabled("No recent projects yet.");
-                ImGui::TextDisabled("Open a file or drop it here.");
+                const ImVec2 p = ImGui::GetCursorScreenPos();
+                const float icon = 40.f * dpi, middle = p.x + (width - 14.f) * .5f * dpi;
+                ModernUI::DrawPath(ModernUI::IconPath("Folder"), ImVec2(middle - icon * .5f, p.y + 60.f * dpi), icon, Tint(palette.text, .25f * appear), draw);
+                for (int line = 0; line < 2; ++line)
+                {
+                    const char* text = line ? "Open a file or drop it here" : "No recent projects yet";
+                    draw->AddText(ImVec2(std::floor(middle - ImGui::CalcTextSize(text).x * .5f), p.y + (112.f + line * 20.f) * dpi), Tint(palette.text, (line ? .4f : .6f) * appear), text);
+                }
             }
+            const std::string query = search;
             for (size_t index = 0; index < recentFiles.size(); ++index)
             {
                 const auto& entry = recentFiles[index];
+                const std::string path = Utf8(entry.path);
+                if (!query.empty())
+                {
+                    const auto same = [](unsigned char a, unsigned char b) { return std::tolower(a) == std::tolower(b); };
+                    if (std::search(path.begin(), path.end(), query.begin(), query.end(), same) == path.end())
+                        continue;
+                }
+                const float rowAppear = Appear(.3f + .05f * float((std::min)(shown, 10)));
+                ++shown;
                 const std::string id = Utf8(entry.path + L"|" + entry.sdkDirectory + L"|" + entry.editor);
                 ImGui::PushID(id.c_str());
                 const ImVec2 start = ImGui::GetCursorScreenPos();
-                const bool clicked = ImGui::InvisibleButton("Recent", Position(229.f, 43.f));
+                const bool clicked = ImGui::InvisibleButton("Recent", Position(rowWidth, rowHeight));
                 const bool hovered = !platform.moving && ImGui::IsItemHovered();
                 auto& animation = animations[ImGui::GetID("Recent")];
                 animation.hover = Approach(animation.hover, hovered ? 1.f : 0.f, 15.f);
                 animation.pressed = Approach(animation.pressed, ImGui::IsItemActive() ? 1.f : 0.f, 24.f);
-                const ImVec2 end(start.x + 229.f * platform.dpiScale, start.y + 43.f * platform.dpiScale);
-                draw->AddRectFilled(start, end, Color(0.9f, 0.1f, 0.12f,
-                    animation.hover * 0.14f + animation.pressed * 0.12f), 4.f * platform.dpiScale);
-                const float shift = animation.pressed * platform.dpiScale;
-                const ImVec2 name(start.x + 7.f * platform.dpiScale + shift, start.y + 4.f * platform.dpiScale + shift);
-                const ImVec2 folder(start.x + 7.f * platform.dpiScale + shift, start.y + 23.f * platform.dpiScale + shift);
-                const ImVec4 clip(start.x, start.y, end.x - 6.f * platform.dpiScale, end.y);
-                const std::string filename = (missingFiles[index] ? "! " : "") + Utf8(FileName(entry.path));
-                draw->AddText(ImGui::GetFont(), 14.f * platform.dpiScale, name,
-                    missingFiles[index] ? Color(1.f, 0.55f, 0.4f, 0.85f) : Color(0.95f, 0.95f, 0.97f),
-                    filename.c_str(), nullptr, 0.f, &clip);
-                const std::string path = Utf8(entry.path);
-                draw->AddText(ImGui::GetFont(), 11.f * platform.dpiScale, folder,
-                    Color(0.8f, 0.8f, 0.84f, 0.55f), path.c_str(), nullptr, 0.f, &clip);
+                const ImVec2 end(start.x + rowWidth * dpi, start.y + rowHeight * dpi);
+                const float shift = (animation.hover * 3.f + animation.pressed + (1.f - rowAppear) * 18.f) * dpi;
+                if (animation.hover > .01f)
+                    draw->AddRectFilled(start, end, Tint(ModernUI::Mix(palette.text, palette.accent, .5f), (animation.hover * .13f + animation.pressed * .08f) * rowAppear), 9.f * dpi);
+                // Icon of the editor
+                size_t editorIndex = 0;
+                while (editorIndex + 1 < Editors.size() && entry.editor != Editors[editorIndex].id)
+                    ++editorIndex;
+                const float plate = 32.f * dpi, px = start.x + 9.f * dpi + shift, py = start.y + (rowHeight * dpi - plate) * .5f;
+                draw->AddRectFilled(ImVec2(px, py), ImVec2(px + plate, py + plate), Tint(palette.accent, (.12f + .16f * animation.hover) * rowAppear), 8.f * dpi);
+                if (const Texture* icon = smallIcons[editorIndex].get())
+                {
+                    const ImVec2 p0(std::round(px + (plate - float(icon->width)) * .5f), std::round(py + (plate - float(icon->height)) * .5f));
+                    Image(draw, icon, p0, ImVec2(p0.x + float(icon->width), p0.y + float(icon->height)), rowAppear * .9f);
+                }
+                const float textX = px + plate + 10.f * dpi;
+                const std::string ago = Ago(entry.opened);
+                const float agoWidth = ago.empty() ? 0.f : ImGui::GetFont()->CalcTextSizeA(11.f * dpi, FLT_MAX, 0, ago.c_str()).x;
+                const ImVec4 clip(start.x, start.y, end.x - agoWidth - 16.f * dpi, end.y), wide(start.x, start.y, end.x - 8.f * dpi, end.y);
+                const std::string filename = Utf8(FileName(entry.path));
+                draw->AddText(ImGui::GetFont(), 15.f * dpi, ImVec2(textX, start.y + 7.f * dpi),
+                    missingFiles[index] ? Color(1.f, .55f, .4f, .9f * rowAppear) : Tint(palette.text, rowAppear), filename.c_str(), nullptr, 0.f, &clip);
+                draw->AddText(ImGui::GetFont(), 11.5f * dpi, ImVec2(textX, start.y + 28.f * dpi),
+                    Tint(palette.text, .45f * rowAppear), missingFiles[index] ? "File is missing" : path.c_str(), nullptr, 0.f, &wide);
+                if (agoWidth > 0.f)
+                    draw->AddText(ImGui::GetFont(), 11.f * dpi, ImVec2(end.x - agoWidth - 8.f * dpi, start.y + 10.f * dpi), Tint(palette.text, .4f * rowAppear), ago.c_str());
                 if (hovered)
                 {
                     ImGui::BeginTooltip();
                     ImGui::TextUnformatted(path.c_str());
-                    ImGui::Text("Editor: %s", Utf8(entry.editor).c_str());
-                    ImGui::Text("SDK: %s", Utf8(entry.sdkDirectory).c_str());
+                    ImGui::TextDisabled("Editor: %s", Utf8(entry.editor).c_str());
+                    ImGui::TextDisabled("SDK: %s", Utf8(entry.sdkDirectory).c_str());
                     if (missingFiles[index])
                         ImGui::TextUnformatted("File is missing. Remove it from history or restore it.");
                     ImGui::EndTooltip();
@@ -359,8 +603,11 @@ namespace
                 if (clicked)
                 {
                     const auto copy = entry;
+                    launching = int(editorIndex);
+                    launchTime = ImGui::GetTime();
                     pendingAction = [this, copy] { Launch(copy.editor, copy.path, copy.sdkDirectory); };
                 }
+                ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8.f * dpi, 8.f * dpi));
                 if (ImGui::BeginPopupContextItem("RecentActions"))
                 {
                     if (ImGui::MenuItem("Show in Explorer", nullptr, false, !missingFiles[index]))
@@ -383,29 +630,70 @@ namespace
                     }
                     ImGui::EndPopup();
                 }
+                ImGui::PopStyleVar();
                 ImGui::PopID();
             }
+            if (!recentFiles.empty() && !shown)
+                ImGui::TextDisabled("  Nothing found");
             ImGui::EndChild();
+            ImGui::PopStyleVar(3);
         }
 
-        void DrawSettings()
+        // A row of the settings page with an animated switch
+        bool Switch(const char* label, const char* description, bool* value)
         {
-            if (showSettings)
-            {
-                ImGui::OpenPopup("Launcher settings");
-                LoadExternalEngine();
-                showSettings = false;
-            }
-            ImGui::SetNextWindowPos(Position(288.f, 218.f), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-            ImGui::SetNextWindowSize(Position(450.f, 0.f), ImGuiCond_Appearing);
-            if (ImGui::BeginPopupModal("Launcher settings", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
-            {
-                ImGui::TextUnformatted("SDK editor folder");
-                ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 412.f * platform.dpiScale);
-                ImGui::TextDisabled("%s", Utf8(sdkDirectory).c_str());
-                ImGui::PopTextWrapPos();
-                if (ImGui::Button("Choose folder..."))
-                    pendingAction = [this]
+            const float dpi = platform.dpiScale, width = ImGui::GetContentRegionAvail().x, height = 46.f * dpi;
+            const ImVec2 p = ImGui::GetCursorScreenPos();
+            const bool clicked = ImGui::InvisibleButton(label, ImVec2(width, height));
+            if (clicked)
+                *value = !*value;
+            auto& animation = animations[ImGui::GetID(label)];
+            animation.hover = Approach(animation.hover, ImGui::IsItemHovered() ? 1.f : 0.f, 14.f);
+            animation.pressed = Approach(animation.pressed, *value ? 1.f : 0.f, 14.f);
+            ImDrawList* draw = ImGui::GetWindowDrawList();
+            const float shown = ImGui::GetStyle().Alpha;
+            if (animation.hover > .01f)
+                draw->AddRectFilled(p, ImVec2(p.x + width, p.y + height), Tint(palette.text, .05f * animation.hover * shown), 9.f * dpi);
+            draw->AddText(ImGui::GetFont(), 15.f * dpi, ImVec2(p.x + 10.f * dpi, p.y + 5.f * dpi), Tint(palette.text, shown), label);
+            draw->AddText(ImGui::GetFont(), 12.f * dpi, ImVec2(p.x + 10.f * dpi, p.y + 25.f * dpi), Tint(palette.text, .5f * shown), description);
+            const float w = 40.f * dpi, h = 22.f * dpi, x = p.x + width - w - 10.f * dpi, y = p.y + (height - h) * .5f, on = animation.pressed;
+            draw->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + h), Tint(ModernUI::Mix(ModernUI::Mix(palette.background, palette.text, .2f), palette.accent, on), shown), h * .5f);
+            const float knob = h * .5f - 3.f * dpi;
+            // The knob stretches on the way
+            const float stretch = (1.f - std::fabs(on * 2.f - 1.f)) * 5.f * dpi, kx = x + h * .5f + (w - h) * on;
+            draw->AddRectFilled(ImVec2(kx - knob - stretch, y + h * .5f - knob), ImVec2(kx + knob + stretch, y + h * .5f + knob), Tint(ImVec4(1, 1, 1, 1), shown), knob);
+            return clicked;
+        }
+
+        void SettingsHeader(const char* icon, const char* title)
+        {
+            const float dpi = platform.dpiScale, font = ImGui::GetFontSize();
+            ImGui::Dummy(ImVec2(0, 4.f * dpi));
+            const ImVec2 p = ImGui::GetCursorScreenPos();
+            const float shown = ImGui::GetStyle().Alpha;
+            ModernUI::DrawPath(ModernUI::IconPath(icon), ImVec2(p.x + 10.f * dpi, p.y), font, Tint(palette.accent, shown));
+            ImGui::GetWindowDrawList()->AddText(ImVec2(p.x + 18.f * dpi + font, p.y), Tint(palette.accent, shown), title);
+            ImGui::Dummy(ImVec2(0, font + 3.f * dpi));
+        }
+
+        void DrawSettings(float x, float y, float width, float height, float phase)
+        {
+            const float dpi = platform.dpiScale, shift = (1.f - phase) * 60.f;
+            ImDrawList* root = ImGui::GetWindowDrawList();
+            const ImVec2 min = Position(x + shift, y), max = Position(x + width + shift, y + height);
+            root->AddRectFilled(min, max, Tint(ModernUI::Mix(palette.background, palette.text, .045f), .88f * phase), 14.f * dpi);
+            root->AddRect(min, max, Tint(palette.text, .10f * phase), 14.f * dpi);
+            ImGui::SetCursorPos(Position(x + shift + 14.f, y + 12.f));
+            ImGui::PushStyleVar(ImGuiStyleVar_Alpha, (std::max)(.01f, opacity * phase));
+            ImGui::BeginChild("Settings", Position(width - 22.f, height - 24.f), false, ImGuiWindowFlags_NoBackground);
+
+            SettingsHeader("Folder", "SDK editor folder");
+            ImGui::Indent(10.f * dpi);
+            ImGui::PushTextWrapPos(0);
+            ImGui::TextDisabled("%s", Utf8(sdkDirectory).c_str());
+            ImGui::PopTextWrapPos();
+            if (ImGui::Button("Choose folder..."))
+                pendingAction = [this]
                     {
                         const std::wstring selected = platform.PickSDKDirectory();
                         if (selected.empty())
@@ -431,14 +719,41 @@ namespace
                         ImportLegacyHistory(selected);
                         historyDirty = true;
                     };
-                ImGui::Separator();
-                DrawExternalEngineSettings();
-                ImGui::TextUnformatted("InGame (OGSR)");
-                ImGui::TextWrapped("Choose the Shadow of Chernobyl 1.0006 game folder once. InGame starts with F5 in Level Editor.");
-                ImGui::TextDisabled("%s", SDKInGameSetup::Binaries(sdkDirectory + L"\\InGame") && SDKInGameSetup::Resources(sdkDirectory + L"\\InGame")
-                    ? "Runtime installed" : "Runtime will be installed during setup");
-                if (ImGui::Button("Set up InGame / change game folder..."))
-                    pendingAction = [this]
+            ImGui::Unindent(10.f * dpi);
+
+            SettingsHeader("Motion", "Interface");
+            if (Switch("Background blur", "The desktop is seen through the window", &useBlur))
+            {
+                platform.SetBlur(useBlur);
+                FarkashedLauncher::SetSetting(L"UseBlur", useBlur ? L"1" : L"0");
+            }
+            if (useBlur && !platform.nativeBlur)
+                ImGui::TextDisabled("  Background blur is unavailable on this Windows setup.");
+            ImGui::Indent(10.f * dpi);
+            ImGui::SetNextItemWidth(240.f * dpi);
+            ImGui::SliderFloat("Background shade", &darkening, 0.45f, 0.95f, "%.2f");
+            if (ImGui::IsItemDeactivatedAfterEdit())
+                FarkashedLauncher::SetSetting(L"BackgroundShade", std::to_wstring(int(darkening * 100.f)));
+            ImGui::Unindent(10.f * dpi);
+            if (Switch("Reduce animation", "No sparks and transitions", &reduceMotion))
+                FarkashedLauncher::SetSetting(L"ReduceMotion", reduceMotion ? L"1" : L"0");
+            ImGui::TextDisabled("  Colors follow the SDK theme: Level Editor, Windows, Appearance.");
+
+            SettingsHeader("RunInGame", "Starting editors");
+            if (Switch("Minimize after starting an editor", "The launcher goes to the taskbar", &minimizeOnLaunch))
+                FarkashedLauncher::SetSetting(L"MinimizeOnLaunch", minimizeOnLaunch ? L"1" : L"0");
+            if (Switch("DEBUG mode", "Logs SDK checks without dialogs and starts with an empty viewport", &debugMode))
+                FarkashedLauncher::SetSetting(L"DebugMode", debugMode ? L"1" : L"0");
+
+            SettingsHeader("cls_object", "InGame (OGSR)");
+            ImGui::Indent(10.f * dpi);
+            ImGui::PushTextWrapPos(0);
+            ImGui::TextUnformatted("Choose the Shadow of Chernobyl 1.0006 game folder once. InGame starts with F5 in Level Editor.");
+            ImGui::PopTextWrapPos();
+            ImGui::TextDisabled("%s", SDKInGameSetup::Binaries(sdkDirectory + L"\\InGame") && SDKInGameSetup::Resources(sdkDirectory + L"\\InGame")
+                ? "Runtime installed" : "Runtime will be installed during setup");
+            if (ImGui::Button("Set up InGame / change game folder..."))
+                pendingAction = [this]
                     {
                         std::wstring setupError;
                         if (SDKInGameSetup::Ensure(sdkDirectory, platform.window, setupError, true))
@@ -449,31 +764,12 @@ namespace
                             showError = true;
                         }
                     };
-                ImGui::Separator();
-                if (ImGui::Checkbox("Procedural background blur", &useBlur))
-                {
-                    platform.SetBlur(useBlur);
-                    FarkashedLauncher::SetSetting(L"UseBlur", useBlur ? L"1" : L"0");
-                }
-                ImGui::TextDisabled("Blur updates live as the window moves.");
-                if (useBlur && !platform.nativeBlur)
-                    ImGui::TextDisabled("Background blur is unavailable on this Windows setup.");
-                ImGui::SliderFloat("Background shade", &darkening, 0.45f, 0.95f, "%.2f");
-                if (ImGui::IsItemDeactivatedAfterEdit())
-                    FarkashedLauncher::SetSetting(L"BackgroundShade", std::to_wstring(int(darkening * 100.f)));
-                if (ImGui::Checkbox("Minimize after starting an editor", &minimizeOnLaunch))
-                    FarkashedLauncher::SetSetting(L"MinimizeOnLaunch", minimizeOnLaunch ? L"1" : L"0");
-                if (ImGui::Checkbox("Reduce animation", &reduceMotion))
-                    FarkashedLauncher::SetSetting(L"ReduceMotion", reduceMotion ? L"1" : L"0");
-                if (ImGui::Checkbox("DEBUG mode (log errors and continue)", &debugMode))
-                    FarkashedLauncher::SetSetting(L"DebugMode", debugMode ? L"1" : L"0");
-                if (ImGui::IsItemHovered())
-                    ImGui::SetTooltip("Applies to newly started editors. Logs SDK checks without dialogs.\nStarts with an empty viewport without loading game rendering resources.");
-                ImGui::Separator();
-                if (ImGui::Button("Done", Position(100.f, 0.f)))
-                    ImGui::CloseCurrentPopup();
-                ImGui::EndPopup();
-            }
+            ImGui::Dummy(ImVec2(0, 3.f * dpi));
+            DrawExternalEngineSettings();
+            ImGui::Unindent(10.f * dpi);
+            ImGui::Dummy(ImVec2(0, 10.f * dpi));
+            ImGui::EndChild();
+            ImGui::PopStyleVar();
         }
 
         bool ResourceScreen() const
@@ -510,30 +806,30 @@ namespace
         {
             auto* draw = ImGui::GetWindowDrawList();
             const auto root = SDKResources::ResourceRoot(sdkDirectory);
-            CenteredText(draw, 106.f, "Install to: " + Utf8(root), 0.5f, 11.f);
-            CenteredText(draw, 88.f, "TEMP: " + Utf8(resourceDownload.TempDirectory()), 0.5f, 11.f);
+            CenteredText(draw, 176.f, "Install to: " + Utf8(root), 0.5f, 11.f);
+            CenteredText(draw, 158.f, "TEMP: " + Utf8(resourceDownload.TempDirectory()), 0.5f, 11.f);
             const bool started = resourceDownload.Started();
             resourceTransition = Approach(resourceTransition, started && !resourceDescriptionPreview ? 1.f : 0.f, 8.f);
             const float descriptionAlpha = (std::max)(0.f, 1.f - resourceTransition * 2.f);
             const float progressAlpha = (std::max)(0.f, resourceTransition * 2.f - 1.f);
             if (descriptionAlpha > 0.001f)
             {
-                CenteredText(draw, 151.f, "Currently X-Ray SDK is missing resources.", descriptionAlpha, 17.f);
-                CenteredText(draw, 175.f, "Do you want to download and install it?", 0.85f * descriptionAlpha, 17.f);
+                CenteredText(draw, 221.f, "Currently X-Ray SDK is missing resources.", descriptionAlpha, 17.f);
+                CenteredText(draw, 245.f, "Do you want to download and install it?", 0.85f * descriptionAlpha, 17.f);
             }
             if (resourceDownload.TestMode())
-                CenteredText(draw, 125.f, "TEST MODE - simulated download and installation", 0.55f, 12.f);
+                CenteredText(draw, 195.f, "TEST MODE - simulated download and installation", 0.55f, 12.f);
 
             if (started && progressAlpha > 0.001f)
             {
-                CenteredText(draw, 181.f, resourceDownload.Status(), 0.8f * progressAlpha, 13.f);
+                CenteredText(draw, 251.f, resourceDownload.Status(), 0.8f * progressAlpha, 13.f);
                 const float progress = resourceDownload.Installing() || resourceDownload.Complete() ?
                     resourceDownload.InstallProgress() : resourceDownload.Progress();
-                draw->AddRectFilled(Position(48.f, 215.f), Position(528.f, 223.f),
-                    Color(1, 1, 1, 0.12f * progressAlpha), 4.f * platform.dpiScale);
+                draw->AddRectFilled(Position(210.f, 285.f), Position(690.f, 293.f),
+                    Tint(palette.text, 0.12f * progressAlpha), 4.f * platform.dpiScale);
                 if (progress > 0.f)
-                    draw->AddRectFilled(Position(48.f, 215.f), Position(48.f + 480.f * progress, 223.f),
-                        Color(0.9f, 0.12f, 0.16f, progressAlpha), 4.f * platform.dpiScale);
+                    draw->AddRectFilled(Position(210.f, 285.f), Position(210.f + 480.f * progress, 293.f),
+                        Tint(palette.accent, progressAlpha), 4.f * platform.dpiScale);
                 char metrics[160] = {};
                 std::snprintf(metrics, sizeof(metrics), "%.1f / %.1f MiB   |   %.1f MiB/s   |   %s %.1f%%",
                     double(resourceDownload.Downloaded()) / double(SDKResources::DemoDownload::MiB),
@@ -542,12 +838,12 @@ namespace
                     resourceDownload.Installing() || resourceDownload.Complete() ? "Install" :
                         resourceDownload.Verifying() ? "Verify" : "Download",
                     double(progress) * 100.);
-                CenteredText(draw, 235.f, metrics, 0.7f * progressAlpha, 12.f);
+                CenteredText(draw, 305.f, metrics, 0.7f * progressAlpha, 12.f);
             }
             const char* primary = resourceDownload.Stopping() ? "Pausing..." : resourceDownload.Complete() ?
                 (resourceDownload.TestMode() ? "Restart test" : "Download") :
                 resourceDownload.Running() ? "Pause" : resourceDownload.Started() ? "Resume" : "Download";
-            if (AnimatedButton("ResourcePrimary", 150.f, 274.f, 132.f, 27.f, primary, nullptr,
+            if (AnimatedButton("ResourcePrimary", 312.f, 344.f, 132.f, 27.f, primary, nullptr,
                 !resourceDownload.Stopping() && !resourceCheckPending))
                 pendingAction = [this]
                 {
@@ -556,7 +852,7 @@ namespace
                     if (resourceDownload.Running()) resourceDownload.Pause();
                     else resourceDownload.Start();
                 };
-            if (AnimatedButton("ResourceCancel", 294.f, 274.f, 132.f, 27.f, "Cancel"))
+            if (AnimatedButton("ResourceCancel", 456.f, 344.f, 132.f, 27.f, "Cancel"))
             {
                 resourceDownload.Pause();
                 platform.closeRequested = true;
@@ -564,8 +860,8 @@ namespace
             const auto& saveError = resourceDownload.Error();
             const std::string hint = !saveError.empty() ? saveError : !resourceCheckMessage.empty() ?
                 resourceCheckMessage : "Progress is saved. You can close and resume later.";
-            CenteredText(draw, 315.f, hint, saveError.empty() && resourceCheckMessage.empty() ? 0.45f : 1.f, 11.f);
-            if (AnimatedButton("CheckResources", 82.f, 344.f, 200.f, 27.f,
+            CenteredText(draw, 385.f, hint, saveError.empty() && resourceCheckMessage.empty() ? 0.45f : 1.f, 11.f);
+            if (AnimatedButton("CheckResources", 244.f, 414.f, 200.f, 27.f,
                 resourceCheckPending ? "Checking..." : "Check resources", nullptr, !resourceCheckPending))
                 pendingAction = [this]
                 {
@@ -587,11 +883,11 @@ namespace
                     SDKResources::DirectoryExists(root + L"\\gamedata") ? "found" : "missing",
                     SDKResources::DirectoryExists(root + L"\\game") ? "found" : "missing",
                     SDKResources::DirectoryExists(sdkDirectory + L"\\InGame") ? "found" : "missing");
-            if (AnimatedButton("ChooseResourceSDK", 294.f, 344.f, 200.f, 27.f,
+            if (AnimatedButton("ChooseResourceSDK", 456.f, 414.f, 200.f, 27.f,
                 "Choose SDK folder...", nullptr, !resourceDownload.Running() && !resourceCheckPending))
                 pendingAction = [this] { ChooseResourceSDK(); };
             const bool showBack = resourceDownload.TestMode() && started && !resourceDescriptionPreview;
-            if (AnimatedButton("ChooseResourceTemp", showBack ? 82.f : 188.f, 379.f, 200.f, 27.f,
+            if (AnimatedButton("ChooseResourceTemp", showBack ? 244.f : 350.f, 449.f, 200.f, 27.f,
                 "Choose TEMP folder...", nullptr, !resourceDownload.Running() && !resourceCheckPending))
                 pendingAction = [this]
                 {
@@ -611,7 +907,7 @@ namespace
                         Utf8(resourceDownload.TempDirectory()).c_str());
             }
             if (showBack &&
-                AnimatedButton("ResourceDescription", 294.f, 379.f, 200.f, 27.f, "Back to description", nullptr, !resourceCheckPending))
+                AnimatedButton("ResourceDescription", 456.f, 449.f, 200.f, 27.f, "Back to description", nullptr, !resourceCheckPending))
                 pendingAction = [this]
                 {
                     resourceDownload.Pause();
@@ -762,30 +1058,26 @@ namespace
             io.Fonts->Build();
             ImGui::StyleColorsDark();
             ImGuiStyle& style = ImGui::GetStyle();
-            style.WindowRounding = 7.f;
-            style.FrameRounding = 4.f;
-            style.PopupRounding = 6.f;
+            style.WindowRounding = 12.f;
+            style.FrameRounding = 7.f;
+            style.PopupRounding = 10.f;
+            style.GrabRounding = 6.f;
+            style.FramePadding = ImVec2(10.f, 6.f);
+            style.ShadowSize = 18.f;
             style.WindowPadding = ImVec2(12.f, 12.f);
             style.ItemSpacing = ImVec2(8.f, 6.f);
             style.ScrollbarSize = 6.f;
-            style.Colors[ImGuiCol_Button] = ImVec4(0.36f, 0.09f, 0.11f, 1.f);
-            style.Colors[ImGuiCol_ButtonHovered] = ImVec4(0.61f, 0.12f, 0.16f, 1.f);
-            style.Colors[ImGuiCol_ButtonActive] = ImVec4(0.79f, 0.17f, 0.19f, 1.f);
-            style.Colors[ImGuiCol_CheckMark] = ImVec4(1.f, 0.23f, 0.26f, 1.f);
-            style.Colors[ImGuiCol_SliderGrab] = ImVec4(0.82f, 0.18f, 0.22f, 1.f);
-            style.Colors[ImGuiCol_HeaderHovered] = ImVec4(0.61f, 0.12f, 0.16f, 0.6f);
-            style.Colors[ImGuiCol_NavHighlight] = ImVec4(1.f, 0.24f, 0.26f, 1.f);
             style.ScaleAllSizes(platform.dpiScale);
             // Decode/crop once per DPI change, then area-filter at the physical
             // drawing size. Icons are not resampled from 256 px by two GPU taps.
-            logo = platform.LoadTexture(IDR_LAUNCHER_LOGO, unsigned(std::round(502.f * platform.dpiScale)),
-                unsigned(std::round(258.f * platform.dpiScale)));
-            closeIcon = platform.LoadTexture(IDR_LAUNCHER_CLOSE, unsigned(std::round(18.f * platform.dpiScale)));
-            minimizeIcon = platform.LoadTexture(IDR_LAUNCHER_MINIMIZE, unsigned(std::round(18.f * platform.dpiScale)));
+            logo = platform.LoadTexture(IDR_LAUNCHER_LOGO, unsigned(std::round(430.f * platform.dpiScale)),
+                unsigned(std::round(221.f * platform.dpiScale)));
             for (size_t i = 0; i < Editors.size(); ++i)
-                icons[i] = platform.LoadTexture(Editors[i].icon,
-                    unsigned(std::round(23.f * platform.dpiScale)));
-            assetWarning = !logo || !closeIcon || !minimizeIcon;
+            {
+                icons[i] = platform.LoadTexture(Editors[i].icon, unsigned(std::round(28.f * platform.dpiScale)));
+                smallIcons[i] = platform.LoadTexture(Editors[i].icon, unsigned(std::round(19.f * platform.dpiScale)));
+            }
+            assetWarning = !logo;
             for (const auto& icon : icons)
                 assetWarning = assetWarning || !icon;
 
@@ -864,103 +1156,140 @@ namespace
                 status.clear();
             if (!platform.moving && (historyDirty || ImGui::GetTime() >= nextRefresh))
                 RefreshHistory();
-            opacity = Approach(opacity, platform.closeRequested ? 0.f : 1.f, 18.f);
+            if (startTime < 0.)
+                startTime = ImGui::GetTime();
+            opacity = Approach(opacity, platform.closeRequested ? 0.f : 1.f, platform.closeRequested ? 18.f : 9.f);
             if (platform.closeRequested && opacity < 0.015f)
                 PostQuitMessage(0);
+            ReadPalette();
+            UpdatePalette();
+            const float dpi = platform.dpiScale;
+            const ImVec2 display = ImGui::GetIO().DisplaySize;
             ImGui::SetNextWindowPos(ImVec2(0, 0));
-            ImGui::SetNextWindowSize(ImGui::GetIO().DisplaySize);
+            ImGui::SetNextWindowSize(display);
             ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
             ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.f);
             ImGui::Begin("##Launcher", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
-                ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground);
+                ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoBringToFrontOnFocus);
             ImGui::PopStyleVar(2);
             ImDrawList* draw = ImGui::GetWindowDrawList();
-            draw->AddRectFilled(ImVec2(0, 0), ImGui::GetIO().DisplaySize,
-                Color(0.02f, 0.02f, 0.025f, platform.nativeBlur ? darkening : 1.f));
-            // Stroke at the actual client boundary; the PNG contains outer padding.
+            draw->AddRectFilled(ImVec2(0, 0), display, Tint(palette.background, platform.nativeBlur ? darkening : 1.f));
+            DrawBackdrop(draw);
             // Half a stroke inset keeps every pixel inside the HWND without a gap.
-            const float thickness = (std::max)(1.f, 2.f * platform.dpiScale);
-            const float halfStroke = thickness * 0.5f;
-            draw->AddRect(ImVec2(halfStroke, halfStroke),
-                ImVec2(ImGui::GetIO().DisplaySize.x - halfStroke, ImGui::GetIO().DisplaySize.y - halfStroke),
-                Color(0.9f, 0.08f, 0.1f), 0.f, 0, thickness);
+            const float thickness = (std::max)(1.f, 1.5f * dpi), halfStroke = thickness * .5f;
+            draw->AddRect(ImVec2(halfStroke, halfStroke), ImVec2(display.x - halfStroke, display.y - halfStroke), Tint(palette.accent, .75f), 0.f, 0, thickness);
+
+            // ---- caption
             const bool resourceScreen = ResourceScreen();
-            if (resourceScreen)
-                CenteredText(draw, 16.f, "SDK resources", 0.62f, 14.f);
-            else
-                Text(draw, 249.f, 16.f, "Welcome", 0.62f, 14.f);
-            if (AnimatedButton("Minimize", 493.f, 9.f, 30.f, 29.f, "", minimizeIcon.get(), true, true))
-                pendingAction = [this] { ShowWindow(platform.window, SW_MINIMIZE); };
-            if (AnimatedButton("Close", 526.f, 9.f, 30.f, 29.f, "", closeIcon.get(), true, true))
-                if (!updates.Busy()) platform.closeRequested = true;
-            if (!minimizeIcon)
-                Text(draw, 506.f, 12.f, "-", 1.f, 18.f);
-            if (!closeIcon)
-                Text(draw, 537.f, 12.f, "x", 1.f, 18.f);
-            const float entrance = (1.f - opacity) * 5.f;
-            if (!resourceScreen && logo)
+            const float captionY = 22.f;
             {
-                const ImVec2 position = Position(37.f, 35.f + entrance);
-                const ImVec2 topLeft(std::round(position.x), std::round(position.y));
-                Image(draw, logo.get(), topLeft,
-                    ImVec2(topLeft.x + float(logo->width), topLeft.y + float(logo->height)));
+                const ImVec2 c = Position(26.f, captionY);
+                const float angle = reduceMotion ? -1.5708f : -1.5708f + float(ImGui::GetTime()) * .25f;
+                for (int i = 0; i < 3; ++i)
+                {
+                    const float from = angle + float(i) * 2.0943951f - .5235988f, to = from + 1.0471976f;
+                    draw->PathArcTo(c, 9.f * dpi, from, to, 8);
+                    draw->PathArcTo(c, 3.1f * dpi, to, from, 6);
+                    draw->PathFillConvex(Tint(palette.accent));
+                }
+                draw->AddCircleFilled(c, 1.9f * dpi, Tint(palette.accent), 12);
+                Text(draw, 44.f, captionY - 8.f, "X-RAY SDK", 1.f, 15.f);
+                Text(draw, 128.f, captionY - 8.f, resourceScreen ? "Resources" : settingsPage ? "Settings" : "Farkashed Edition", .5f, 15.f);
             }
-            else if (!resourceScreen)
-                Text(draw, 76.f, 116.f, "FARKASHED EDITION", 1.f, 32.f);
+            const auto caption = [&](const char* id, float x, int kind)
+            {
+                ImGui::SetCursorPos(Position(x, 7.f));
+                const bool clicked = ImGui::InvisibleButton(id, Position(32.f, 30.f));
+                auto& animation = animations[ImGui::GetID(id)];
+                animation.hover = Approach(animation.hover, ImGui::IsItemHovered() && !platform.moving ? 1.f : 0.f, 15.f);
+                if (animation.hover > .01f)
+                    draw->AddRectFilled(Position(x, 7.f), Position(x + 32.f, 37.f), kind ? Color(.86f, .2f, .22f, animation.hover) : Tint(palette.text, .12f * animation.hover), 8.f * dpi);
+                const ImVec2 c = Position(x + 16.f, 22.f);
+                const float s = 5.f * dpi;
+                const ImU32 ink = kind ? Tint(ModernUI::Mix(palette.text, ImVec4(1, 1, 1, 1), animation.hover), .6f + .4f * animation.hover) : Tint(palette.text, .6f + .4f * animation.hover);
+                if (kind)
+                {
+                    draw->AddLine(ImVec2(c.x - s, c.y - s), ImVec2(c.x + s, c.y + s), ink, 1.5f * dpi);
+                    draw->AddLine(ImVec2(c.x + s, c.y - s), ImVec2(c.x - s, c.y + s), ink, 1.5f * dpi);
+                }
+                else
+                    draw->AddLine(ImVec2(c.x - s, c.y), ImVec2(c.x + s, c.y), ink, 1.5f * dpi);
+                return clicked;
+            };
+            if (caption("Minimize", 824.f, 0))
+                pendingAction = [this] { ShowWindow(platform.window, SW_MINIMIZE); };
+            if (caption("Close", 860.f, 1) && !updates.Busy())
+                platform.closeRequested = true;
+
             if (resourceScreen)
                 DrawResourceDownload();
             else
             {
-            for (size_t i = 0; i < Editors.size(); ++i)
-            {
-                const auto& editor = Editors[i];
-                if (AnimatedButton(editor.label, 39.f, 261.f + float(i) * 31.f, 211.f, 29.f,
-                    editor.label, icons[i].get(), available[i] && !updates.Busy()))
+                // The pages slide: the main one to the left, settings come from the right
+                page = Approach(page, settingsPage ? 1.f : 0.f, 11.f);
+                const float home = 1.f - page;
+                if (home > .01f)
                 {
-                    const std::wstring id = editor.id;
-                    pendingAction = [this, id] { Launch(id, L"", sdkDirectory); };
+                    const float shift = -page * 70.f, fade = opacity;
+                    opacity *= home;
+                    if (logo)
+                    {
+                        const float appear = Appear(0.f), breath = reduceMotion ? 0.f : std::sin(float(ImGui::GetTime()) * 1.3f) * 2.f;
+                        const ImVec2 position = Position(54.f + shift, 44.f + breath + (1.f - appear) * 16.f);
+                        const ImVec2 topLeft(std::round(position.x), position.y);
+                        ModernUI::Glow(draw, Position(0.f, 44.f), Position(560.f, 300.f), ImVec2(topLeft.x + logo->width * .5f, topLeft.y + logo->height * .5f), 190.f * dpi,
+                            ImVec4(palette.accent.x, palette.accent.y, palette.accent.z, .12f * opacity * appear));
+                        Image(draw, logo.get(), topLeft, ImVec2(topLeft.x + float(logo->width), topLeft.y + float(logo->height)), appear);
+                    }
+                    else
+                        Text(draw, 90.f + shift, 130.f, "FARKASHED EDITION", 1.f, 32.f);
+                    for (size_t i = 0; i < Editors.size(); ++i)
+                        EditorCard(i, 24.f + shift + float(i % 2) * 262.f, 290.f + float(i / 2) * 102.f, 250.f, 90.f);
+                    DrawRecentFiles(560.f + shift, 56.f, 316.f, 426.f);
+                    opacity = fade;
                 }
-                if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                if (page > .01f)
                 {
-                    ImGui::BeginTooltip();
-                    ImGui::TextUnformatted(editor.description);
-                    if (!available[i])
-                        ImGui::Text("Missing: %s", Utf8(sdkDirectory + L"\\" + editor.executable).c_str());
-                    ImGui::EndTooltip();
+                    const float fade = opacity;
+                    DrawSettings(24.f, 56.f, 852.f, 426.f, page);
+                    opacity = fade;
                 }
-            }
-            draw->AddRectFilledMultiColor(Position(275.f, 252.f), Position(277.f, 311.f),
-                Color(1, 1, 1, 0.f), Color(1, 1, 1, 0.f), Color(1, 1, 1, 0.45f), Color(1, 1, 1, 0.45f));
-            draw->AddRectFilledMultiColor(Position(275.f, 311.f), Position(277.f, 373.f),
-                Color(1, 1, 1, 0.45f), Color(1, 1, 1, 0.45f), Color(1, 1, 1, 0.f), Color(1, 1, 1, 0.f));
-            DrawRecentFiles();
-            if (!updates.Busy()) {
-            if (AnimatedButton("OpenFile", 39.f, 393.f, 116.f, 25.f, "Open file..."))
-                pendingAction = [this]
+                // ---- lower row
+                const float row = 504.f, rowAppear = Appear(.4f), drop = (1.f - rowAppear) * 14.f;
+                const float fade = opacity;
+                opacity *= rowAppear;
+                if (!updates.Busy())
                 {
-                    const std::wstring file = platform.PickFile();
-                    if (!file.empty())
-                        OpenPath(file);
-                };
-            if (AnimatedButton("Settings", 160.f, 393.f, 90.f, 25.f, "Settings"))
-                showSettings = true;
-            if (assetWarning || !status.empty())
-                Text(draw, 303.f, 421.f, assetWarning ? "Some artwork is missing" : status, 0.43f, 11.f, 239.f);
-            if (AnimatedButton("Updates", 303.f, 393.f, 239.f, 25.f, "Check updates"))
-                pendingAction = [this] {
-                    if (SDKUpdates::Open(sdkDirectory)) platform.closeRequested = true;
-                    else { error = "Cannot open SDK updater."; showError = true; }
-                };
-            }
-            updates.Draw(platform.dpiScale);
-            DrawSettings();
+                    if (AnimatedButton("Settings", 24.f, row + drop, 130.f, 34.f, settingsPage ? "Back" : "Settings"))
+                    {
+                        settingsPage = !settingsPage;
+                        if (settingsPage)
+                            LoadExternalEngine();
+                    }
+                    if (AnimatedButton("Updates", 164.f, row + drop, 150.f, 34.f, "Check updates"))
+                        pendingAction = [this] {
+                            if (SDKUpdates::Open(sdkDirectory)) platform.closeRequested = true;
+                            else { error = "Cannot open SDK updater."; showError = true; }
+                        };
+                    if (AnimatedButton("OpenFile", 726.f, row + drop, 150.f, 34.f, "Open file..."))
+                        pendingAction = [this]
+                        {
+                            const std::wstring file = platform.PickFile();
+                            if (!file.empty())
+                                OpenPath(file);
+                        };
+                }
+                const std::string hint = assetWarning ? "Some artwork is missing" : !status.empty() ? status : Utf8(sdkDirectory);
+                Text(draw, 332.f, row + drop + 9.f, hint, status.empty() && !assetWarning ? .32f : .85f, 12.f, 380.f);
+                opacity = fade;
+                updates.Draw(dpi);
             }
             if (showError)
             {
                 ImGui::OpenPopup("Cannot open file or editor");
                 showError = false;
             }
-            ImGui::SetNextWindowPos(Position(288.f, 218.f), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+            ImGui::SetNextWindowPos(Position(450.f, 280.f), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
             ImGui::SetNextWindowSize(Position(450.f, 0.f), ImGuiCond_Appearing);
             if (ImGui::BeginPopupModal("Cannot open file or editor", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
             {
@@ -971,8 +1300,11 @@ namespace
                     ImGui::CloseCurrentPopup();
                 ImGui::EndPopup();
             }
-            if (!ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId) && ImGui::IsKeyPressed(ImGuiKey_Escape))
-                if (!updates.Busy()) platform.closeRequested = true;
+            if (!ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId) && !ImGui::GetIO().WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Escape))
+            {
+                if (settingsPage) settingsPage = false;
+                else if (!updates.Busy()) platform.closeRequested = true;
+            }
             ImGui::End();
         }
     };

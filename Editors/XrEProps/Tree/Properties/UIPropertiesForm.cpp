@@ -90,7 +90,7 @@ void UIPropertiesForm::Draw()
 		}
 	}
 
-	static ImGuiTableFlags flags = ImGuiTableFlags_BordersV | ImGuiTableFlags_BordersOuterH | ImGuiTableFlags_Resizable | ImGuiTableFlags_NoBordersInBody;
+	static ImGuiTableFlags flags = ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_Resizable | ImGuiTableFlags_RowBg | ImGuiTableFlags_PadOuterX;
 
 	if (ImGui::BeginTable("PropertiesGrid", 2, flags))
 	{
@@ -100,6 +100,16 @@ void UIPropertiesForm::Draw()
 		m_Root.DrawRoot();
 		ImGui::EndTable();
 	}
+}
+
+bool UIPropertiesForm::PassFilter(LPCSTR name) const
+{
+	if (m_Filter.empty())
+		return true;
+	for (; name && *name; ++name)
+		if (!_strnicmp(name, m_Filter.c_str(), m_Filter.size()))
+			return true;
+	return false;
 }
 
 void UIPropertiesForm::AssignItems(PropItemVec &items)

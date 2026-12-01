@@ -43,6 +43,7 @@
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="SDKMessageBox.cpp" />
+    <ClCompile Include="SDKLoading.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="discord_register.h" />
@@ -65,6 +66,8 @@
     <ClInclude Include="MediaPlayer.h" />
     <ClInclude Include="XrUIManager.h" />
     <ClInclude Include="SDKMessageBox.h" />
+    <ClInclude Include="SDKBackdrop.h" />
+    <ClInclude Include="SDKLoading.h" />
     <ClInclude Include="SDKProgressBar.h" />
   </ItemGroup>
   <ItemGroup>

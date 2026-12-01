@@ -1,5 +1,15 @@
 #pragma once
 typedef fastdelegate::FastDelegate0<> TOnRenderContextMenu;
+// Controls floating over the scene
+struct SViewportHud
+{
+	ImVec2 min[2], max[2];
+	int count = 0;
+	float fade = 0.7f, gizmo = 0.f, width = 0.f;
+	bool Contains(const ImVec2 &p) const;
+	void Draw(const ImVec2 &origin, const ImVec2 &size, bool busy);
+};
+
 class ECORE_API UIRenderForm : public XrUI
 {
 public:
@@ -16,4 +26,5 @@ private:
 	bool m_mouse_down;
 	bool m_mouse_move;
 	bool m_shiftstate_down;
+	SViewportHud m_Hud;
 };

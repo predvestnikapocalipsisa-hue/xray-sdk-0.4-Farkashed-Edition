@@ -2,6 +2,8 @@
 #include <unordered_map>
 #include <string>
 #include "../../XrEUI/ModernUI.h"
+#include "UIStatusBar.h"
+#include "UICommandPalette.h"
 
 // ------------------------------------------------------------------
 //     .
@@ -63,7 +65,22 @@ static void ShowTopBarTooltipIfHovered(const char* name)
 	if (ImGui::IsItemHovered())
 	{
 		if (const char* tip = GetTopBarTooltip(name))
-			ImGui::SetTooltip("%s", tip);
+		{
+			// The current shortcut of the command is a part of the hint
+			struct Entry { const char* name; u32 command; int sub; };
+			static const Entry entries[] = {
+				{"Undo",COMMAND_UNDO,0}, {"Redo",COMMAND_REDO,0}, {"Select",COMMAND_CHANGE_ACTION,0}, {"Add",COMMAND_CHANGE_ACTION,1},
+				{"Move",COMMAND_CHANGE_ACTION,2}, {"Rotate",COMMAND_CHANGE_ACTION,3}, {"Scale",COMMAND_CHANGE_ACTION,4},
+				{"X",COMMAND_CHANGE_AXIS,0}, {"Y",COMMAND_CHANGE_AXIS,1}, {"Z",COMMAND_CHANGE_AXIS,2}, {"ZX",COMMAND_CHANGE_AXIS,3},
+				{"Zoom",COMMAND_ZOOM_EXTENTS,0}, {"ZoomSel",COMMAND_ZOOM_EXTENTS,1} };
+			xr_string shortcut;
+			for (const Entry& entry : entries)
+				if (!strcmp(entry.name, name)) shortcut = CommandShortcutText(entry.command, entry.sub);
+			ImGui::BeginTooltip();
+			ImGui::TextUnformatted(tip);
+			if (!shortcut.empty()) { ImGui::SameLine(0, 12.f); ImGui::TextDisabled("%s", shortcut.c_str()); }
+			ImGui::EndTooltip();
+		}
 	}
 }
 
@@ -81,9 +98,53 @@ UITopBarForm::UITopBarForm()
 UITopBarForm::~UITopBarForm()
 {}
 
+// Buttons sharing a plate. The highlight of the selected one slides.
+struct ToolSegment
+{
+	ImDrawList* draw;
+	ImVec2 start;
+	float dpi;
+	explicit ToolSegment(const char* id) : draw(ImGui::GetWindowDrawList()), start(ImGui::GetCursorScreenPos()), dpi(XrUIManager::GetUIScale())
+	{
+		ImGui::PushID(id);
+		// The plate is under the buttons, its width is known from the last frame
+		const float width = ImGui::GetStateStorage()->GetFloat(ImGui::GetID("width"), 0.f);
+		const ImGuiStyle& style = ImGui::GetStyle();
+		if (width > 0.f)
+			draw->AddRectFilled(ImVec2(start.x - 3.f * dpi, start.y - 2.f * dpi), ImVec2(start.x + width + 3.f * dpi, start.y + 30.f * dpi),
+				ImGui::GetColorU32(ImGuiCol_FrameBg, 0.55f), style.FrameRounding + 2.f * dpi);
+	}
+	void Highlight(int selected, const ImVec4& tint)
+	{
+		ImGuiStorage* storage = ImGui::GetStateStorage();
+		const float shown = ModernUI::AnimateState(storage, ImGui::GetID("shown"), selected >= 0, 16.f);
+		const ImGuiID key = ImGui::GetID("position");
+		float position = storage->GetFloat(key, float(selected < 0 ? 0 : selected));
+		if (selected >= 0)
+		{
+			position = shown < 0.05f ? float(selected) : ModernUI::Step(position, float(selected), 18.f);
+			storage->SetFloat(key, position);
+		}
+		if (shown <= 0.f) return;
+		const ImGuiStyle& style = ImGui::GetStyle();
+		const float x = start.x + position * 31.f * dpi, rounding = style.FrameRounding < 7.f * dpi ? style.FrameRounding : 7.f * dpi;
+		draw->AddRectFilled(ImVec2(x, start.y), ImVec2(x + 28.f * dpi, start.y + 28.f * dpi), ImGui::GetColorU32(ModernUI::Alpha(tint, 0.24f * shown)), rounding);
+		draw->AddRect(ImVec2(x + .5f, start.y + .5f), ImVec2(x + 28.f * dpi - .5f, start.y + 28.f * dpi - .5f), ImGui::GetColorU32(ModernUI::Alpha(tint, 0.6f * shown)), rounding);
+	}
+	void End()
+	{
+		ImGui::SameLine(0, 0);
+		const float spacing = 3.f * dpi;
+		ImGui::GetStateStorage()->SetFloat(ImGui::GetID("width"), ImGui::GetCursorScreenPos().x - start.x);
+		ImGui::PopID();
+		ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x + spacing * 4.f, start.y));
+	}
+};
+
 void UITopBarForm::Draw()
 {
     ImGuiViewport* viewport = ImGui::GetMainViewport();
+    const float dpi = XrUIManager::GetUIScale();
     ImGui::SetNextWindowPos(ImVec2(viewport->Pos.x, viewport->Pos.y + UI->GetMenuBarHeight()));
     ImGui::SetNextWindowSize(ImVec2(viewport->Size.x, XrUIManager::GetToolBarHeight()));
     ImGui::SetNextWindowViewport(viewport->ID);
@@ -92,74 +153,132 @@ void UITopBarForm::Draw()
         ImGuiWindowFlags_NoSavedSettings;
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.f);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8*XrUIManager::GetUIScale(),3*XrUIManager::GetUIScale()));
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(3,0));
-    ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, 6.f);
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, ImGui::GetStyle().Colors[ImGuiCol_WindowBg]);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(11.f * dpi, 0.f));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(3.f * dpi, 0));
+    ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, 4.f * dpi);
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0, 0, 0, 0));
     ImGui::Begin("TOOLBAR", nullptr, flags);
     // Small windows retain every command through horizontal scrolling.
-    if (ImGui::BeginChild("Tool strip", ImVec2(0,0), false,
-        ImGuiWindowFlags_HorizontalScrollbar))
+    if (ImGui::BeginChild("Tool strip", ImVec2(0,0), false, ImGuiWindowFlags_HorizontalScrollbar))
     {
+        ImGui::SetCursorPos(ImVec2(3.f * dpi, floorf((XrUIManager::GetToolBarHeight() - 28.f * dpi) * .5f)));
         RefreshBar();
-#define TOOL_GROUP(Name) \
-    if (strcmp(#Name, "Select") == 0 || strcmp(#Name, "X") == 0 || \
-        strcmp(#Name, "CsLocal") == 0 || strcmp(#Name, "Zoom") == 0) ModernUI::ToolDivider();
-#define ADD_BUTTON_IMAGE_S(Name) \
-    TOOL_GROUP(Name) \
-    if (ModernUI::ToolButton(#Name)) Click##Name(); \
-    ShowTopBarTooltipIfHovered(#Name); ImGui::SameLine();
-#define ADD_BUTTON_IMAGE_D(Name) \
-    TOOL_GROUP(Name) \
-    if (ModernUI::ToolButton(#Name, m_b##Name)) { m_b##Name = !m_b##Name; Click##Name(); } \
-    ShowTopBarTooltipIfHovered(#Name); ImGui::SameLine();
-#define ADD_BUTTON_IMAGE_P(Name) \
-    TOOL_GROUP(Name) \
-    if (ModernUI::ToolButton(#Name, m_b##Name)) Click##Name(); \
-    ShowTopBarTooltipIfHovered(#Name); ImGui::SameLine();
-#define ADD_BUTTON_IMAGE_T1(Class, Name)
-#define ADD_BUTTON_IMAGE_T2(Class, Name)
-#define ADD_BUTTON_IMAGE_T1_1(Class, Name, T)
-#include "UITopBarForm_ButtonList.h"
-#undef ADD_BUTTON_IMAGE_T1_1
-#undef TOOL_GROUP
-        ModernUI::ToolDivider();
-        if (ImGui::Button("View", ImVec2(60,28))) ImGui::OpenPopup("View presets");
-        if (ImGui::BeginPopup("View presets"))
+        const ImVec4 accent = ImGui::GetStyle().Colors[ImGuiCol_CheckMark];
+        const ImVec4 red(0.93f, 0.33f, 0.36f, 1.f), green(0.47f, 0.80f, 0.31f, 1.f), blue(0.30f, 0.58f, 0.96f, 1.f);
+#define TOOL_SIMPLE(Name) \
+        if (ModernUI::ToolButton(#Name)) Click##Name(); \
+        ShowTopBarTooltipIfHovered(#Name); ImGui::SameLine();
+#define TOOL_MODE(Name, Tint) \
+        if (ModernUI::ToolButton(#Name, m_b##Name, nullptr, Tint, true)) Click##Name(); \
+        ShowTopBarTooltipIfHovered(#Name); ImGui::SameLine();
+#define TOOL_TOGGLE(Name) \
+        if (ModernUI::ToolButton(#Name, m_b##Name)) { m_b##Name = !m_b##Name; Click##Name(); } \
+        ShowTopBarTooltipIfHovered(#Name); ImGui::SameLine();
         {
-            if (ImGui::MenuItem("Front")) ClickViewF();
-            if (ImGui::MenuItem("Back")) ClickViewB1();
-            if (ImGui::MenuItem("Left")) ClickViewL();
-            if (ImGui::MenuItem("Right")) ClickViewR();
-            if (ImGui::MenuItem("Top")) ClickViewT();
-            if (ImGui::MenuItem("Bottom")) ClickViewB2();
-            ImGui::Separator();
-            if (ImGui::MenuItem("Reset view")) ClickViewX();
-            ImGui::EndPopup();
+            ToolSegment group("history");
+            TOOL_SIMPLE(Undo) TOOL_SIMPLE(Redo)
+            group.End();
         }
-        ImGui::SameLine();
-        if (ImGui::Button("Camera", ImVec2(72,28))) ImGui::OpenPopup("Camera modes");
-        if (ImGui::BeginPopup("Camera modes"))
         {
-            if (ImGui::MenuItem("Plane move")) ClickCameraP();
-            if (ImGui::MenuItem("Orbit")) ClickCameraA();
-            if (ImGui::MenuItem("Free fly")) ClickCameraF();
-            ImGui::EndPopup();
+            ToolSegment group("action");
+            group.Highlight(m_bSelect ? 0 : m_bAdd ? 1 : m_bMove ? 2 : m_bRotate ? 3 : m_bScale ? 4 : -1, accent);
+            TOOL_MODE(Select, nullptr) TOOL_MODE(Add, nullptr) TOOL_MODE(Move, nullptr) TOOL_MODE(Rotate, nullptr) TOOL_MODE(Scale, nullptr)
+            group.End();
         }
-        // Walks every object and AI node of the level: refresh a few times per second.
-        static int selected = 0;
-        static u32 nextSelectionUpdate = 0;
-        const u32 selectionTime = ::GetTickCount();
-        if (int(selectionTime - nextSelectionUpdate) >= 0)
         {
-            nextSelectionUpdate = selectionTime + 150;
-            selected = Scene->SelectionCount(true, OBJCLASS_DUMMY);
+            ToolSegment group("axis");
+            group.Highlight(m_bX ? 0 : m_bY ? 1 : m_bZ ? 2 : m_bZX ? 3 : -1, m_bX ? red : m_bY ? green : m_bZ ? blue : accent);
+            TOOL_MODE(X, &red) TOOL_MODE(Y, &green) TOOL_MODE(Z, &blue) TOOL_MODE(ZX, nullptr)
+            group.End();
         }
-        if (selected > 0)
         {
-            ImGui::SameLine(0,12);
-            ImGui::AlignTextToFramePadding();
-            ImGui::TextDisabled("%d selected", selected);
+            ToolSegment group("space");
+            TOOL_TOGGLE(CsLocal) TOOL_TOGGLE(NuScale)
+            group.End();
+        }
+        {
+            ToolSegment group("snap");
+            TOOL_TOGGLE(GSnap) TOOL_TOGGLE(OSnap) TOOL_TOGGLE(MoveToSnap) TOOL_TOGGLE(NSnap) TOOL_TOGGLE(VSnap) TOOL_TOGGLE(ASnap) TOOL_TOGGLE(MSnap)
+            group.End();
+        }
+        {
+            ToolSegment group("view");
+            TOOL_SIMPLE(Zoom) TOOL_SIMPLE(ZoomSel)
+            if (ModernUI::ToolButton("Eye")) ImGui::OpenPopup("View presets");
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("View presets");
+            ImGui::SameLine();
+            if (ModernUI::ToolButton("Camera")) ImGui::OpenPopup("Camera modes");
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Camera mode");
+            ImGui::SameLine();
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(6.f * dpi, 6.f * dpi));
+            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8.f * dpi, 5.f * dpi));
+            const float popupY = UI->GetMenuBarHeight() + viewport->Pos.y + XrUIManager::GetToolBarHeight() + 2.f * dpi;
+            ImGui::SetNextWindowPos(ImVec2(group.start.x + 62.f * dpi, popupY), ImGuiCond_Appearing);
+            if (ImGui::BeginPopup("View presets"))
+            {
+                if (ImGui::MenuItem("Front")) ClickViewF();
+                if (ImGui::MenuItem("Back")) ClickViewB1();
+                if (ImGui::MenuItem("Left")) ClickViewL();
+                if (ImGui::MenuItem("Right")) ClickViewR();
+                if (ImGui::MenuItem("Top")) ClickViewT();
+                if (ImGui::MenuItem("Bottom")) ClickViewB2();
+                ImGui::Separator();
+                if (ImGui::MenuItem("Reset view")) ClickViewX();
+                ImGui::EndPopup();
+            }
+            ImGui::SetNextWindowPos(ImVec2(group.start.x + 93.f * dpi, popupY), ImGuiCond_Appearing);
+            if (ImGui::BeginPopup("Camera modes"))
+            {
+                const ECameraStyle style = EDevice.m_Camera.GetStyle();
+                if (ImGui::MenuItem("Plane move", nullptr, style == csPlaneMove)) ClickCameraP();
+                if (ImGui::MenuItem("Orbit", nullptr, style == cs3DArcBall)) ClickCameraA();
+                if (ImGui::MenuItem("Free fly", nullptr, style == csFreeFly)) ClickCameraF();
+                ImGui::EndPopup();
+            }
+            ImGui::PopStyleVar(2);
+            group.End();
+        }
+#undef TOOL_SIMPLE
+#undef TOOL_MODE
+#undef TOOL_TOGGLE
+        // ---- right side: search and start of the game
+        const float y = ImGui::GetCursorScreenPos().y, playWidth = 78.f * dpi, searchWidth = 250.f * dpi;
+        const float windowRight = ImGui::GetWindowPos().x + ImGui::GetWindowWidth();
+        float x = ImGui::GetCursorScreenPos().x;
+        const bool wide = windowRight - x > playWidth + searchWidth + 30.f * dpi;
+        if (windowRight - x > playWidth) x = windowRight - playWidth;
+        ImDrawList* draw = ImGui::GetWindowDrawList();
+        const ImGuiStyle& style = ImGui::GetStyle();
+        if (wide)
+        {
+            const ImVec2 p(x - searchWidth - 10.f * dpi, y), end(p.x + searchWidth, y + 28.f * dpi);
+            ImGui::SetCursorScreenPos(p);
+            if (ImGui::InvisibleButton("palette", ImVec2(searchWidth, 28.f * dpi))) UICommandPalette::Open();
+            const float over = ModernUI::AnimateState(ImGui::GetStateStorage(), ImGui::GetID("palette over"), ImGui::IsItemHovered());
+            draw->AddRectFilled(p, end, ImGui::GetColorU32(ModernUI::Mix(style.Colors[ImGuiCol_FrameBg], style.Colors[ImGuiCol_FrameBgHovered], over)), 14.f * dpi);
+            draw->AddRect(p, end, ImGui::GetColorU32(ModernUI::Mix(ModernUI::Alpha(style.Colors[ImGuiCol_Border], .7f), ModernUI::Alpha(accent, .6f), over)), 14.f * dpi);
+            const float font = ImGui::GetFontSize(), textY = floorf(y + (28.f * dpi - font) * .5f), icon = 15.f * dpi;
+            ModernUI::DrawPath(ModernUI::IconPath("Search"), ImVec2(p.x + 11.f * dpi, y + (28.f * dpi - icon) * .5f), icon, ImGui::GetColorU32(ModernUI::Mix(style.Colors[ImGuiCol_TextDisabled], accent, over)));
+            draw->AddText(ImVec2(p.x + 33.f * dpi, textY), ImGui::GetColorU32(ImGuiCol_TextDisabled), "Search commands");
+            const float hint = ImGui::CalcTextSize("Ctrl+Space").x * .85f;
+            draw->AddText(ImGui::GetFont(), font * .85f, ImVec2(end.x - hint - 12.f * dpi, textY + font * .08f), ImGui::GetColorU32(ImGuiCol_TextDisabled, .8f), "Ctrl+Space");
+        }
+        {
+            const ImVec2 p(x, y), end(x + playWidth - 3.f * dpi, y + 28.f * dpi);
+            ImGui::SetCursorScreenPos(p);
+            const bool play = ImGui::InvisibleButton("play", ImVec2(playWidth - 3.f * dpi, 28.f * dpi));
+            const float over = ModernUI::AnimateState(ImGui::GetStateStorage(), ImGui::GetID("play over"), ImGui::IsItemHovered());
+            const float down = ModernUI::AnimateState(ImGui::GetStateStorage(), ImGui::GetID("play down"), ImGui::IsItemActive(), 26.f);
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("InGame: walk in the current scene (F5)");
+            const ImVec4 ink = ModernUI::Contrast(accent);
+            ImVec4 fill = ModernUI::Mix(accent, ImVec4(1, 1, 1, 1), over * .12f);
+            fill = ModernUI::Mix(fill, ImVec4(0, 0, 0, 1), down * .2f);
+            if (over > 0.f) draw->AddRect(ImVec2(p.x - 2.f * dpi, p.y - 2.f * dpi), ImVec2(end.x + 2.f * dpi, end.y + 2.f * dpi), ImGui::GetColorU32(ModernUI::Alpha(accent, over * .35f)), 16.f * dpi, 0, 2.f * dpi);
+            draw->AddRectFilled(p, end, ImGui::GetColorU32(fill), 14.f * dpi);
+            const float cx = p.x + 18.f * dpi + over * 1.5f * dpi, cy = y + 14.f * dpi, r = 5.f * dpi;
+            draw->AddTriangleFilled(ImVec2(cx - r * .8f, cy - r), ImVec2(cx + r, cy), ImVec2(cx - r * .8f, cy + r), ImGui::GetColorU32(ink));
+            draw->AddText(ImVec2(p.x + 31.f * dpi, floorf(y + (28.f * dpi - ImGui::GetFontSize()) * .5f)), ImGui::GetColorU32(ink), "Play");
+            if (play) ClickRunInGame();
         }
     }
     ImGui::EndChild();

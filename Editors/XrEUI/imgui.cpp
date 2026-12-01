@@ -1116,6 +1116,9 @@ ImGuiStyle::ImGuiStyle()
     DisplayWindowPadding = ImVec2(19, 19);    // Window position are clamped to be visible within the display area or monitors by at least this amount. Only applies to regular windows.
     DisplaySafeAreaPadding = ImVec2(3, 3);    // If you cannot see the edge of your screen (e.g. on a TV) increase the safe area padding. Covers popups/tooltips as well regular windows.
     MouseCursorScale = 1.0f;                  // Scale software rendered mouse cursor (when io.MouseDrawCursor is enabled). May be removed later.
+    MotionSpeed = 1.0f;
+    ShadowSize = 0.0f;
+    SmoothScroll = true;
     AntiAliasedLines = true;                  // Enable anti-aliased lines/borders. Disable if you are really tight on CPU/GPU.
     AntiAliasedLinesUseTex = true;            // Enable anti-aliased lines/borders using textures where possible. Require backend to render with bilinear filtering (NOT point/nearest filtering).
     AntiAliasedFill = true;                   // Enable anti-aliased filled shapes (rounded rectangles, circles, etc.).
@@ -4584,9 +4587,70 @@ static void StartLockWheelingWindow(ImGuiWindow *window)
     g.WheelingWindowTimer = WINDOWS_MOUSE_WHEEL_SCROLL_LOCK_TIMER;
 }
 
+// SDK: wheel scrolling glides to its target. Any other scrolling of the window cancels it.
+struct ImGuiSmoothScroll
+{
+    ImGuiContext* Context;
+    ImGuiID Window;
+    float Position, Target, Applied;
+};
+static ImVector<ImGuiSmoothScroll> SmoothScrolls;
+
+static void SmoothScrollBy(ImGuiWindow* window, float delta)
+{
+    ImGuiContext& g = *GImGui;
+    if (!g.Style.SmoothScroll || g.Style.MotionSpeed <= 0.0f)
+    {
+        ImGui::SetScrollY(window, window->Scroll.y + delta);
+        return;
+    }
+    for (ImGuiSmoothScroll& scroll : SmoothScrolls)
+        if (scroll.Context == &g && scroll.Window == window->ID)
+        {
+            scroll.Target = ImClamp(scroll.Target + delta, 0.0f, window->ScrollMax.y);
+            return;
+        }
+    const ImGuiSmoothScroll scroll = { &g, window->ID, window->Scroll.y,
+        ImClamp(window->Scroll.y + delta, 0.0f, window->ScrollMax.y), window->Scroll.y };
+    SmoothScrolls.push_back(scroll);
+}
+
+static void UpdateSmoothScrolls()
+{
+    ImGuiContext& g = *GImGui;
+    for (int i = 0; i < SmoothScrolls.Size;)
+    {
+        ImGuiSmoothScroll& scroll = SmoothScrolls[i];
+        if (scroll.Context != &g)
+        {
+            ++i;
+            continue;
+        }
+        ImGuiWindow* window = ImGui::FindWindowByID(scroll.Window);
+        bool done = !window || !window->WasActive || ImFabs(window->Scroll.y - scroll.Applied) > 1.5f;
+        if (!done)
+        {
+            scroll.Target = ImClamp(scroll.Target, 0.0f, window->ScrollMax.y);
+            scroll.Position += (scroll.Target - scroll.Position) * (1.0f - std::exp(-18.0f * g.Style.MotionSpeed * ImMin(g.IO.DeltaTime, 0.1f)));
+            if (ImFabs(scroll.Target - scroll.Position) < 0.6f)
+            {
+                scroll.Position = scroll.Target;
+                done = true;
+            }
+            scroll.Applied = ImFloor(scroll.Position);
+            ImGui::SetScrollY(window, scroll.Applied);
+        }
+        if (done)
+            SmoothScrolls.erase(SmoothScrolls.Data + i);
+        else
+            ++i;
+    }
+}
+
 void ImGui::UpdateMouseWheel()
 {
     ImGuiContext &g = *GImGui;
+    UpdateSmoothScrolls();
 
     // Reset the locked window if we move the mouse or after the timer elapses
     if (g.WheelingWindow != NULL)
@@ -4655,7 +4719,7 @@ void ImGui::UpdateMouseWheel()
         {
             float max_step = window->InnerRect.GetHeight() * 0.67f;
             float scroll_step = ImFloor(ImMin(5 * window->CalcFontSize(), max_step));
-            SetScrollY(window, window->Scroll.y - wheel_y * scroll_step);
+            SmoothScrollBy(window, -wheel_y * scroll_step);
         }
     }
 
@@ -6437,6 +6501,17 @@ void ImGui::RenderWindowDecorations(ImGuiWindow *window, const ImRect &title_bar
     IM_ASSERT(window->BeginCount == 0);
     window->SkipItems = false;
 
+    // SDK: floating windows and popups are lifted above the workspace
+    const bool popup_like = (flags & (ImGuiWindowFlags_Popup | ImGuiWindowFlags_Tooltip)) != 0;
+    if (style.ShadowSize > 0.0f && !window->DockIsActive && !window->ViewportOwned && !(flags & ImGuiWindowFlags_NoBackground) &&
+        (popup_like || !(flags & (ImGuiWindowFlags_ChildWindow | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_DockNodeHost))))
+    {
+        window->DrawList->PushClipRectFullScreen();
+        ModernUI::Shadow(window->DrawList, window->Pos, window->Pos + window->Size, window->WindowRounding,
+            (flags & ImGuiWindowFlags_Tooltip) ? style.ShadowSize * 0.5f : style.ShadowSize);
+        window->DrawList->PopClipRect();
+    }
+
     // Draw window + handle manual resize
     // As we highlight the title bar when want_focus is set, multiple reappearing windows will have have their title bar highlighted on their reappearing frame.
     const float window_rounding = window->WindowRounding;
@@ -6641,7 +6716,7 @@ void ImGui::RenderWindowTitleBarContents(ImGuiWindow *window, const ImRect &titl
         pad_r = ImMax(pad_r, pad_extend * centerness);
     }
 
-    if (const char* icon = ModernUI::ClassicCustomization(name) ? nullptr : ModernUI::CaptionIcon(name,true))
+    if (const char* icon = ModernUI::CaptionIcon(name,true))
     {
         if (title_bar_rect.GetWidth()-pad_l-pad_r > g.FontSize+4.f)
         {

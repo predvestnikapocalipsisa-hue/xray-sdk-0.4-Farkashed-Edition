@@ -3,6 +3,8 @@
 #include "UISceneTabBar.h"
 #include "UIContentBrowser.h" 
 #include "UIWorkspace.h"
+#include "UICommandPalette.h"
+#include "UIStatusBar.h"
 #include "../Recovery/UILevelRecovery.h"
 
 UIMainMenuForm::UIMainMenuForm()
@@ -13,6 +15,8 @@ UIMainMenuForm::UIMainMenuForm()
 
     m_ContentBrowser = xr_new<UIContentBrowser>();
 }
+
+void UIMainMenuForm::ShowAppearance() { Colors::Enable(); }
 
 UIMainMenuForm::~UIMainMenuForm()
 {
@@ -28,7 +32,7 @@ void UIMainMenuForm::Draw()
     {
         if (ImGui::BeginMenu("File"))
         {
-            if (ImGui::MenuItem("Clear", ""))
+            if (ImGui::MenuItem("Clear", CommandShortcutText(COMMAND_CLEAR).c_str()))
             {
                 ExecCommand(COMMAND_CLEAR);
                 UISceneTabBar::ReplaceActiveScene("", "Untitled");
@@ -36,7 +40,7 @@ void UIMainMenuForm::Draw()
 
             ImGui::Separator();
 
-            if (ImGui::MenuItem("Open...", "", false))
+            if (ImGui::MenuItem("Open...", CommandShortcutText(COMMAND_LOAD).c_str(), false))
             {
                 xr_string path;
                 if (EFS.GetOpenName(EDevice.m_hWnd, _maps_, path) && ExecCommand(COMMAND_LOAD, path))
@@ -72,13 +76,13 @@ void UIMainMenuForm::Draw()
                 ImGui::EndMenu();
             }
 
-            if (ImGui::MenuItem("Save", ""))
+            if (ImGui::MenuItem("Save", CommandShortcutText(COMMAND_SAVE).c_str()))
             {
                 xr_string path = LTools->m_LastFileName.c_str();
                 ExecCommand(COMMAND_SAVE, path);
                 UISceneTabBar::OnSceneSaved(path.c_str());
             }
-            if (ImGui::MenuItem("Save As ...", ""))
+            if (ImGui::MenuItem("Save As ...", CommandShortcutText(COMMAND_SAVE, 1).c_str()))
             {
                 ExecCommand(COMMAND_SAVE, 0, 1);
                 xr_string next = LTools->m_LastFileName.c_str();
@@ -94,7 +98,6 @@ void UIMainMenuForm::Draw()
             {
                 ExecCommand(COMMAND_SAVE_SELECTION);
             }
-            ImGui::Separator();
             ImGui::Separator();
             if (ImGui::MenuItem("Quit", ""))
             {
@@ -158,7 +161,7 @@ void UIMainMenuForm::Draw()
         }
         if (ImGui::BeginMenu("Compile"))
         {
-            if (ImGui::MenuItem("Build", ""))
+            if (ImGui::MenuItem("Build", CommandShortcutText(COMMAND_BUILD).c_str()))
             {
                 ExecCommand(COMMAND_BUILD);
             }
@@ -448,7 +451,7 @@ void UIMainMenuForm::Draw()
                 }
             }
             ImGui::Separator();
-            if (ImGui::MenuItem("Preferences", ""))
+            if (ImGui::MenuItem("Preferences", CommandShortcutText(COMMAND_EDITOR_PREF).c_str()))
             {
                 ExecCommand(COMMAND_EDITOR_PREF);
             }
@@ -470,7 +473,7 @@ void UIMainMenuForm::Draw()
             }
             {
                 bool selected = Colors::IsOpen();
-                if (ImGui::MenuItem("Customization", "", &selected))
+                if (ImGui::MenuItem("Appearance", "Ins", &selected))
                 {
                     if (selected)
                         Colors::Enable();
@@ -514,7 +517,12 @@ void UIMainMenuForm::Draw()
             if (ImGui::MenuItem("Restore minimal layout")) UIWorkspace::ResetRequested() = true;
             ImGui::EndMenu();
         }
-        if (ImGui::MenuItem("About")) XrUIManager::ShowAbout();
+        if (ImGui::BeginMenu("Help"))
+        {
+            if (ImGui::MenuItem("Commands", "Ctrl+Space")) UICommandPalette::Open();
+            if (ImGui::MenuItem("About")) XrUIManager::ShowAbout();
+            ImGui::EndMenu();
+        }
         ImGui::EndMainMenuBar();
     }
 

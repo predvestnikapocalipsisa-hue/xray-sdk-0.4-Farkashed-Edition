@@ -32,6 +32,25 @@ namespace
     bool mediaPlayerVisible = true;
     float uiScale = 1.f, requestedUIScale = 1.f;
     bool aboutRequested = false;
+    bool statusBarVisible = false;
+    RECT titleMenuRect = {};
+    ImVec4 themeTarget[ImGuiCol_COUNT];
+    bool themeReady = false;
+
+    void UpdateTheme()
+    {
+        if (!themeReady) return;
+        ImVec4* colors = ImGui::GetStyle().Colors;
+        const float motion = ImGui::GetStyle().MotionSpeed;
+        const float t = motion <= 0.f ? 1.f : 1.f-std::exp(-9.f*motion*ImMin(ImGui::GetIO().DeltaTime,.1f));
+        for (int i=0;i<ImGuiCol_COUNT;++i)
+        {
+            const ImVec4 target = themeTarget[i];
+            ImVec4 next = ModernUI::Mix(colors[i],target,t);
+            if (std::fabs(next.x-target.x)+std::fabs(next.y-target.y)+std::fabs(next.z-target.z)+std::fabs(next.w-target.w) < .006f) next = target;
+            colors[i] = next;
+        }
+    }
     IDirect3DTexture9* aboutLogo = nullptr;
     IDirect3DDevice9* aboutDevice = nullptr;
     float aboutLogoAspect = 1.93f;
@@ -205,6 +224,8 @@ namespace
         ImGuiID id;
         int lastFrame = -1;
         float phase = 0.f;
+        ImVec2 pos, size;
+        ImGuiWindowFlags flags = 0;
         std::vector<Layer> layers;
         std::vector<IDirect3DBaseTexture9*> textures;
         explicit WindowVisual(ImGuiID value) : id(value) {}
@@ -250,14 +271,51 @@ namespace
         return window;
     }
 
-    void TintVisual(ImDrawList* draw, float phase)
+    // Windows grow from the place they are opened at, menus and tooltips slide
+    void TransformVisual(ImDrawList* draw, const WindowVisual& visual, float phase, bool closing)
     {
-        const float fade = phase*phase*(3.f-2.f*phase);
+        const float eased = ModernUI::EaseOut(phase);
+        const float alphaScale = closing ? phase*phase*(3.f-2.f*phase) : ImMin(1.f,phase*1.6f);
+        float scale = 1.f;
+        ImVec2 pivot(visual.pos.x+visual.size.x*.5f,visual.pos.y+visual.size.y*.5f), offset(0,0);
+        if (visual.flags & ImGuiWindowFlags_Tooltip) offset.y = (1.f-eased)*5.f*uiScale;
+        else if (visual.flags & ImGuiWindowFlags_ChildMenu)
+        {
+            if (visual.flags & ImGuiWindowFlags_ChildWindow) offset.x = -(1.f-eased)*8.f*uiScale;
+            else offset.y = -(1.f-eased)*8.f*uiScale;
+        }
+        else if (visual.flags & ImGuiWindowFlags_Modal) scale = (closing ? .97f : .94f)+(closing ? .03f : .06f)*(closing ? eased : ModernUI::EaseBack(phase));
+        else if (visual.flags & ImGuiWindowFlags_Popup)
+        {
+            pivot = visual.pos;
+            scale = .96f+.04f*eased;
+            offset.y = -(1.f-eased)*4.f*uiScale;
+        }
+        else scale = .97f+.03f*eased;
         for (ImDrawVert& vertex : draw->VtxBuffer)
         {
             const ImU32 alpha = (vertex.col & IM_COL32_A_MASK) >> IM_COL32_A_SHIFT;
-            vertex.col = (vertex.col & ~IM_COL32_A_MASK) | (ImU32(alpha*fade) << IM_COL32_A_SHIFT);
+            vertex.col = (vertex.col & ~IM_COL32_A_MASK) | (ImU32(alpha*alphaScale) << IM_COL32_A_SHIFT);
+            vertex.pos.x = pivot.x+(vertex.pos.x-pivot.x)*scale+offset.x;
+            vertex.pos.y = pivot.y+(vertex.pos.y-pivot.y)*scale+offset.y;
         }
+        for (ImDrawCmd& command : draw->CmdBuffer)
+        {
+            ImVec4& clip = command.ClipRect;
+            clip = ImVec4(pivot.x+(clip.x-pivot.x)*scale+offset.x,pivot.y+(clip.y-pivot.y)*scale+offset.y,
+                pivot.x+(clip.z-pivot.x)*scale+offset.x,pivot.y+(clip.w-pivot.y)*scale+offset.y);
+        }
+    }
+
+    // Contents of a docked panel appear when its tab is selected
+    struct DockVisual { ImGuiID id; int lastFrame; float phase; };
+    std::vector<DockVisual> dockVisuals;
+
+    ImGuiWindow* DockedRoot(ImGuiWindow* window)
+    {
+        while (window && !window->DockIsActive && window->ParentWindow &&
+            (window->Flags & ImGuiWindowFlags_ChildWindow) && !(window->Flags & ImGuiWindowFlags_Popup)) window = window->ParentWindow;
+        return window && window->DockIsActive && window->DockTabIsVisible ? window : nullptr;
     }
 
     void RenderAnimatedWindows()
@@ -265,7 +323,8 @@ namespace
         ImDrawData* original = ImGui::GetDrawData();
         if (!original || !original->Valid) return;
         ImGuiContext& context = *ImGui::GetCurrentContext();
-        const float dt = ImMax(0.f,ImGui::GetIO().DeltaTime);
+        const float motion = ImGui::GetStyle().MotionSpeed;
+        const float dt = motion <= 0.f ? 1.f : ImMin(.05f,ImMax(0.f,ImGui::GetIO().DeltaTime))*motion;
         struct RenderLayer { ImDrawList* draw; int order; bool closing; };
         std::vector<RenderLayer> layers;
         std::vector<ImDrawList*> temporary;
@@ -273,9 +332,10 @@ namespace
         {
             ImDrawList* draw = original->CmdLists[i];
             ImGuiWindow* root = nullptr;
+            ImGuiWindow* docked = nullptr;
             for (ImGuiWindow* window : context.Windows)
                 if (window->Active && !window->Hidden && window->DrawList == draw)
-                { root = AnimatedRoot(window); break; }
+                { root = AnimatedRoot(window); docked = DockedRoot(window); break; }
             if (root)
             {
                 WindowVisual* visual = nullptr;
@@ -290,25 +350,64 @@ namespace
                 {
                     visual->ClearLayers();
                     visual->lastFrame = context.FrameCount;
-                    visual->phase = ImMin(1.f,visual->phase+dt/.16f);
+                    visual->phase = ImMin(1.f,visual->phase+dt/.2f);
+                    visual->pos = root->Pos;
+                    visual->size = root->Size;
+                    visual->flags = root->Flags;
                 }
                 // Capture before tinting: closing must fade from the current opacity,
                 // and children/lists must share exactly the parent's timeline.
                 visual->Capture(draw,i);
-                TintVisual(draw,visual->phase);
+                if (visual->phase < 1.f) TransformVisual(draw,*visual,visual->phase,false);
             }
             layers.push_back({draw,i,false});
+            if (!docked) continue;
+            DockVisual* dock = nullptr;
+            for (DockVisual& candidate : dockVisuals)
+                if (candidate.id == docked->ID) { dock = &candidate; break; }
+            if (!dock) { dockVisuals.push_back({docked->ID,-1,0.f}); dock = &dockVisuals.back(); }
+            if (dock->lastFrame != context.FrameCount)
+            {
+                if (dock->lastFrame != context.FrameCount-1) dock->phase = 0.f;
+                dock->lastFrame = context.FrameCount;
+                dock->phase = ImMin(1.f,dock->phase+dt/.22f);
+            }
+            if (dock->phase < 1.f)
+            {
+                // A veil over every layer of the panel instead of its transparency: there is nothing behind it
+                ImDrawList* veil = IM_NEW(ImDrawList)(ImGui::GetDrawListSharedData());
+                veil->_ResetForNewFrame();
+                veil->PushTextureID(ImGui::GetIO().Fonts->TexID);
+                const ImVec2 min = docked->InnerRect.Min, max = docked->InnerRect.Max;
+                const bool ownLayer = docked->DrawList == draw;
+                ImGuiWindow* child = nullptr;
+                if (!ownLayer)
+                    for (ImGuiWindow* window : context.Windows) if (window->DrawList == draw) { child = window; break; }
+                const ImVec2 a = child ? ImVec2(ImMax(child->Pos.x,min.x),ImMax(child->Pos.y,min.y)) : min,
+                    b = child ? ImVec2(ImMin(child->Pos.x+child->Size.x,max.x),ImMin(child->Pos.y+child->Size.y,max.y)) : max;
+                if (b.x > a.x && b.y > a.y)
+                {
+                    veil->PushClipRect(a,b);
+                    ImVec4 color = ImGui::GetStyle().Colors[ImGuiCol_WindowBg];
+                    color.w = 1.f-ModernUI::EaseOut(dock->phase);
+                    veil->AddRectFilled(a,b,ImGui::ColorConvertFloat4ToU32(color));
+                    veil->PopClipRect();
+                }
+                veil->PopTextureID();
+                temporary.push_back(veil);
+                layers.push_back({veil,i,false});
+            }
         }
         for (auto it=windowVisuals.begin();it!=windowVisuals.end();)
         {
             WindowVisual& visual = **it;
             if (visual.lastFrame == context.FrameCount) { ++it; continue; }
-            visual.phase = ImMax(0.f,visual.phase-dt/.12f);
+            visual.phase = ImMax(0.f,visual.phase-dt/.14f);
             if (visual.phase <= 0.f) { it = windowVisuals.erase(it); continue; }
             for (const WindowVisual::Layer& layer : visual.layers)
             {
                 ImDrawList* copy = layer.draw->CloneOutput();
-                TintVisual(copy,visual.phase);
+                TransformVisual(copy,visual,visual.phase,true);
                 temporary.push_back(copy);
                 layers.push_back({copy,layer.order,true});
             }
@@ -348,14 +447,14 @@ namespace
         draw->PathFillConvex(color);
     }
 
-    void DrawMediaPlayer(const ImVec2& origin, float width, float captionEnd)
+    // Returns the left edge of the panel
+    float DrawMediaPlayer(const ImVec2& origin, float width, float captionEnd)
     {
         mediaControlsRect = {};
-        if (!mediaPlayerVisible) return;
         const float left = captionEnd + 24.f*uiScale;
         const float right = origin.x + width - 112.f*uiScale;
-        const float available = right-left;
-        if (available < 220.f*uiScale) return;
+        const float available = ImMin(right-left,340.f*uiScale);
+        if (!mediaPlayerVisible || available < 220.f*uiScale) return right;
         const SDKMedia::State state = SDKMedia::Snapshot();
         const std::string label = state.selected ?
             (state.title.empty() ? "Unknown track" : state.title) + (state.artist.empty() ? "" : " - " + state.artist) : "Music | Choose player...";
@@ -363,8 +462,8 @@ namespace
         // Fit the actual rendered text, keeping transport controls inside the free title area.
         const float desiredWidth = ImGui::CalcTextSize(label.c_str()).x + 18.f*uiScale + 4.f*buttonWidth;
         const float panelWidth = ImClamp(desiredWidth,220.f*uiScale,available);
-        const float x = floorf(left + (available-panelWidth)*.5f);
-        const float y = origin.y+3.f*uiScale;
+        const float x = floorf(right-panelWidth);
+        const float y = origin.y+floorf((XrUIManager::GetTitleBarHeight()-28.f*uiScale)*.5f);
         POINT first = { LONG(x), LONG(y) }, last = { LONG(x+panelWidth), LONG(y+28.f*uiScale) };
         if (ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_ViewportsEnable)
         { ScreenToClient(editorWindow, &first); ScreenToClient(editorWindow, &last); }
@@ -448,9 +547,23 @@ namespace
         }
         ImGui::PopStyleVar(2);
         ImGui::PopID();
+        return x;
     }
 
-    void DrawWindowTitleBar()
+    // Radiation sign, the badge of the SDK
+    void DrawBadge(ImDrawList* draw, ImVec2 center, float radius, float angle, ImU32 color)
+    {
+        for (int i=0;i<3;++i)
+        {
+            const float from = angle+i*2.0943951f-.5235988f, to = from+1.0471976f;
+            draw->PathArcTo(center,radius,from,to,8);
+            draw->PathArcTo(center,radius*.34f,to,from,6);
+            draw->PathFillConvex(color);
+        }
+        draw->AddCircleFilled(center,radius*.2f,color,12);
+    }
+
+    void DrawWindowTitleBar(const xr_string& document, bool modified)
     {
         ImGuiViewport* viewport = ImGui::GetMainViewport();
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(12.f*uiScale,0.f));
@@ -463,31 +576,62 @@ namespace
             ImDrawList* draw = ImGui::GetWindowDrawList();
             const ImVec2 origin = ImGui::GetWindowPos();
             const float width = ImGui::GetWindowWidth();
-            const float textY = origin.y + (XrUIManager::GetTitleBarHeight() - ImGui::GetFontSize()) * .5f;
+            const float height = XrUIManager::GetTitleBarHeight();
+            const float textY = floorf(origin.y + (height - ImGui::GetFontSize()) * .5f);
             const float controlsX = origin.x + width - 100.f*uiScale;
-            draw->PushClipRect(origin, ImVec2(controlsX, origin.y+XrUIManager::GetTitleBarHeight()), true);
-            draw->AddText(ImVec2(origin.x+12.f*uiScale,textY), ImGui::GetColorU32(ImGuiCol_CheckMark), "X-RAY SDK");
+            DrawBadge(draw,ImVec2(origin.x+22.f*uiScale,origin.y+height*.5f),9.f*uiScale,-1.5707963f,ImGui::GetColorU32(ImGuiCol_CheckMark));
+            // Menus are in the same row: see ImGui::BeginMainMenuBar
+            ImGuiIO& io = ImGui::GetIO();
+            io.MainMenuHeight = height;
+            io.MainMenuPos = ImVec2(origin.x+38.f*uiScale,floorf(origin.y+(height-ImGui::GetFrameHeight())*.5f));
+            const ImGuiWindow* menuWindow = ImGui::FindWindowByName("##MainMenuBar");
+            const bool menu = menuWindow && menuWindow->WasActive;
+            const float menuEnd = io.MainMenuPos.x+(menu ? io.MainMenuWidth : 0.f);
+            POINT menuMin = { LONG(io.MainMenuPos.x),LONG(origin.y) }, menuMax = { LONG(menuEnd),LONG(origin.y+height) };
+            if (io.ConfigFlags & ImGuiConfigFlags_ViewportsEnable)
+            { ScreenToClient(editorWindow,&menuMin); ScreenToClient(editorWindow,&menuMax); }
+            titleMenuRect = {menuMin.x,menuMin.y,menuMax.x,menuMax.y};
+            const float mediaX = DrawMediaPlayer(origin,width,menuEnd);
+
+            // Document in the middle of the window, or in the middle of the free space
             char caption[256] = {};
             GetWindowTextA(editorWindow, caption, sizeof(caption));
-            const xr_string name = XrUIManager::ConvertCP1251ToUTF8(caption);
-            const float labelX = origin.x + 28.f*uiScale + ImGui::CalcTextSize("X-RAY SDK").x;
-            draw->AddText(ImVec2(labelX,textY), ImGui::GetColorU32(ImGuiCol_TextDisabled), name.c_str());
-            draw->PopClipRect();
-            DrawMediaPlayer(origin,width,labelX+ImGui::CalcTextSize(name.c_str()).x);
+            const xr_string editorName = XrUIManager::ConvertCP1251ToUTF8(caption);
+            const xr_string documentName = document.empty() ? editorName : XrUIManager::ConvertCP1251ToUTF8(document.c_str());
+            const xr_string suffix = document.empty() ? xr_string() : xr_string("  -  ")+editorName;
+            const float nameWidth = ImGui::CalcTextSize(documentName.c_str()).x, suffixWidth = ImGui::CalcTextSize(suffix.c_str()).x;
+            static float dot = 0.f;
+            dot = ModernUI::Step(dot,modified ? 1.f : 0.f,10.f);
+            const float dotSpace = 14.f*uiScale*dot;
+            const float freeMin = menuEnd+16.f*uiScale, freeMax = mediaX-16.f*uiScale, total = nameWidth+suffixWidth+dotSpace;
+            if (freeMax-freeMin > nameWidth*.6f)
+            {
+                float x = origin.x+(width-total)*.5f;
+                if (x < freeMin || x+total > freeMax) x = ImMax(freeMin,(freeMin+freeMax-total)*.5f);
+                draw->PushClipRect(ImVec2(freeMin,origin.y),ImVec2(freeMax,origin.y+height),true);
+                if (dot > 0.f)
+                    draw->AddCircleFilled(ImVec2(x+4.f*uiScale,origin.y+height*.5f),3.5f*uiScale*dot,ImGui::GetColorU32(ImGuiCol_CheckMark,dot),14);
+                x += dotSpace;
+                draw->AddText(ImVec2(floorf(x),textY),ImGui::GetColorU32(ImGuiCol_Text),documentName.c_str());
+                draw->AddText(ImVec2(floorf(x+nameWidth),textY),ImGui::GetColorU32(ImGuiCol_TextDisabled),suffix.c_str());
+                draw->PopClipRect();
+            }
             const SmoothIconDraw smooth(draw);
             for (int i = 0; i < 3; ++i)
             {
                 ImGui::PushID(i);
-                ImGui::SetCursorScreenPos(ImVec2(controlsX + i*32.f*uiScale,origin.y+3.f*uiScale));
+                ImGui::SetCursorScreenPos(ImVec2(controlsX + i*32.f*uiScale,origin.y+floorf((height-28.f*uiScale)*.5f)));
                 const bool clicked = ImGui::InvisibleButton("Window control", ImVec2(28.f*uiScale,28.f*uiScale));
                 const bool hover = ImGui::IsItemHovered() && ImGui::IsMouseHoveringRect(ImGui::GetItemRectMin(),ImGui::GetItemRectMax()) && !ImGui::GetIO().AppFocusLost;
                 const bool active = ImGui::IsItemActive();
                 const ImVec2 p = ImGui::GetItemRectMin();
                 const ImVec2 end = ImGui::GetItemRectMax();
                 const float fade = ModernUI::Animate(ImGui::GetStateStorage(),ImGui::GetID("control hover"),hover ? 1.f : 0.f);
-                ModernUI::ButtonSurface(draw,p,end,fade,active);
-                const ImU32 ink = ImGui::GetColorU32(ModernUI::Mix(ImGui::GetStyle().Colors[ImGuiCol_Text],
-                    ImGui::GetStyle().Colors[ImGuiCol_CheckMark],fade*.35f));
+                ImVec4 surface = i == 2 ? ImVec4(.86f,.20f,.22f,1.f) : ImGui::GetStyle().Colors[active ? ImGuiCol_ButtonActive : ImGuiCol_ButtonHovered];
+                if (i == 2 && active) surface = ImVec4(.70f,.14f,.16f,1.f);
+                if (fade > 0.f) draw->AddRectFilled(p,end,ImGui::GetColorU32(ModernUI::Alpha(surface,fade)),6.f*uiScale);
+                const ImU32 ink = ImGui::GetColorU32(ModernUI::Mix(ModernUI::Mix(ImGui::GetStyle().Colors[ImGuiCol_TextDisabled],ImGui::GetStyle().Colors[ImGuiCol_Text],.6f),
+                    i == 2 ? ImVec4(1,1,1,1) : ImGui::GetStyle().Colors[ImGuiCol_Text],fade));
                 const ImVec2 c(p.x+14.f*uiScale,p.y+14.f*uiScale);
                 const auto iconPoint = [&](float x, float y) { return ImVec2(c.x+x*uiScale,c.y+y*uiScale); };
                 const float stroke = 1.5f*uiScale;
@@ -497,7 +641,7 @@ namespace
                     if (IsZoomed(editorWindow))
                     {
                         draw->AddRect(iconPoint(-3,-5),iconPoint(5,3),ink,0.f,0,stroke);
-                        DrawSmoothIconRect(draw,iconPoint(-5,-3),iconPoint(3,5),ImGui::GetColorU32(ImGuiCol_WindowBg));
+                        DrawSmoothIconRect(draw,iconPoint(-5,-3),iconPoint(3,5),ImGui::GetColorU32(ModernUI::Mix(ImGui::GetStyle().Colors[ImGuiCol_WindowBg],surface,fade)));
                         draw->AddRect(iconPoint(-5,-3),iconPoint(3,5),ink,0.f,0,stroke);
                     }
                     else draw->AddRect(iconPoint(-5,-5),iconPoint(5,5),ink,0.f,0,stroke);
@@ -518,11 +662,98 @@ namespace
                 }
                 ImGui::PopID();
             }
-            draw->AddLine(ImVec2(origin.x,origin.y+XrUIManager::GetTitleBarHeight()-.5f),
-                ImVec2(origin.x+width,origin.y+XrUIManager::GetTitleBarHeight()-.5f),ImGui::GetColorU32(ImGuiCol_Border));
+            // Accent light along the lower edge
+            const float lineY = origin.y+height-1.f, middle = origin.x+width*.5f;
+            draw->AddRectFilled(ImVec2(origin.x,lineY),ImVec2(origin.x+width,lineY+1.f),ImGui::GetColorU32(ImGuiCol_Border,.6f));
+            const ImU32 bright = ImGui::GetColorU32(ImGuiCol_CheckMark,.55f), none = ImGui::GetColorU32(ImGuiCol_CheckMark,0.f);
+            draw->AddRectFilledMultiColor(ImVec2(origin.x+width*.2f,lineY),ImVec2(middle,lineY+1.f),none,bright,bright,none);
+            draw->AddRectFilledMultiColor(ImVec2(middle,lineY),ImVec2(origin.x+width*.8f,lineY+1.f),bright,none,none,bright);
         }
         ImGui::End();
         ImGui::PopStyleVar(3);
+    }
+
+    // ---- notifications
+    struct SToast
+    {
+        EUIToast kind;
+        std::string title, text, key;
+        std::function<void()> action;
+        float age = 0.f, shown = 0.f, y = -1.f, pulse = 1.f;
+        bool closing = false;
+        int id = 0;
+    };
+    std::vector<SToast> toasts;
+    int nextToast = 1;
+    const float toastLife = 4.5f;
+
+    void DrawToasts()
+    {
+        if (toasts.empty()) return;
+        const float dpi = uiScale, dt = ImMin(ImGui::GetIO().DeltaTime,.1f), width = 320.f*dpi;
+        const ImGuiViewport* viewport = ImGui::GetMainViewport();
+        const ImGuiStyle& style = ImGui::GetStyle();
+        float bottom = viewport->Pos.y+viewport->Size.y-XrUIManager::GetStatusBarHeight()-14.f*dpi;
+        std::function<void()> action;
+        for (size_t n = toasts.size(); n-- > 0;)
+        {
+            SToast& toast = toasts[n];
+            const float textWidth = width-62.f*dpi;
+            const float textHeight = toast.text.empty() ? 0.f : ImGui::CalcTextSize(toast.text.c_str(),nullptr,false,textWidth).y+3.f*dpi;
+            const float height = ImGui::GetFontSize()+textHeight+24.f*dpi;
+            toast.shown = ModernUI::Step(toast.shown,toast.closing ? 0.f : 1.f,toast.closing ? 16.f : 11.f);
+            toast.pulse = ModernUI::Step(toast.pulse,0.f,4.f);
+            const float target = bottom-height;
+            toast.y = toast.y < 0.f ? target : ModernUI::Step(toast.y,target,14.f);
+            bottom -= (height+9.f*dpi)*toast.shown;
+            const float x = viewport->Pos.x+viewport->Size.x-(width+14.f*dpi)*toast.shown;
+            char name[32];
+            sprintf_s(name,"##toast%d",toast.id);
+            ImGui::SetNextWindowPos(ImVec2(floorf(x),floorf(toast.y)));
+            ImGui::SetNextWindowSize(ImVec2(width,height));
+            ImGui::SetNextWindowViewport(viewport->ID);
+            ImGui::PushStyleVar(ImGuiStyleVar_Alpha,style.Alpha*ImMin(1.f,toast.shown*1.2f));
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize,0.f);
+            ImGui::Begin(name,nullptr,ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
+                ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoBackground);
+            ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
+            const ImVec2 min = ImGui::GetWindowPos(), max(min.x+width,min.y+height);
+            ImDrawList* draw = ImGui::GetWindowDrawList();
+            draw->PushClipRectFullScreen();
+            ImVec4 tint = style.Colors[ImGuiCol_CheckMark];
+            const char* icon = "Info";
+            if (toast.kind == EUIToast::Success) { tint = ImVec4(.30f,.80f,.46f,1.f); icon = "Success"; }
+            if (toast.kind == EUIToast::Warning) { tint = ImVec4(.97f,.72f,.24f,1.f); icon = "Warning"; }
+            if (toast.kind == EUIToast::Error) { tint = ImVec4(.95f,.32f,.32f,1.f); icon = "Error"; }
+            const float rounding = ImMin(style.WindowRounding,10.f*dpi);
+            ModernUI::Shadow(draw,min,max,rounding,16.f*dpi);
+            ImVec4 bg = style.Colors[ImGuiCol_PopupBg];
+            bg.w = 1.f;
+            draw->AddRectFilled(min,max,ImGui::GetColorU32(ModernUI::Mix(bg,tint,.05f+.16f*toast.pulse)),rounding);
+            draw->AddRect(ImVec2(min.x+.5f,min.y+.5f),ImVec2(max.x-.5f,max.y-.5f),ImGui::GetColorU32(ModernUI::Alpha(tint,.35f+.4f*toast.pulse)),rounding);
+            const float iconSize = 20.f*dpi;
+            ModernUI::DrawPath(ModernUI::IconPath(icon),ImVec2(min.x+14.f*dpi,min.y+(height-iconSize)*.5f),iconSize,ImGui::GetColorU32(tint),draw);
+            draw->AddText(ImVec2(min.x+46.f*dpi,min.y+12.f*dpi),ImGui::GetColorU32(ImGuiCol_Text),toast.title.c_str());
+            if (!toast.text.empty())
+                draw->AddText(ImGui::GetFont(),ImGui::GetFontSize(),ImVec2(min.x+46.f*dpi,min.y+15.f*dpi+ImGui::GetFontSize()),
+                    ImGui::GetColorU32(ImGuiCol_TextDisabled),toast.text.c_str(),nullptr,textWidth);
+            const float left = ImMax(0.f,1.f-toast.age/toastLife);
+            draw->AddRectFilled(ImVec2(min.x+rounding,max.y-2.f*dpi),ImVec2(min.x+rounding+(width-rounding*2.f)*left,max.y),ImGui::GetColorU32(ModernUI::Alpha(tint,.8f)),1.f*dpi);
+            draw->PopClipRect();
+            ImGui::SetCursorPos(ImVec2(0,0));
+            if (ImGui::InvisibleButton("close",ImVec2(width,height)))
+            {
+                action = toast.action;
+                toast.closing = true;
+            }
+            // Time stops while the card is being read
+            if (!ImGui::IsItemHovered()) toast.age += dt;
+            ImGui::End();
+            ImGui::PopStyleVar(2);
+            if (toast.age >= toastLife) toast.closing = true;
+        }
+        toasts.erase(std::remove_if(toasts.begin(),toasts.end(),[](const SToast& toast) { return toast.closing && toast.shown <= .01f; }),toasts.end());
+        if (action) action();
     }
 
     void UpdateBackdrop()
@@ -975,6 +1206,32 @@ const char* XrUIManager::GetDiscordStatus()
 
 void XrUIManager::ShowAbout() { aboutRequested = true; }
 
+void XrUIManager::Toast(EUIToast kind, const char* title, const char* text, const char* key, std::function<void()> action)
+{
+    if (!ImGui::GetCurrentContext()) return;
+    SToast toast;
+    toast.kind = kind;
+    toast.title = title ? title : "";
+    toast.text = text ? text : "";
+    toast.key = key ? key : "";
+    toast.action = action;
+    toast.id = nextToast++;
+    if (!toast.key.empty())
+        for (SToast& other : toasts)
+            if (other.key == toast.key && !other.closing)
+            {
+                toast.shown = other.shown;
+                toast.y = other.y;
+                toast.id = other.id;
+                other = toast;
+                return;
+            }
+    toasts.push_back(toast);
+    size_t open = 0;
+    for (size_t n = toasts.size(); n-- > 0;)
+        if (!toasts[n].closing && ++open > 4) toasts[n].closing = true;
+}
+
 void XrUIManager::SetUIScale(float scale)
 {
     requestedUIScale = std::isfinite(scale) ? (scale < .75f ? .75f : scale > 2.f ? 2.f : scale) : 1.f;
@@ -987,6 +1244,14 @@ void XrUIManager::SetMediaPlayerVisible(bool visible)
 }
 float XrUIManager::GetToolBarHeight() { return UIToolBarSize*uiScale; }
 float XrUIManager::GetTitleBarHeight() { return UITitleBarSize*uiScale; }
+void XrUIManager::SetStatusBarVisible(bool visible) { statusBarVisible = visible; }
+float XrUIManager::GetStatusBarHeight() { return statusBarVisible ? UIStatusBarSize*uiScale : 0.f; }
+void XrUIManager::SetThemeColors(const ImVec4* colors)
+{
+    std::copy(colors,colors+ImGuiCol_COUNT,themeTarget);
+    if (!themeReady) std::copy(colors,colors+ImGuiCol_COUNT,ImGui::GetStyle().Colors);
+    themeReady = true;
+}
 
 void XrUIManager::SetWindowEffects(const float*, float, float, bool, bool, float)
 {
@@ -1038,7 +1303,8 @@ bool XrUIManager::HandleWindowFrame(HWND hwnd, UINT message, WPARAM wParam, LPAR
     }
     // Keep the controls in the client area so ImGui receives their clicks.
     const bool mediaControl = PtInRect(&mediaControlsRect,point) != FALSE;
-    result = point.y < GetTitleBarHeight() && point.x < client.right-100*uiScale && !mediaControl ? HTCAPTION : HTCLIENT;
+    const bool menu = PtInRect(&titleMenuRect,point) != FALSE;
+    result = point.y < GetTitleBarHeight() && point.x < client.right-100*uiScale && !mediaControl && !menu ? HTCAPTION : HTCLIENT;
     return true;
 }
 
@@ -1050,13 +1316,14 @@ void XrUIManager::Draw()
     ApplyUIScale();
     ImGui_ImplDX9_NewFrame();
     ImGui_ImplWin32_NewFrame();
+    UpdateTheme();
     ImGui::NewFrame();
     {
         ImGuiViewport* viewport = ImGui::GetMainViewport();
-        DrawWindowTitleBar();
-        m_MenuBarHeight = GetTitleBarHeight() + ImGui::GetFrameHeight();
-        const float top = m_MenuBarHeight + GetToolBarHeight();
-        ImGui::SetNextWindowPos(ImVec2(viewport->Pos.x, viewport->Pos.y + top));
+        DrawWindowTitleBar(DiscordDocument(),IsDocumentModified());
+        m_MenuBarHeight = GetTitleBarHeight();
+        const float top = m_MenuBarHeight + GetToolBarHeight() + GetStatusBarHeight();
+        ImGui::SetNextWindowPos(ImVec2(viewport->Pos.x, viewport->Pos.y + top - GetStatusBarHeight()));
         ImGui::SetNextWindowSize(ImVec2(viewport->Size.x, (viewport->Size.y > top ? viewport->Size.y - top : 1.f)));
         ImGui::SetNextWindowViewport(viewport->ID);
         ImGuiWindowFlags window_flags = ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoNavFocus | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
@@ -1088,6 +1355,7 @@ void XrUIManager::Draw()
 
     OnDrawUI();
     DrawAbout();
+    DrawToasts();
     UpdateCaptionTheme();
     // Docked ImGui windows normally suppress their border and rounding.
     // Add the thin panel contour after contents, keeping docking hit regions.

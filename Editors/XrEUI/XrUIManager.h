@@ -1,4 +1,5 @@
 #pragma once
+#include <functional>
 enum TShiftState_
 {
 	ssNone = 0,
@@ -11,7 +12,16 @@ enum TShiftState_
 };
 using TShiftState = int;
 constexpr int UIToolBarSize = 40;
-constexpr int UITitleBarSize = 34;
+constexpr int UITitleBarSize = 38;
+constexpr int UIStatusBarSize = 26;
+struct ImVec4;
+enum class EUIToast
+{
+	Info,
+	Success,
+	Warning,
+	Error,
+};
 class XREUI_API XrUIManager
 {
 public:
@@ -35,6 +45,13 @@ public:
     static float GetToolBarHeight();
     static float GetTitleBarHeight();
     static void ShowAbout();
+    // Space reserved below the dock space
+    static void SetStatusBarVisible(bool visible);
+    static float GetStatusBarHeight();
+    // Colors of the theme are reached smoothly
+    static void SetThemeColors(const ImVec4 *colors);
+    // A card in the corner. The one with the same key is replaced.
+    static void Toast(EUIToast kind, const char *title, const char *text = "", const char *key = nullptr, std::function<void()> action = {});
     // Editor shortcuts are ignored while a modal view is shown
     static void BlockShortcuts(bool block);
     static bool HandleWindowFrame(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam, LRESULT& result);
@@ -51,6 +68,7 @@ public:
 protected:
     virtual xr_string DiscordEnvironment() { return "In Editor"; }
     virtual xr_string DiscordDocument() { return ""; }
+    virtual bool IsDocumentModified() { return false; }
     virtual void OnDrawUI();
 
 private:

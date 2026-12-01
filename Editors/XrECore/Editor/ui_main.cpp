@@ -538,8 +538,6 @@ void TUI::Redraw()
                 if (m_SelectionRect)
                     DU_impl.DrawSelectionRect(m_SelStart, m_SelEnd);
 
-                // draw axis
-                DU_impl.DrawAxis(EDevice.m_Camera.GetTransform());
 
                 EDevice.Statistic->RenderDUMP_RT.End();
                 if (EDevice.pSystemFont)
@@ -987,6 +985,11 @@ xr_string TUI::DiscordEnvironment()
     if (!xr_strcmp(EditorName(), "particle")) return "In Particle Editor";
     if (!xr_strcmp(EditorName(), "shader")) return "In Shader Editor";
     return "In Editor";
+}
+
+bool TUI::IsDocumentModified()
+{
+    return Tools && Tools->IsModified();
 }
 
 xr_string TUI::DiscordDocument()

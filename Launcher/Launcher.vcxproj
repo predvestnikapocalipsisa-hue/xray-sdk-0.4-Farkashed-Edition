@@ -57,6 +57,7 @@
     <ClCompile Include="Platform.cpp" />
     <ClCompile Include="EditorHost.cpp" />
     <ClCompile Include="..\Editors\XrEUI\SDKMessageBox.cpp" />
+    <ClCompile Include="..\Editors\XrEUI\SDKLoading.cpp" />
     <ClCompile Include="..\Editors\XrEUI\imgui.cpp" />
     <ClCompile Include="..\Editors\XrEUI\imgui_demo.cpp" />
     <ClCompile Include="..\Editors\XrEUI\imgui_draw.cpp" />

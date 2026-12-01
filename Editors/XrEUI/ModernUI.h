@@ -4,15 +4,10 @@
 #include <cstdlib>
 #include <cstring>
 
-// Small, embedded SVG path subset (absolute M/L/Z, viewBox 0 0 24 24).
+// Small, embedded SVG path subset (absolute M/L/Z and O x y radius = circle, viewBox 0 0 24 24).
 // Paths stay vector data all the way to ImDrawList; no DDS atlas or SVG runtime.
 namespace ModernUI
 {
-inline bool ClassicCustomization(const char* windowName)
-{
-    return windowName && std::strstr(windowName, "XrEUI Style & Color Manager") != nullptr;
-}
-
 inline ImVec4 Mix(const ImVec4& a, const ImVec4& b, float t)
 {
     return ImVec4(a.x + (b.x-a.x)*t, a.y + (b.y-a.y)*t,
@@ -59,6 +54,53 @@ inline const char* IconPath(const char* name)
         {"Action", "M 4 12 L 20 12 M 14 6 L 20 12 L 14 18"},
         {"Support", "M 12 21 L 3 12 L 2 7 L 5 3 L 9 3 L 12 6 L 15 3 L 19 3 L 22 7 L 21 12 Z"},
         {"GitHub", "M 5 7 L 4 2 L 9 4 L 15 4 L 20 2 L 19 7 L 22 11 L 21 15 L 17 18 L 15 18 L 15 22 M 9 22 L 9 18 L 6 17 L 3 14 L 2 10 L 5 7 M 3 18 L 6 21 L 9 21"},
+        {"Search", "O 10 10 6 M 15 15 L 21 21"},
+        {"Eye", "M 2 12 L 6 7 L 12 5 L 18 7 L 22 12 L 18 17 L 12 19 L 6 17 Z O 12 12 3"},
+        {"EyeOff", "M 2 12 L 6 7 L 12 5 L 18 7 L 22 12 L 18 17 L 12 19 L 6 17 Z M 4 20 L 20 4"},
+        {"Clock", "O 12 12 9 M 12 6 L 12 12 L 16 14"},
+        {"Info", "O 12 12 9 M 12 11 L 12 17 M 12 7 L 12 8"},
+        {"Warning", "M 12 3 L 22 20 L 2 20 Z M 12 9 L 12 14 M 12 16 L 12 17"},
+        {"Error", "O 12 12 9 M 8 8 L 16 16 M 16 8 L 8 16"},
+        {"Success", "O 12 12 9 M 7 12 L 11 16 L 17 8"},
+        {"Camera", "M 3 7 L 7 7 L 9 4 L 15 4 L 17 7 L 21 7 L 21 20 L 3 20 Z O 12 13 4"},
+        {"Grid", "M 3 3 L 21 3 L 21 21 L 3 21 Z M 3 9 L 21 9 M 3 15 L 21 15 M 9 3 L 9 21 M 15 3 L 15 21"},
+        {"Layers", "M 12 3 L 21 8 L 12 13 L 3 8 Z M 3 12 L 12 17 L 21 12 M 3 16 L 12 21 L 21 16"},
+        {"Palette", "M 12 3 L 18 5 L 21 11 L 19 15 L 14 15 L 13 18 L 14 21 L 9 20 L 4 16 L 3 10 L 6 5 Z O 8 10 1 O 12 7 1 O 16 9 1"},
+        {"Keyboard", "M 2 6 L 22 6 L 22 18 L 2 18 Z M 6 10 L 7 10 M 10 10 L 11 10 M 14 10 L 15 10 M 17 10 L 18 10 M 7 14 L 17 14"},
+        {"Home", "M 3 11 L 12 3 L 21 11 M 5 10 L 5 21 L 10 21 L 10 15 L 14 15 L 14 21 L 19 21 L 19 10"},
+        {"Download", "M 12 3 L 12 15 M 7 10 L 12 15 L 17 10 M 4 20 L 20 20"},
+        {"Refresh", "M 20 11 L 18 6 L 12 4 L 6 6 L 4 12 L 6 18 L 12 20 L 17 18 M 20 4 L 20 11 L 14 11"},
+        {"Wire", "M 12 3 L 21 8 L 21 17 L 12 22 L 3 17 L 3 8 Z M 3 8 L 21 17 M 21 8 L 3 17 M 12 3 L 12 22"},
+        {"Solid", "O 12 12 9 M 12 3 L 12 21 M 12 6 L 18 6 M 12 10 L 21 10 M 12 14 L 21 14 M 12 18 L 18 18"},
+        {"Sun", "O 12 12 4 M 12 2 L 12 5 M 12 19 L 12 22 M 2 12 L 5 12 M 19 12 L 22 12 M 5 5 L 7 7 M 17 17 L 19 19 M 5 19 L 7 17 M 17 7 L 19 5"},
+        {"Window", "M 3 4 L 21 4 L 21 20 L 3 20 Z M 3 8 L 21 8"},
+        {"Exit", "M 14 4 L 4 4 L 4 20 L 14 20 M 9 12 L 21 12 M 17 8 L 21 12 L 17 16"},
+        {"Build", "M 14 6 L 18 2 L 22 6 L 18 10 Z M 15 9 L 5 19 L 2 22 M 5 19 L 8 22"},
+        {"Script", "M 8 6 L 2 12 L 8 18 M 16 6 L 22 12 L 16 18 M 14 4 L 10 20"},
+        {"Image", "M 3 4 L 21 4 L 21 20 L 3 20 Z O 8 9 2 M 3 17 L 9 12 L 13 16 L 17 11 L 21 15"},
+        {"Book", "M 12 5 L 8 3 L 2 3 L 2 20 L 8 20 L 12 22 L 16 20 L 22 20 L 22 3 L 16 3 Z M 12 5 L 12 22"},
+        {"Star", "M 12 2 L 15 9 L 22 9 L 16 14 L 19 21 L 12 17 L 5 21 L 8 14 L 2 9 L 9 9 Z"},
+        {"Pin", "M 9 3 L 15 3 L 15 10 L 18 14 L 6 14 L 9 10 Z M 12 14 L 12 22"},
+        {"Motion", "M 3 8 L 13 8 M 5 12 L 17 12 M 3 16 L 11 16 O 19 8 2 O 17 16 2"},
+        {"Sound", "M 3 9 L 7 9 L 12 4 L 12 20 L 7 15 L 3 15 Z M 16 9 L 17 12 L 16 15 M 19 6 L 21 12 L 19 18"},
+        {"Chat", "M 3 4 L 21 4 L 21 16 L 11 16 L 6 21 L 6 16 L 3 16 Z"},
+        // Object classes
+        {"cls_object", "M 12 3 L 21 8 L 21 17 L 12 22 L 3 17 L 3 8 Z M 3 8 L 12 13 L 21 8 M 12 13 L 12 22"},
+        {"cls_light", "O 12 9 6 M 9 14 L 9 18 L 15 18 L 15 14 M 10 21 L 14 21"},
+        {"cls_sound_src", "M 3 9 L 7 9 L 12 4 L 12 20 L 7 15 L 3 15 Z M 16 9 L 17 12 L 16 15 M 19 6 L 21 12 L 19 18"},
+        {"cls_sound_env", "M 2 12 L 5 12 L 7 6 L 10 18 L 13 4 L 16 20 L 18 12 L 22 12"},
+        {"cls_glow", "M 12 2 L 14 10 L 22 12 L 14 14 L 12 22 L 10 14 L 2 12 L 10 10 Z"},
+        {"cls_shape", "M 3 3 L 13 3 L 13 13 L 3 13 Z O 15 15 6"},
+        {"cls_spawn", "O 12 7 4 M 4 21 L 6 15 L 10 13 L 14 13 L 18 15 L 20 21"},
+        {"cls_way", "O 5 18 2 O 19 6 2 M 7 18 L 14 18 L 16 15 L 14 12 L 9 12 L 8 9 L 10 6 L 17 6"},
+        {"cls_sector", "M 7 4 L 17 4 L 22 12 L 17 20 L 7 20 L 2 12 Z M 7 4 L 12 12 L 17 4 M 12 12 L 12 20"},
+        {"cls_portal", "M 5 21 L 5 5 L 9 3 L 15 3 L 19 5 L 19 21 M 2 21 L 22 21 M 9 21 L 9 9 L 15 9 L 15 21"},
+        {"cls_group", "M 3 3 L 11 3 L 11 11 L 3 11 Z M 13 13 L 21 13 L 21 21 L 13 21 Z M 13 3 L 21 3 L 21 11 L 13 11 Z M 3 13 L 11 13 L 11 21 L 3 21 Z"},
+        {"cls_ps", "M 12 2 L 16 8 L 19 13 L 17 19 L 12 22 L 7 19 L 5 13 L 9 10 L 10 6 Z M 12 13 L 14 17 L 12 20 L 10 17 Z"},
+        {"cls_details", "M 12 22 L 12 12 M 12 14 L 7 12 L 4 6 L 9 8 L 12 14 M 12 12 L 14 6 L 20 3 L 18 9 L 12 12 M 4 22 L 20 22"},
+        {"cls_aimap", "O 5 6 2 O 19 5 2 O 12 13 2 O 6 20 2 O 19 19 2 M 7 7 L 10 12 M 17 6 L 14 12 M 11 15 L 7 18 M 14 14 L 17 18"},
+        {"cls_wallmark", "M 4 4 L 15 4 L 20 9 L 20 20 L 4 20 Z M 15 4 L 15 9 L 20 9 M 8 13 L 16 13 M 8 16 L 13 16"},
+        {"cls_fog", "M 6 14 L 3 12 L 4 8 L 8 7 L 11 4 L 16 5 L 18 8 L 21 10 L 20 14 Z M 4 18 L 16 18 M 8 21 L 20 21"},
         {"Wiki", "M 12 5 L 8 3 L 2 3 L 2 20 L 8 20 L 12 22 L 16 20 L 22 20 L 22 3 L 16 3 Z M 12 5 L 12 22"}
     };
     for (const Icon& icon : icons)
@@ -72,20 +114,31 @@ inline void DrawPath(const char* path, ImVec2 origin, float size, ImU32 color, I
     const ImDrawListFlags savedFlags = draw->Flags;
     draw->Flags |= ImDrawListFlags_AntiAliasedLines | ImDrawListFlags_AntiAliasedFill;
     const float scale = size / 24.f;
+    const float stroke = 1.5f * (size > 18.f ? size / 18.f : 1.f);
     while (*path)
     {
         const char command = *path++;
-        if (command == 'Z') { draw->PathStroke(color, ImDrawFlags_Closed, 1.5f); continue; }
+        if (command == 'Z') { draw->PathStroke(color, ImDrawFlags_Closed, stroke); continue; }
+        if (command == 'O')
+        {
+            draw->PathStroke(color, 0, stroke);
+            char* next = nullptr;
+            const float cx = std::strtof(path, &next); path = next;
+            const float cy = std::strtof(path, &next); path = next;
+            const float radius = std::strtof(path, &next); path = next;
+            draw->AddCircle(ImVec2(origin.x + cx*scale, origin.y + cy*scale), radius*scale, color, 0, stroke);
+            continue;
+        }
         if (command != 'M' && command != 'L') continue;
         char* end = nullptr;
         float x = std::strtof(path, &end); path = end;
         float y = std::strtof(path, &end); path = end;
         ImVec2 point(origin.x + x*scale, origin.y + y*scale);
         // Stroke each connected contour together so joins share an anti-aliased fringe.
-        if (command == 'M') draw->PathStroke(color, 0, 1.5f);
+        if (command == 'M') draw->PathStroke(color, 0, stroke);
         draw->PathLineTo(point);
     }
-    draw->PathStroke(color, 0, 1.5f);
+    draw->PathStroke(color, 0, stroke);
     draw->Flags = savedFlags;
 }
 
@@ -109,6 +162,10 @@ inline const char* CaptionIcon(const char* label, bool window)
     if (!window && HasWord(label,"wiki")) return IconPath("Wiki");
     if (window)
     {
+        if (HasWord(label,"leftbar") || HasWord(label,"tools")) return IconPath("Build");
+        if (HasWord(label,"content browser")) return IconPath("Layers");
+        if (HasWord(label,"customization") || HasWord(label,"appearance")) return IconPath("Palette");
+        if (HasWord(label,"console") || HasWord(label,"add-on")) return IconPath("Script");
         if (HasWord(label,"render") || HasWord(label,"preview")) return IconPath("Render");
         if (HasWord(label,"propert") || HasWord(label,"pref") || HasWord(label,"style") || HasWord(label,"option")) return IconPath("Settings");
         if (HasWord(label,"log")) return IconPath("Log");
@@ -129,28 +186,135 @@ inline const char* CaptionIcon(const char* label, bool window)
     if (HasWord(label,"open") || HasWord(label,"load") || HasWord(label,"browse")) return IconPath("Folder");
     if (HasWord(label,"prop") || HasWord(label,"config") || HasWord(label,"setting") || HasWord(label,"...")) return IconPath("Settings");
     if (HasWord(label,"add") || HasWord(label,"create") || HasWord(label,"generate")) return IconPath("Plus");
-    return IconPath("Action");
+    if (HasWord(label,"refresh") || HasWord(label,"reset")) return IconPath("Refresh");
+    return nullptr;
 }
 
-inline float Animate(ImGuiStorage* storage, ImGuiID id, float target)
+// Icons of menu items, nullptr when there is nothing suitable
+inline const char* MenuIcon(const char* label)
+{
+    struct Entry { const char* word; const char* icon; };
+    static const Entry entries[] = {
+        {"open recent","Clock"}, {"open compiled","Download"}, {"open selection","Folder"}, {"open","Folder"},
+        {"save","Save"}, {"quit","Exit"}, {"exit","Exit"}, {"clear","Close"}, {"undo","Undo"}, {"redo","Redo"},
+        {"copy","Copy"}, {"paste","Log"}, {"cut","Minus"}, {"delete","Delete"}, {"remove","Delete"},
+        {"preferences","Settings"}, {"validation","Settings"}, {"validate","Success"}, {"summary","Info"}, {"properties","Settings"},
+        {"recover","Refresh"}, {"reload","Refresh"}, {"refresh","Refresh"}, {"synchronize","Refresh"}, {"sync","Refresh"}, {"restore","Refresh"},
+        {"highlight texture","Search"}, {"check new","Search"}, {"ingame materials","Sun"}, {"ingame","RunInGame"},
+        {"export","Download"}, {"import","Download"}, {"build","Build"}, {"make","Build"},
+        {"objects","cls_object"}, {"library","cls_object"}, {"image","Image"}, {"texture","Image"}, {"minimap","Image"},
+        {"sound","Sound"}, {"light","cls_light"}, {"render","Render"}, {"grid","Grid"}, {"fog","cls_fog"}, {"stats","Info"},
+        {"safe rect","Window"}, {"real time","Motion"}, {"quality","Render"}, {"fill mode","Wire"}, {"shader mode","Solid"}, {"edged faces","Wire"},
+        {"object list","Scene"}, {"customization","Palette"}, {"appearance","Palette"}, {"content browser","Layers"}, {"log","Log"}, {"command","Keyboard"},
+        {"add-on","Script"}, {"python","Script"}, {"run .xpy","RunInGame"}, {"panels","Panel"},
+        {"front","CsLocal"}, {"unhide","Eye"}, {"hide","EyeOff"}, {"edit","Build"}, {"visiblity","Eye"},
+        {"workspace","Panel"}, {"layout","Panel"}
+    };
+    if (!label) return nullptr;
+    for (const Entry& entry : entries)
+        if (HasWord(label,entry.word)) return IconPath(entry.icon);
+    return nullptr;
+}
+
+// Value on the way to its target. The speed is in 1/seconds, frame rate does not matter.
+inline float Step(float value, float target, float speed)
+{
+    const float motion = ImGui::GetStyle().MotionSpeed;
+    if (motion <= 0.f) return target;
+    const float dt = ImGui::GetIO().DeltaTime;
+    value += (target-value) * (1.f-std::exp(-speed*motion*(dt < .1f ? dt : .1f)));
+    return std::fabs(target-value) < .004f ? target : value;
+}
+
+inline float Animate(ImGuiStorage* storage, ImGuiID id, float target, float speed = 18.f)
 {
     const ImGuiID key = id ^ 0xA715AD31u;
-    float value = storage->GetFloat(key, target);
-    value += (target-value) * (1.f-std::exp(-18.f*ImGui::GetIO().DeltaTime));
-    if (std::fabs(target-value) < .005f) value = target;
-    storage->SetFloat(key,value);
-    return value;
+    const float value = storage->GetFloat(key, target);
+    const float next = Step(value,target,speed);
+    storage->SetFloat(key,next);
+    return next;
 }
 
-inline void ButtonSurface(ImDrawList* draw, ImVec2 min, ImVec2 max, float fade, bool held)
+// Phase 0..1 of an on/off state. Nothing is stored while it rests, long lists stay cheap.
+inline float AnimateState(ImGuiStorage* storage, ImGuiID id, bool on, float speed = 18.f)
+{
+    const float value = storage->GetFloat(id, 0.f);
+    if (!on && value == 0.f) return 0.f;
+    if (on && value == 1.f) return 1.f;
+    const float next = Step(value,on ? 1.f : 0.f,speed);
+    storage->SetFloat(id,next);
+    return next;
+}
+
+inline float EaseOut(float t) { t = 1.f-t; return 1.f-t*t*t; }
+
+// Overshoots a little: for things which pop up
+inline float EaseBack(float t) { const float c = 1.4f; t -= 1.f; return 1.f+(c+1.f)*t*t*t+c*t*t; }
+
+// Black or white, whatever is readable over the color
+inline ImVec4 Contrast(const ImVec4& color)
+{
+    const float light = color.x*.299f+color.y*.587f+color.z*.114f;
+    return light > .6f ? ImVec4(.06f,.06f,.07f,1.f) : ImVec4(1.f,1.f,1.f,1.f);
+}
+
+inline ImVec4 Alpha(ImVec4 color, float alpha) { color.w *= alpha; return color; }
+
+inline void Shadow(ImDrawList* draw, ImVec2 min, ImVec2 max, float rounding, float size, float strength = 1.f)
+{
+    const int rings = int(size);
+    if (rings <= 0) return;
+    // The shadow is shifted down: it has to continue under the window
+    draw->AddRectFilled(ImVec2(min.x,min.y+size*.2f),ImVec2(max.x,max.y+size*.2f),ImGui::GetColorU32(ImVec4(0,0,0,.24f*strength)),rounding);
+    for (int i = 0; i < rings; ++i)
+    {
+        const float t = 1.f-float(i)/rings;
+        const float alpha = .16f*t*t*strength, offset = float(i)+.5f;
+        draw->AddRect(ImVec2(min.x-offset,min.y-offset+size*.2f),ImVec2(max.x+offset,max.y+offset+size*.2f),
+            ImGui::GetColorU32(ImVec4(0,0,0,alpha)),rounding+offset,0,1.6f);
+    }
+}
+
+// Light following the cursor, clipped to a rectangle
+inline void Glow(ImDrawList* draw, ImVec2 min, ImVec2 max, ImVec2 center, float radius, ImVec4 color, float rounding = 0.f)
+{
+    draw->PushClipRect(min,max,true);
+    const int rings = 14;
+    const float alpha = color.w/rings;
+    for (int i = 0; i < rings; ++i)
+    {
+        color.w = alpha*(1.f+.5f*i/rings);
+        draw->AddCircleFilled(center,radius*(1.f-float(i)/rings),ImGui::GetColorU32(color),40);
+    }
+    draw->PopClipRect();
+    (void)rounding;
+}
+
+inline void Chevron(ImDrawList* draw, ImVec2 center, float size, float flip, ImU32 color)
+{
+    const float y = size*.5f*(1.f-2.f*flip);
+    draw->PathLineTo(ImVec2(center.x-size,center.y-y));
+    draw->PathLineTo(ImVec2(center.x,center.y+y));
+    draw->PathLineTo(ImVec2(center.x+size,center.y-y));
+    draw->PathStroke(color,0,1.5f);
+}
+
+// Ghost surfaces are invisible until they are hovered
+inline void ButtonSurface(ImDrawList* draw, ImVec2 min, ImVec2 max, float fade, float held, bool ghost = false)
 {
     const ImGuiStyle& style = ImGui::GetStyle();
-    const ImVec4 bg = Mix(style.Colors[ImGuiCol_WindowBg],
-        style.Colors[held ? ImGuiCol_ButtonActive : ImGuiCol_ButtonHovered], fade);
-    draw->AddRectFilled(min,max,ImGui::GetColorU32(bg),style.FrameRounding);
-    ImVec4 outline = style.Colors[ImGuiCol_CheckMark]; outline.w *= fade*.65f;
-    draw->AddRect(ImVec2(min.x+.5f,min.y+.5f),ImVec2(max.x-.5f,max.y-.5f),
-        ImGui::GetColorU32(outline),style.FrameRounding);
+    ImVec4 rest = style.Colors[ImGuiCol_Button];
+    if (ghost) rest = Alpha(style.Colors[ImGuiCol_ButtonHovered],0.f);
+    const ImVec4 bg = Mix(Mix(rest,style.Colors[ImGuiCol_ButtonHovered],fade),style.Colors[ImGuiCol_ButtonActive],held);
+    // A pressed button sinks in
+    const float sink = held*1.f;
+    min.x += sink; min.y += sink; max.x -= sink; max.y -= sink;
+    if (bg.w > 0.f) draw->AddRectFilled(min,max,ImGui::GetColorU32(bg),style.FrameRounding);
+    if (!ghost) draw->AddRect(ImVec2(min.x+.5f,min.y+.5f),ImVec2(max.x-.5f,max.y-.5f),
+        ImGui::GetColorU32(ImGuiCol_Border,.55f*(1.f-fade)),style.FrameRounding);
+    const float edge = fade*.5f+held*.35f;
+    if (edge > 0.f) draw->AddRect(ImVec2(min.x+.5f,min.y+.5f),ImVec2(max.x-.5f,max.y-.5f),
+        ImGui::GetColorU32(Alpha(style.Colors[ImGuiCol_CheckMark],edge)),style.FrameRounding);
 }
 
 inline void Disclosure(ImDrawList* draw, ImVec2 pos, ImU32 color, float open, float scale)
@@ -165,57 +329,110 @@ inline void Disclosure(ImDrawList* draw, ImVec2 pos, ImU32 color, float open, fl
     draw->AddTriangleFilled(p[0],p[1],p[2],color);
 }
 
-inline bool ToolButton(const char* id, bool selected = false, const char* label = nullptr)
+inline bool ToolButton(const char* id, bool selected = false, const char* label = nullptr, const ImVec4* tint = nullptr, bool flat = false)
 {
     const float dpi = ImGui::GetIO().FontGlobalScale;
     const float buttonSize = 28.f*dpi;
     ImGui::PushID(id);
     // A real Button retains ImGui keyboard/gamepad activation and focus semantics.
-    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0,0,0,0));
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0,0,0,0));
-    ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0,0,0,0));
     const bool pressed = ImGui::Button("##tool", ImVec2(buttonSize,buttonSize));
-    ImGui::PopStyleColor(3);
     // A click leaves navigation focus on the button; it must not keep mouse hover lit.
     const bool hovered = ImGui::IsItemHovered() &&
         ImGui::IsMouseHoveringRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
-    const bool active = ImGui::IsItemActive();
     ImGuiStorage* storage = ImGui::GetStateStorage();
-    const ImGuiID animation = ImGui::GetID("hover");
-    float fade = storage->GetFloat(animation, 0.f);
-    fade += ((hovered ? 1.f : 0.f) - fade) *
-        (1.f - std::exp(-14.f * ImGui::GetIO().DeltaTime));
-    if (!hovered && fade < .005f) fade = 0.f;
-    storage->SetFloat(animation, fade);
+    const float fade = AnimateState(storage, ImGui::GetID("hover"), hovered, 16.f);
+    const float on = AnimateState(storage, ImGui::GetID("selected"), selected, 14.f);
+    const float down = AnimateState(storage, ImGui::GetID("held"), ImGui::IsItemActive(), 26.f);
+    // A short pulse confirms the click
+    const ImGuiID pulseId = ImGui::GetID("pulse");
+    float pulse = storage->GetFloat(pulseId, 0.f);
+    if (pressed) pulse = 1.f;
+    if (pulse > 0.f) storage->SetFloat(pulseId, pulse = Step(pulse,0.f,7.f));
     const ImVec2 p = ImGui::GetItemRectMin();
     const ImVec2 end = ImGui::GetItemRectMax();
     const ImGuiStyle& style = ImGui::GetStyle();
-    const ImVec4 base = selected ? style.Colors[ImGuiCol_Header] : style.Colors[ImGuiCol_WindowBg];
-    ImVec4 bg = Mix(base, style.Colors[active ? ImGuiCol_ButtonActive : ImGuiCol_ButtonHovered], fade);
+    const ImVec4 accent = tint ? *tint : style.Colors[ImGuiCol_CheckMark];
     ImDrawList* draw = ImGui::GetWindowDrawList();
-    draw->AddRectFilled(p, end, ImGui::GetColorU32(bg), 6.f*dpi);
-    ImVec4 outline = style.Colors[ImGuiCol_CheckMark];
-    outline.w *= fade * .65f;
-    draw->AddRect(ImVec2(p.x+.5f,p.y+.5f), ImVec2(end.x-.5f,end.y-.5f),
-        ImGui::GetColorU32(outline), 6.f*dpi);
-    if (selected)
-        draw->AddLine(ImVec2(p.x+8*dpi,end.y-2*dpi), ImVec2(end.x-8*dpi,end.y-2*dpi),
-            ImGui::GetColorU32(ImGuiCol_CheckMark), 2.f);
-    const ImU32 color = ImGui::GetColorU32(Mix(style.Colors[ImGuiCol_Text],
-        style.Colors[ImGuiCol_CheckMark], fade * .35f));
+    const float rounding = style.FrameRounding < 7.f*dpi ? style.FrameRounding : 7.f*dpi;
+    if (fade > 0.f)
+        draw->AddRectFilled(p,end,ImGui::GetColorU32(Alpha(style.Colors[ImGuiCol_ButtonHovered],fade)),rounding);
+    if (on > 0.f && !flat)
+    {
+        draw->AddRectFilled(p,end,ImGui::GetColorU32(Alpha(accent,.20f*on)),rounding);
+        draw->AddRect(ImVec2(p.x+.5f,p.y+.5f),ImVec2(end.x-.5f,end.y-.5f),ImGui::GetColorU32(Alpha(accent,.55f*on)),rounding);
+    }
+    if (pulse > 0.f)
+    {
+        const float grow = (1.f-pulse)*5.f*dpi;
+        draw->AddRect(ImVec2(p.x-grow,p.y-grow),ImVec2(end.x+grow,end.y+grow),ImGui::GetColorU32(Alpha(accent,pulse*.6f)),rounding+grow,0,1.5f);
+    }
+    const ImVec4 ink = Mix(Mix(Mix(style.Colors[ImGuiCol_Text],style.Colors[ImGuiCol_TextDisabled],.25f),style.Colors[ImGuiCol_Text],fade),accent,on);
+    const float scale = 1.f+.08f*fade-.14f*down;
     if (const char* path = IconPath(id))
-        DrawPath(path, ImVec2(p.x+5*dpi,p.y+5*dpi), 18.f*dpi, color);
+    {
+        const float size = 18.f*dpi*scale;
+        DrawPath(path, ImVec2((p.x+end.x-size)*.5f,(p.y+end.y-size)*.5f), size, ImGui::GetColorU32(ink));
+    }
     else
     {
         const char* text = label ? label : id;
         const ImVec2 textSize = ImGui::CalcTextSize(text);
-        draw->AddText(ImVec2(p.x+(buttonSize-textSize.x)*.5f, p.y+(buttonSize-textSize.y)*.5f), color, text);
+        const ImVec4 letter = tint ? Mix(Alpha(*tint,.75f),*tint,fade > on ? fade : on) : ink;
+        draw->AddText(ImVec2(p.x+(buttonSize-textSize.x)*.5f, p.y+(buttonSize-textSize.y)*.5f), ImGui::GetColorU32(letter), text);
     }
     // Redraw the navigation focus ring after the custom background.
     if (ImGui::IsItemFocused() && ImGui::GetIO().NavVisible)
-        draw->AddRect(p,end,ImGui::GetColorU32(ImGuiCol_NavHighlight),6.f*dpi);
+        draw->AddRect(p,end,ImGui::GetColorU32(ImGuiCol_NavHighlight),rounding);
     ImGui::PopID();
     return pressed;
+}
+
+// Small icon button without a frame
+inline bool IconButton(const char* id, const char* icon, float size, const char* tip = nullptr, bool active = false)
+{
+    const bool pressed = ImGui::InvisibleButton(id,ImVec2(size,size));
+    const bool hovered = ImGui::IsItemHovered();
+    ImGuiStorage* storage = ImGui::GetStateStorage();
+    const ImGuiID key = ImGui::GetID(id);
+    const float fade = AnimateState(storage,key ^ 0x51AD9C33u,hovered);
+    const float on = AnimateState(storage,key ^ 0x19C7E2D5u,active);
+    const ImGuiStyle& style = ImGui::GetStyle();
+    const ImVec2 p = ImGui::GetItemRectMin(), end = ImGui::GetItemRectMax();
+    if (fade > 0.f) ImGui::GetWindowDrawList()->AddRectFilled(p,end,ImGui::GetColorU32(Alpha(style.Colors[ImGuiCol_ButtonHovered],fade)),size*.25f);
+    const ImVec4 ink = Mix(Mix(style.Colors[ImGuiCol_TextDisabled],style.Colors[ImGuiCol_Text],fade),style.Colors[ImGuiCol_CheckMark],on);
+    const float inner = size*.66f;
+    if (const char* path = IconPath(icon))
+        DrawPath(path,ImVec2((p.x+end.x-inner)*.5f,(p.y+end.y-inner)*.5f),inner,ImGui::GetColorU32(ink));
+    if (tip && hovered) ImGui::SetTooltip("%s",tip);
+    return pressed;
+}
+
+// Text field with a magnifier and a clear button
+inline bool SearchField(const char* id, const char* hint, char* buffer, size_t size, float width)
+{
+    const float dpi = ImGui::GetIO().FontGlobalScale, font = ImGui::GetFontSize();
+    const ImVec2 padding = ImGui::GetStyle().FramePadding;
+    // The text starts after the icon
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,ImVec2(padding.x+font+4.f*dpi,padding.y+2.f*dpi));
+    ImGui::SetNextItemWidth(width);
+    const bool changed = ImGui::InputTextWithHint(id,hint,buffer,size);
+    const bool active = ImGui::IsItemActive();
+    ImGui::PopStyleVar();
+    const ImVec2 p = ImGui::GetItemRectMin(), end = ImGui::GetItemRectMax();
+    const float icon = font*.9f;
+    const float focus = AnimateState(ImGui::GetStateStorage(),ImGui::GetID(id) ^ 0x1234F00Du,active);
+    DrawPath(IconPath("Search"),ImVec2(p.x+padding.x+1.f*dpi,(p.y+end.y-icon)*.5f),icon,
+        ImGui::GetColorU32(Mix(ImGui::GetStyle().Colors[ImGuiCol_TextDisabled],ImGui::GetStyle().Colors[ImGuiCol_CheckMark],focus)));
+    bool cleared = false;
+    if (buffer[0])
+    {
+        const float box = font*.8f;
+        const ImVec2 min(end.x-box-6.f*dpi,(p.y+end.y-box)*.5f);
+        const bool over = ImGui::IsMouseHoveringRect(min,ImVec2(min.x+box,min.y+box));
+        DrawPath(IconPath("Close"),min,box,ImGui::GetColorU32(over ? ImGuiCol_Text : ImGuiCol_TextDisabled));
+        if (over && ImGui::IsMouseClicked(0)) { buffer[0] = 0; cleared = true; }
+    }
+    return changed || cleared;
 }
 
 inline void ToolDivider()

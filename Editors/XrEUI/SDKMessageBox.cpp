@@ -7,6 +7,11 @@
 #endif
 #include "SDKMessageBox.h"
 #include "SDKProgressBar.h"
+#include "SDKBackdrop.h"
+#include "SDKLoading.h"
+#include "ModernUI.h"
+#include <dwmapi.h>
+#pragma comment(lib, "dwmapi.lib")
 #include "imgui_impl_dx9.h"
 #include "imgui_impl_win32.h"
 #include "../../LauncherAssets/ResourceIds.h"
@@ -211,83 +216,6 @@ namespace
         if (saved) { style = ImGui::GetStyle(); fontSize = (std::max)(14.0f, ImGui::GetFontSize()); }
         else ImGui::StyleColorsDark(&style);
         const float scale = (std::max)(1.0f, fontSize / 16.0f);
-        const int width = static_cast<int>(540 * scale), height = static_cast<int>(300 * scale);
-        const float buttonHeight = (std::max)(30 * scale, fontSize + 2 * style.FramePadding.y);
-        RECT work{};
-        MONITORINFO monitor{ sizeof(monitor) };
-        GetMonitorInfoW(MonitorFromWindow(request.owner, MONITOR_DEFAULTTONEAREST), &monitor);
-        work = monitor.rcWork;
-        Dialog dialog;
-        dialog.dragHeight = static_cast<int>(fontSize + 2 * style.WindowPadding.y);
-        dialog.closeLeft = width - static_cast<int>(60 * scale);
-        WNDCLASSW cls{};
-        cls.lpfnWndProc = DialogProc;
-        // Launcher and SDKRuntime each link ImGui; their window procedures must
-        // remain associated with their own module/backend instance.
-        GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-            reinterpret_cast<LPCWSTR>(&DialogProc), &cls.hInstance);
-        cls.hCursor = LoadCursor(nullptr, IDC_ARROW);
-        cls.lpszClassName = L"XRaySDKImGuiMessage";
-        RegisterClassW(&cls);
-        HWND window = CreateWindowExW(WS_EX_LAYERED, cls.lpszClassName, L"X-Ray SDK",
-            WS_POPUP, work.left + (work.right-work.left-width)/2,
-            work.top + (work.bottom-work.top-height)/2, width, height,
-            request.owner, nullptr, cls.hInstance, &dialog);
-        IDirect3D9* d3d = Direct3DCreate9(D3D_SDK_VERSION);
-        IDirect3DDevice9* device = nullptr;
-        D3DPRESENT_PARAMETERS parameters{};
-        parameters.Windowed = TRUE;
-        parameters.SwapEffect = D3DSWAPEFFECT_DISCARD;
-        parameters.BackBufferFormat = D3DFMT_UNKNOWN;
-        parameters.hDeviceWindow = window;
-        parameters.PresentationInterval = D3DPRESENT_INTERVAL_ONE;
-        if (!window || !d3d || FAILED(d3d->CreateDevice(D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL,
-            window, D3DCREATE_SOFTWARE_VERTEXPROCESSING | D3DCREATE_FPU_PRESERVE, &parameters, &device)))
-        {
-            if (device) device->Release();
-            if (d3d) d3d->Release();
-            if (window) DestroyWindow(window);
-            UnregisterClassW(cls.lpszClassName, cls.hInstance);
-            if (!request.utf8)
-                return MessageBoxA(request.owner, request.text, request.title,
-                    request.fourChoice ? (request.flags & ~SDKDialogs::FourChoice) : request.flags);
-            const auto wide = [](const char* value)
-            {
-                const int count = MultiByteToWideChar(CP_UTF8, 0, value, -1, nullptr, 0);
-                std::vector<wchar_t> result(count);
-                MultiByteToWideChar(CP_UTF8, 0, value, -1, result.data(), count);
-                return std::wstring(result.data());
-            };
-            return MessageBoxW(request.owner, wide(request.text).c_str(), wide(request.title).c_str(),
-                request.fourChoice ? (request.flags & ~SDKDialogs::FourChoice) : request.flags);
-        }
-        dialog.context = ImGui::CreateContext();
-        ImGui::SetCurrentContext(dialog.context);
-        ImGuiIO& io = ImGui::GetIO();
-        io.IniFilename = nullptr;
-        io.LogFilename = nullptr;
-        io.ConfigFlags = ImGuiConfigFlags_NavEnableKeyboard;
-        ImGui::GetStyle() = style;
-        ImGui::GetStyle().WindowBorderSize = 0.0f;
-        ImGui::GetStyle().ChildBorderSize = 0.0f;
-        ImGui::GetStyle().WindowPadding.y = (std::min)(style.WindowPadding.y, 6 * scale);
-        Sound sound;
-        // The supplied MP3 and the same SDK font come from the portable asset DLL.
-        sound.Prepare();
-        HRSRC fontResource = sound.assets ? FindResourceW(sound.assets,
-            MAKEINTRESOURCEW(IDR_LAUNCHER_FONT), MAKEINTRESOURCEW(10)) : nullptr;
-        HGLOBAL fontData = fontResource ? LoadResource(sound.assets, fontResource) : nullptr;
-        if (fontData)
-        {
-            ImFontConfig config;
-            config.FontDataOwnedByAtlas = false;
-            io.Fonts->AddFontFromMemoryTTF(LockResource(fontData),
-                static_cast<int>(SizeofResource(sound.assets, fontResource)), fontSize,
-                &config, io.Fonts->GetGlyphRangesCyrillic());
-        }
-        else io.Fonts->AddFontDefault();
-        ImGui_ImplWin32_Init(window);
-        ImGui_ImplDX9_Init(device);
         const std::string text = request.utf8 ? request.text : UTF8(request.text);
         const std::string title = request.utf8 ? request.title : UTF8(request.title);
         std::vector<int> buttons;
@@ -302,18 +230,165 @@ namespace
         case MB_RETRYCANCEL: buttons = { IDRETRY, IDCANCEL }; break;
         default: buttons = { IDOK }; break;
         }
+        std::vector<std::string> captions;
+        for (const int id : buttons)
+        {
+            const char* caption = id == IDYES ? "Yes" : id == IDNO ? "No" :
+                id == IDCANCEL ? "Cancel" : id == IDABORT ? "Abort" :
+                id == IDRETRY ? "Retry" : id == IDIGNORE ? "Ignore" :
+                id == SDKDialogs::YesToAll ? "Yes to all" : id == SDKDialogs::NoToAll ? "No to all" : "OK";
+            const int custom = id == IDYES ? 0 : id == IDNO ? 1 : id == IDCANCEL ? 2 :
+                id == SDKDialogs::YesToAll ? 3 : id == SDKDialogs::NoToAll ? 4 : -1;
+            if (custom >= 0 && request.captions && request.captions[custom])
+                caption = request.captions[custom];
+            captions.push_back(UTF8(caption));
+        }
+        Dialog dialog;
         dialog.closeResult = (request.flags & MB_TYPEMASK) == MB_ABORTRETRYIGNORE ? IDABORT : buttons.back();
         int defaultButton = static_cast<int>((request.flags & MB_DEFMASK) >> 8);
         defaultButton = (std::min)(defaultButton, static_cast<int>(buttons.size())-1);
+        SDKLoading::Suspend(true);
+        struct Resume { ~Resume() { SDKLoading::Suspend(false); } } resume;
+
+        // Fonts come first: the size of the window depends on the text
+        dialog.context = ImGui::CreateContext();
+        ImGui::SetCurrentContext(dialog.context);
+        ImGuiIO& io = ImGui::GetIO();
+        io.IniFilename = nullptr;
+        io.LogFilename = nullptr;
+        io.ConfigFlags = ImGuiConfigFlags_NavEnableKeyboard;
+        Sound sound;
+        // The supplied MP3 and the same SDK font come from the portable asset DLL.
+        sound.Prepare();
+        HRSRC fontResource = sound.assets ? FindResourceW(sound.assets,
+            MAKEINTRESOURCEW(IDR_LAUNCHER_FONT), MAKEINTRESOURCEW(10)) : nullptr;
+        HGLOBAL fontData = fontResource ? LoadResource(sound.assets, fontResource) : nullptr;
+        if (fontData)
+        {
+            ImFontConfig config;
+            config.FontDataOwnedByAtlas = false;
+            config.OversampleH = 2;
+            io.Fonts->AddFontFromMemoryTTF(LockResource(fontData),
+                static_cast<int>(SizeofResource(sound.assets, fontResource)), 16.f * scale,
+                &config, io.Fonts->GetGlyphRangesCyrillic());
+        }
+        else io.Fonts->AddFontDefault();
+        io.Fonts->Build();
+        ImFont* font = io.Fonts->Fonts[0];
+        const float size = font->FontSize, margin = 26.f * scale, padding = 24.f * scale, plate = 44.f * scale;
+        const float textLeft = padding + plate + 16.f * scale;
+        const auto measure = [&](const std::string& value, float wrap) { return font->CalcTextSizeA(size, FLT_MAX, wrap, value.c_str()); };
+        float buttonsWidth = 0.f;
+        std::vector<float> buttonWidths;
+        for (const std::string& caption : captions)
+        {
+            buttonWidths.push_back((std::max)(92.f * scale, measure(caption, 0.f).x + 34.f * scale));
+            buttonsWidth += buttonWidths.back() + 8.f * scale;
+        }
+        const float headerWidth = textLeft + measure(title, 0.f).x * 1.2f + 110.f * scale;
+        float panelWidth = (std::max)(textLeft + padding + measure(text, 0.f).x + 14.f * scale, (std::max)(headerWidth, buttonsWidth + padding * 2.f));
+        panelWidth = std::floor((std::max)(420.f * scale, (std::min)(panelWidth, 720.f * scale)));
+        panelWidth = (std::max)(panelWidth, std::floor(buttonsWidth + padding * 2.f));
+        const float header = 78.f * scale, footer = 62.f * scale;
+        const float textWidth = panelWidth - textLeft - padding;
+        const float textHeight = measure(text, textWidth - 12.f * scale).y + 10.f * scale;
+
+        RECT work{};
+        MONITORINFO monitor{ sizeof(monitor) };
+        GetMonitorInfoW(MonitorFromWindow(request.owner, MONITOR_DEFAULTTONEAREST), &monitor);
+        work = monitor.rcWork;
+        const float bodyLimit = (std::min)(380.f * scale, (work.bottom - work.top) * .9f - header - footer - margin * 2.f);
+        const float body = std::floor((std::max)(44.f * scale, (std::min)(textHeight, bodyLimit)) + 12.f * scale);
+        const float panelHeight = header + body + footer;
+        const int width = static_cast<int>(panelWidth + margin * 2.f), height = static_cast<int>(panelHeight + margin * 2.f);
+        RECT area = work;
+        if (request.owner && !IsIconic(request.owner) && IsWindowVisible(request.owner)) GetWindowRect(request.owner, &area);
+        const int left = (std::max)(int(work.left), (std::min)(int(area.left + (area.right - area.left - width) / 2), int(work.right) - width));
+        const int topY = (std::max)(int(work.top), (std::min)(int(area.top + (area.bottom - area.top - height) / 2), int(work.bottom) - height));
+        dialog.dragHeight = static_cast<int>(margin + header * .8f);
+        dialog.closeLeft = static_cast<int>(width - margin - 84.f * scale);
+        WNDCLASSW cls{};
+        cls.lpfnWndProc = DialogProc;
+        // Launcher and SDKRuntime each link ImGui; their window procedures must
+        // remain associated with their own module/backend instance.
+        GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+            reinterpret_cast<LPCWSTR>(&DialogProc), &cls.hInstance);
+        cls.hCursor = LoadCursor(nullptr, IDC_ARROW);
+        cls.lpszClassName = L"XRaySDKImGuiMessage";
+        RegisterClassW(&cls);
+        ImGuiContext* own = dialog.context;
+        dialog.context = nullptr; // no messages for ImGui until its backends are ready
+        HWND window = CreateWindowExW(0, cls.lpszClassName, L"X-Ray SDK", WS_POPUP, left, topY, width, height,
+            request.owner, nullptr, cls.hInstance, &dialog);
+        // Rounded corners and the shadow are composed by DWM from the alpha of the back buffer
+        if (window)
+        {
+            const MARGINS glass = { -1, -1, -1, -1 };
+            DwmExtendFrameIntoClientArea(window, &glass);
+            DWM_BLURBEHIND blur{};
+            blur.dwFlags = DWM_BB_ENABLE | DWM_BB_BLURREGION;
+            blur.fEnable = TRUE;
+            blur.hRgnBlur = CreateRectRgn(0, 0, -1, -1);
+            DwmEnableBlurBehindWindow(window, &blur);
+            DeleteObject(blur.hRgnBlur);
+        }
+        IDirect3D9* d3d = Direct3DCreate9(D3D_SDK_VERSION);
+        IDirect3DDevice9* device = nullptr;
+        D3DPRESENT_PARAMETERS parameters{};
+        parameters.Windowed = TRUE;
+        parameters.SwapEffect = D3DSWAPEFFECT_DISCARD;
+        parameters.BackBufferFormat = D3DFMT_A8R8G8B8;
+        parameters.BackBufferWidth = width;
+        parameters.BackBufferHeight = height;
+        parameters.hDeviceWindow = window;
+        parameters.PresentationInterval = D3DPRESENT_INTERVAL_ONE;
+        if (!window || !d3d || FAILED(d3d->CreateDevice(D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL,
+            window, D3DCREATE_SOFTWARE_VERTEXPROCESSING | D3DCREATE_FPU_PRESERVE, &parameters, &device)))
+        {
+            if (device) device->Release();
+            if (d3d) d3d->Release();
+            if (window) DestroyWindow(window);
+            UnregisterClassW(cls.lpszClassName, cls.hInstance);
+            ImGui::DestroyContext(own);
+            ImGui::SetCurrentContext(saved);
+            if (!request.utf8)
+                return MessageBoxA(request.owner, request.text, request.title,
+                    request.fourChoice ? (request.flags & ~SDKDialogs::FourChoice) : request.flags);
+            const auto wide = [](const char* value)
+            {
+                const int count = MultiByteToWideChar(CP_UTF8, 0, value, -1, nullptr, 0);
+                std::vector<wchar_t> result(count);
+                MultiByteToWideChar(CP_UTF8, 0, value, -1, result.data(), count);
+                return std::wstring(result.data());
+            };
+            return MessageBoxW(request.owner, wide(request.text).c_str(), wide(request.title).c_str(),
+                request.fourChoice ? (request.flags & ~SDKDialogs::FourChoice) : request.flags);
+        }
+        dialog.context = own;
+        ImGui::SetCurrentContext(own);
+        ImGuiStyle& look = ImGui::GetStyle();
+        look = style;
+        look.Alpha = 1.f;
+        look.WindowBorderSize = look.ChildBorderSize = 0.f;
+        look.WindowMinSize = ImVec2(1.f, 1.f);
+        look.ItemSpacing = ImVec2(8.f * scale, 4.f * scale);
+        look.FramePadding = ImVec2(10.f * scale, 6.f * scale);
+        look.FrameRounding = (std::min)(look.FrameRounding, 9.f * scale);
+        ImGui_ImplWin32_Init(window);
+        ImGui_ImplDX9_Init(device);
         const bool enabled = request.owner && IsWindowEnabled(request.owner);
         if (enabled) EnableWindow(request.owner, FALSE);
-        SetLayeredWindowAttributes(window, 0, 0, LWA_ALPHA);
         dialog.transitionStart = GetTickCount64();
-        ShowWindow(window, SW_SHOW);
-        SetForegroundWindow(window);
-        SetFocus(window);
         bool first = true;
         bool quitting = false;
+        SDKBackdrop::Embers embers;
+        const UINT icon = request.flags & MB_ICONMASK;
+        const char* kind = icon == MB_ICONERROR ? "Error" : icon == MB_ICONWARNING ? "Warning" :
+            icon == MB_ICONINFORMATION ? "Information" : "Confirmation";
+        const char* kindIcon = icon == MB_ICONERROR ? "Error" : icon == MB_ICONWARNING ? "Warning" : icon == MB_ICONINFORMATION ? "Info" : "Success";
+        const ImVec4 themeAccent = look.Colors[ImGuiCol_CheckMark];
+        const ImVec4 accent = icon == MB_ICONERROR ? ImVec4(.95f, .29f, .32f, 1) : icon == MB_ICONWARNING ? ImVec4(1, .70f, .22f, 1) : themeAccent;
+        float copied = 0.f;
         while (true)
         {
             MSG message;
@@ -331,12 +406,11 @@ namespace
                 DispatchMessageW(&message);
             }
             if (quitting) break;
-            const float duration = dialog.closing ? 140.0f : 180.0f;
+            const float duration = dialog.closing ? 140.0f : 220.0f;
             const float progress = (std::min)(1.0f,
                 static_cast<float>(GetTickCount64() - dialog.transitionStart) / duration);
             const float eased = progress * progress * (3.0f - 2.0f * progress);
             dialog.opacity = dialog.closing ? dialog.closeOpacity * (1.0f - eased) : eased;
-            SetLayeredWindowAttributes(window, 0, static_cast<BYTE>(dialog.opacity * 255.0f), LWA_ALPHA);
             // Preserve the selected answer, but keep rendering until the fade finishes.
             if (dialog.closing && progress >= 1.0f) break;
             const HRESULT status = device->TestCooperativeLevel();
@@ -349,72 +423,151 @@ namespace
             ImGui_ImplDX9_NewFrame();
             ImGui_ImplWin32_NewFrame();
             ImGui::NewFrame();
+            const float time = float(ImGui::GetTime()), dt = (std::min)(io.DeltaTime, .05f);
+            const bool motion = look.MotionSpeed > 0.f;
             ImGui::SetNextWindowPos(ImVec2(0, 0));
             ImGui::SetNextWindowSize(io.DisplaySize);
             ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
             ImGui::Begin("##SDKMessage", nullptr, ImGuiWindowFlags_NoDecoration |
-                ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings);
+                ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollWithMouse);
             ImGui::PushStyleVar(ImGuiStyleVar_DisabledAlpha, 1.0f);
             ImGui::BeginDisabled(dialog.closing);
-            ImGui::TextColored(style.Colors[ImGuiCol_CheckMark], "X-RAY SDK");
-            ImGui::SameLine();
-            ImGui::TextUnformatted(title.c_str());
-            // An explicit text-only width suppresses the automatic caption icon
-            // in the SDK's ButtonEx while retaining its themed button surface.
-            const float closeWidth = ImGui::CalcTextSize("X").x + 2 * style.FramePadding.x;
-            dialog.closeLeft = static_cast<int>(ImGui::GetWindowWidth() - closeWidth - style.WindowPadding.x);
-            ImGui::SameLine(static_cast<float>(dialog.closeLeft));
-            if (ImGui::Button("X", ImVec2(closeWidth, 0))) dialog.Close(dialog.closeResult);
-            ImGui::Separator();
-            const float footerY = ImGui::GetWindowHeight() - buttonHeight - 6 * scale;
-            const float messageHeight = (std::max)(1.0f, footerY - ImGui::GetCursorPosY() - 8 * scale);
-            ImGui::BeginChild("Message", ImVec2(0, messageHeight), false);
-            const UINT icon = request.flags & MB_ICONMASK;
-            const char* kind = icon == MB_ICONERROR ? "Error" : icon == MB_ICONWARNING ? "Warning" :
-                icon == MB_ICONINFORMATION ? "Information" : "Confirmation";
-            const ImVec4 accent = icon == MB_ICONERROR ? ImVec4(1, .27f, .32f, 1) :
-                icon == MB_ICONWARNING ? ImVec4(1, .72f, .23f, 1) : style.Colors[ImGuiCol_CheckMark];
-            ImGui::TextColored(accent, "%s", kind);
-            ImGui::Spacing();
-            ImGui::PushTextWrapPos(0);
+            ImDrawList* draw = ImGui::GetWindowDrawList();
+            const ImVec2 min(margin, margin), max(margin + panelWidth, margin + panelHeight);
+            const float rounding = 14.f * scale;
+            const ImVec4 background = look.Colors[ImGuiCol_WindowBg], ink = look.Colors[ImGuiCol_Text];
+            SDKBackdrop::Shadow(draw, min, max, rounding, margin * .9f, 1.f);
+            ImVec4 base = SDKBackdrop::Mix(background, ink, .02f);
+            base.w = 1.f;
+            draw->AddRectFilled(min, max, SDKBackdrop::Color(base), rounding);
+            // ---- live background
+            const SDKBackdrop::Shape shape = { min, max, rounding };
+            const float breath = motion ? .5f + .5f * std::sin(time * 1.7f) : .5f;
+            const ImVec2 center(min.x + padding + plate * .5f, min.y + 20.f * scale + plate * .5f);
+            SDKBackdrop::Glow(draw, center, (150.f + 24.f * breath) * scale, accent, .20f + .06f * breath, &shape);
+            if (motion) embers.Draw(draw, min, max, time, dt, scale, accent, .55f, 20, rounding);
+            // ---- header
+            if (motion)
+            {
+                const float ring = std::fmod(time * .55f, 1.f);
+                draw->AddRect(ImVec2(center.x - plate * (.5f + ring * .28f), center.y - plate * (.5f + ring * .28f)), ImVec2(center.x + plate * (.5f + ring * .28f), center.y + plate * (.5f + ring * .28f)),
+                    SDKBackdrop::Color(accent, (1.f - ring) * .35f), (12.f + ring * 8.f) * scale, 0, 1.5f * scale);
+            }
+            draw->AddRectFilled(ImVec2(center.x - plate * .5f, center.y - plate * .5f), ImVec2(center.x + plate * .5f, center.y + plate * .5f), SDKBackdrop::Color(accent, .22f), 12.f * scale);
+            const float glyph = 24.f * scale;
+            ModernUI::DrawPath(ModernUI::IconPath(kindIcon), ImVec2(center.x - glyph * .5f, center.y - glyph * .5f), glyph, SDKBackdrop::Color(accent), draw);
+            draw->AddText(font, size * .85f, ImVec2(min.x + textLeft, min.y + 21.f * scale), SDKBackdrop::Color(accent), kind);
+            draw->PushClipRect(min, ImVec2(max.x - 84.f * scale, max.y), true);
+            draw->AddText(font, size * 1.2f, ImVec2(min.x + textLeft, min.y + 22.f * scale + size * .95f), SDKBackdrop::Color(ink), title.c_str());
+            draw->PopClipRect();
+            const float tool = 28.f * scale;
+            ImGui::SetCursorScreenPos(ImVec2(max.x - 16.f * scale - tool, min.y + 16.f * scale));
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.f * scale, 6.f * scale));
+            if (ModernUI::IconButton("close", "Close", tool)) dialog.Close(dialog.closeResult);
+            ImGui::SetCursorScreenPos(ImVec2(max.x - 20.f * scale - tool * 2.f, min.y + 16.f * scale));
+            copied = (std::max)(0.f, copied - dt);
+            const bool shortcut = io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_C, false);
+            if (ModernUI::IconButton("copy", copied > 0.f ? "Check" : "Copy", tool, copied > 0.f ? "Copied" : "Copy the text", copied > 0.f) || shortcut)
+            {
+                ImGui::SetClipboardText((title + "\r\n" + text).c_str());
+                copied = 1.6f;
+            }
+            ImGui::PopStyleVar();
+            // ---- text
+            ImGui::SetCursorScreenPos(ImVec2(min.x + textLeft, min.y + header));
+            ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0, 0, 0, 0));
+            ImGui::BeginChild("Message", ImVec2(textWidth + padding * .5f, body - 12.f * scale), false);
+            ImGui::PushTextWrapPos(textWidth - 4.f * scale);
             ImGui::TextUnformatted(text.c_str());
             ImGui::PopTextWrapPos();
             ImGui::EndChild();
-            ImGui::SetCursorPosY(footerY);
+            ImGui::PopStyleColor();
+            // ---- footer
+            const float footerY = max.y - footer;
+            draw->AddRectFilled(ImVec2(min.x, footerY), max, SDKBackdrop::Color(ImVec4(0, 0, 0, 1), .18f), rounding, ImDrawFlags_RoundCornersBottom);
+            draw->AddLine(ImVec2(min.x, footerY), ImVec2(max.x, footerY), SDKBackdrop::Color(ink, .08f));
+            const float buttonHeight = 34.f * scale;
+            float x = max.x - padding + 8.f * scale - buttonsWidth;
             for (size_t i = 0; i < buttons.size(); ++i)
             {
                 const int id = buttons[i];
-                const char* caption = id == IDYES ? "Yes" : id == IDNO ? "No" :
-                    id == IDCANCEL ? "Cancel" : id == IDABORT ? "Abort" :
-                    id == IDRETRY ? "Retry" : id == IDIGNORE ? "Ignore" :
-                    id == SDKDialogs::YesToAll ? "Yes to all" : id == SDKDialogs::NoToAll ? "No to all" : "OK";
-                const int custom = id == IDYES ? 0 : id == IDNO ? 1 : id == IDCANCEL ? 2 :
-                    id == SDKDialogs::YesToAll ? 3 : id == SDKDialogs::NoToAll ? 4 : -1;
-                if (custom >= 0 && request.captions && request.captions[custom])
-                    caption = request.captions[custom];
-                if (i) ImGui::SameLine();
+                const bool primary = static_cast<int>(i) == defaultButton;
                 ImGui::PushID(id);
-                if (first && i == defaultButton) ImGui::SetKeyboardFocusHere();
-                const bool clicked = ImGui::Button(UTF8(caption).c_str(), ImVec2(0, buttonHeight));
-                const bool focusedEnter = ImGui::IsItemFocused() &&
+                ImGui::SetCursorScreenPos(ImVec2(x, footerY + (footer - buttonHeight) * .5f));
+                if (first && primary) ImGui::SetKeyboardFocusHere();
+                const bool clicked = ImGui::InvisibleButton("answer", ImVec2(buttonWidths[i], buttonHeight));
+                const bool focused = ImGui::IsItemFocused();
+                const bool focusedEnter = focused &&
                     (ImGui::IsKeyPressed(ImGuiKey_Enter) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter));
+                ImGuiStorage* storage = ImGui::GetStateStorage();
+                const float over = ModernUI::AnimateState(storage, ImGui::GetID("over"), ImGui::IsItemHovered());
+                const float down = ModernUI::AnimateState(storage, ImGui::GetID("down"), ImGui::IsItemActive(), 26.f);
+                const float ring = ModernUI::AnimateState(storage, ImGui::GetID("ring"), focused, 14.f);
+                const ImVec2 p(x, footerY + (footer - buttonHeight) * .5f), end(p.x + buttonWidths[i], p.y + buttonHeight);
+                const float sink = down * scale, corner = 9.f * scale;
+                const ImVec2 a(p.x + sink, p.y + sink), b(end.x - sink, end.y - sink);
+                ImVec4 fill = SDKBackdrop::Mix(base, ink, .09f + .08f * over), caption = ink;
+                if (primary)
+                {
+                    fill = SDKBackdrop::Mix(SDKBackdrop::Mix(themeAccent, ImVec4(1, 1, 1, 1), over * .13f), ImVec4(0, 0, 0, 1), down * .18f);
+                    fill.w = 1.f;
+                    caption = SDKBackdrop::Contrast(themeAccent);
+                    if (over > 0.f) SDKBackdrop::Shadow(draw, a, b, corner, 8.f * scale, over);
+                }
+                draw->AddRectFilled(a, b, SDKBackdrop::Color(fill), corner);
+                if (!primary) draw->AddRect(a, b, SDKBackdrop::Color(SDKBackdrop::Mix(ink, themeAccent, over), .14f + .4f * over), corner);
+                if (ring > 0.f)
+                    draw->AddRect(ImVec2(p.x - 3.f * scale, p.y - 3.f * scale), ImVec2(end.x + 3.f * scale, end.y + 3.f * scale), SDKBackdrop::Color(themeAccent, ring * .55f), corner + 3.f * scale, 0, 1.5f * scale);
+                const ImVec2 captionSize = font->CalcTextSizeA(size, FLT_MAX, 0.f, captions[i].c_str());
+                draw->AddText(font, size, ImVec2(std::floor((p.x + end.x - captionSize.x) * .5f), std::floor((p.y + end.y - captionSize.y) * .5f)), SDKBackdrop::Color(caption), captions[i].c_str());
                 if (clicked || focusedEnter) dialog.Close(id);
                 ImGui::PopID();
+                x += buttonWidths[i] + 8.f * scale;
             }
+            draw->AddRect(ImVec2(min.x + .5f, min.y + .5f), ImVec2(max.x - .5f, max.y - .5f), SDKBackdrop::Color(accent, .5f + .15f * breath), rounding, 0, 1.3f * scale);
             if (ImGui::IsKeyPressed(ImGuiKey_Escape)) dialog.Close(dialog.closeResult);
             ImGui::EndDisabled();
             ImGui::PopStyleVar();
             ImGui::End();
-            ImGui::PopStyleVar();
+            ImGui::PopStyleVar(2);
             ImGui::Render();
+            // The window grows from its middle, an error shakes it once
+            ImDrawData* data = ImGui::GetDrawData();
+            const float grow = !motion ? 1.f : dialog.closing ? 1.f - .04f * eased : .92f + .08f * ModernUI::EaseBack(progress);
+            const float shake = motion && icon == MB_ICONERROR && !dialog.closing && time < .5f ? std::sin(time * 44.f) * (1.f - time / .5f) * 7.f * scale : 0.f;
+            const ImVec2 middle(width * .5f, height * .5f);
+            for (int n = 0; n < data->CmdListsCount; ++n)
+            {
+                ImDrawList* list = data->CmdLists[n];
+                for (ImDrawVert& vertex : list->VtxBuffer)
+                {
+                    const ImU32 alpha = (vertex.col & IM_COL32_A_MASK) >> IM_COL32_A_SHIFT;
+                    vertex.col = (vertex.col & ~IM_COL32_A_MASK) | (ImU32(alpha * dialog.opacity) << IM_COL32_A_SHIFT);
+                    vertex.pos = ImVec2(middle.x + (vertex.pos.x - middle.x) * grow + shake, middle.y + (vertex.pos.y - middle.y) * grow);
+                }
+                for (ImDrawCmd& command : list->CmdBuffer)
+                {
+                    ImVec4& clip = command.ClipRect;
+                    clip = ImVec4(middle.x + (clip.x - middle.x) * grow + shake, middle.y + (clip.y - middle.y) * grow,
+                        middle.x + (clip.z - middle.x) * grow + shake, middle.y + (clip.w - middle.y) * grow);
+                }
+            }
             device->Clear(0, nullptr, D3DCLEAR_TARGET, 0, 1.0f, 0);
             if (SUCCEEDED(device->BeginScene()))
             {
-                ImGui_ImplDX9_RenderDrawData(ImGui::GetDrawData());
+                ImGui_ImplDX9_RenderDrawData(data);
                 device->EndScene();
             }
             device->Present(nullptr, nullptr, nullptr, nullptr);
-            if (first) sound.Play();
+            if (first)
+            {
+                ShowWindow(window, SW_SHOW);
+                SetForegroundWindow(window);
+                SetFocus(window);
+                sound.Play();
+                dialog.transitionStart = GetTickCount64();
+            }
             first = false;
         }
         ImGui_ImplDX9_Shutdown();
@@ -424,9 +577,10 @@ namespace
         ImGui::SetCurrentContext(saved);
         device->Release();
         d3d->Release();
+        if (enabled) EnableWindow(request.owner, TRUE);
         DestroyWindow(window);
         UnregisterClassW(cls.lpszClassName, cls.hInstance);
-        if (enabled) { EnableWindow(request.owner, TRUE); SetForegroundWindow(request.owner); }
+        if (enabled) SetForegroundWindow(request.owner);
         return dialog.result;
     }
 }
@@ -524,6 +678,7 @@ bool SDKDialogs::DrawSoundSettings()
     return changed;
 }
 
+namespace { void StopLoading(); }
 void SDKDialogs::Initialize(HWND owner)
 {
     editorOwner = owner;
@@ -532,6 +687,7 @@ void SDKDialogs::Shutdown()
 {
     soundPreview.reset();
     EndProgress();
+    StopLoading();
     editorOwner = nullptr;
     std::lock_guard<std::mutex> lock(notificationsMutex);
     notifications.clear();
@@ -579,211 +735,70 @@ void SDKDialogs::Pump()
 namespace
 {
     // Loading can run inside an ImGui menu callback with the editor's D3D
-    // BeginScene still active. Its frame/device must remain untouched.
+    // BeginScene still active: the window lives in its own thread and shares nothing with it.
     struct ProgressWindow
     {
-        Dialog dialog;
-        HWND window = nullptr, owner = nullptr;
-        HINSTANCE module = nullptr;
-        HMODULE assets = nullptr;
-        IDirect3D9* d3d = nullptr;
-        IDirect3DDevice9* device = nullptr;
-        D3DPRESENT_PARAMETERS parameters{};
+        SDKLoading loading;
+        HWND owner = nullptr;
         bool ownerEnabled = false;
-        bool backendsReady = false;
-        ULONGLONG lastDraw = 0;
-        std::string text;
-        float fraction = 0.f, completed = 0.f, total = 0.f;
-        float scale = 1.f;
-
-        ~ProgressWindow()
-        {
-            ImGuiContext* saved = ImGui::GetCurrentContext();
-            if (dialog.context)
-            {
-                ImGui::SetCurrentContext(dialog.context);
-                if (backendsReady)
-                {
-                    ImGui_ImplDX9_Shutdown();
-                    ImGui_ImplWin32_Shutdown();
-                }
-                ImGui::DestroyContext(dialog.context);
-                dialog.context = nullptr;
-                ImGui::SetCurrentContext(saved);
-            }
-            if (device) device->Release();
-            if (d3d) d3d->Release();
-            const bool focused = window && GetForegroundWindow() == window;
-            if (ownerEnabled && IsWindow(owner)) EnableWindow(owner, TRUE);
-            if (window) DestroyWindow(window);
-            if (module) UnregisterClassW(L"XRaySDKImGuiProgress", module);
-            if (assets) FreeLibrary(assets);
-            if (focused && IsWindow(owner)) SetForegroundWindow(owner);
-        }
+        float fraction = 0.f;
 
         bool Create(HWND parent)
         {
             owner = parent;
-            ImGuiContext* saved = ImGui::GetCurrentContext();
+            SDKLoading::Look look;
             ImGuiStyle style;
             float fontSize = 16.f;
-            if (saved) { style = ImGui::GetStyle(); fontSize = (std::max)(14.f, ImGui::GetFontSize()); }
+            if (ImGui::GetCurrentContext()) { style = ImGui::GetStyle(); fontSize = (std::max)(14.f, 16.f * ImGui::GetIO().FontGlobalScale); }
             else ImGui::StyleColorsDark(&style);
-            scale = (std::max)(1.f, fontSize / 16.f);
-            const int width = int(480 * scale), height = int(250 * scale);
-            MONITORINFO monitor{sizeof(monitor)};
-            GetMonitorInfoW(MonitorFromWindow(owner, MONITOR_DEFAULTTONEAREST), &monitor);
-            RECT area = monitor.rcWork;
-            RECT parentRect;
-            if (owner && GetWindowRect(owner, &parentRect)) area = parentRect;
-            const int x = (std::max)(monitor.rcWork.left, (std::min)(
-                area.left + (area.right - area.left - width) / 2, monitor.rcWork.right - width));
-            const int y = (std::max)(monitor.rcWork.top, (std::min)(
-                area.top + (area.bottom - area.top - height) / 2, monitor.rcWork.bottom - height));
-            GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                reinterpret_cast<LPCWSTR>(&DialogProc), &module);
-            WNDCLASSW cls{};
-            cls.lpfnWndProc = DialogProc;
-            cls.hInstance = module;
-            cls.hCursor = LoadCursor(nullptr, IDC_ARROW);
-            cls.lpszClassName = L"XRaySDKImGuiProgress";
-            RegisterClassW(&cls);
-            dialog.dragHeight = int(fontSize + style.WindowPadding.y * 2);
-            dialog.closeLeft = width;
-            window = CreateWindowExW(WS_EX_LAYERED, cls.lpszClassName, L"X-Ray SDK - Loading",
-                WS_POPUP, x, y, width, height, owner, nullptr, module, &dialog);
-            if (!window) return false;
-            // Leave the rounded ImGui corners transparent in the native host.
-            SetLayeredWindowAttributes(window, RGB(1, 2, 3), 255, LWA_COLORKEY);
-            d3d = Direct3DCreate9(D3D_SDK_VERSION);
-            if (!d3d) return false;
-            parameters.Windowed = TRUE;
-            parameters.SwapEffect = D3DSWAPEFFECT_DISCARD;
-            parameters.BackBufferFormat = D3DFMT_UNKNOWN;
-            parameters.hDeviceWindow = window;
-            parameters.PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
-            if (FAILED(d3d->CreateDevice(D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, window,
-                D3DCREATE_SOFTWARE_VERTEXPROCESSING | D3DCREATE_FPU_PRESERVE, &parameters, &device))) return false;
-            dialog.context = ImGui::CreateContext();
-            ImGui::SetCurrentContext(dialog.context);
-            ImGuiIO& io = ImGui::GetIO();
-            io.IniFilename = nullptr;
-            io.LogFilename = nullptr;
-            ImGui::GetStyle() = style;
-            wchar_t modulePath[MAX_PATH]{};
-            GetModuleFileNameW(nullptr, modulePath, MAX_PATH);
-            wchar_t* separator = wcsrchr(modulePath, L'\\');
-            if (separator)
-            {
-                *(separator + 1) = 0;
-                assets = LoadLibraryExW((std::wstring(modulePath) + L"LauncherAssets.dll").c_str(),
-                    nullptr, LOAD_LIBRARY_AS_DATAFILE);
-            }
-            HRSRC resource = assets ? FindResourceW(assets, MAKEINTRESOURCEW(IDR_LAUNCHER_FONT), MAKEINTRESOURCEW(10)) : nullptr;
-            HGLOBAL font = resource ? LoadResource(assets, resource) : nullptr;
-            if (font)
-            {
-                ImFontConfig config;
-                config.FontDataOwnedByAtlas = false;
-                io.Fonts->AddFontFromMemoryTTF(LockResource(font), int(SizeofResource(assets, resource)),
-                    fontSize, &config, io.Fonts->GetGlyphRangesCyrillic());
-            }
-            else io.Fonts->AddFontDefault();
-            ImGui_ImplWin32_Init(window);
-            ImGui_ImplDX9_Init(device);
-            backendsReady = true;
-            ImGui::SetCurrentContext(saved);
+            look.background = style.Colors[ImGuiCol_WindowBg];
+            look.accent = style.Colors[ImGuiCol_CheckMark];
+            look.text = style.Colors[ImGuiCol_Text];
+            look.scale = (std::max)(1.f, fontSize / 16.f);
+            look.motion = style.MotionSpeed > 0.f;
+            if (!loading.Start(owner, look)) return false;
             ownerEnabled = owner && IsWindowEnabled(owner);
             if (ownerEnabled) EnableWindow(owner, FALSE);
-            ShowWindow(window, SW_SHOW);
             return true;
         }
-
-        void Draw(bool force)
+        void Close()
         {
-            const ULONGLONG now = GetTickCount64();
-            if (!force && now - lastDraw < 33) return;
-            lastDraw = now;
-            // Never dispatch editor commands while a partially loaded scene is live.
-            MSG message;
-            while (PeekMessageW(&message, window, 0, 0, PM_REMOVE))
-            {
-                if (message.message == WM_QUIT)
-                {
-                    PostQuitMessage(int(message.wParam));
-                    break;
-                }
-                TranslateMessage(&message);
-                DispatchMessageW(&message);
-            }
-            const HRESULT status = device->TestCooperativeLevel();
-            if (status == D3DERR_DEVICELOST) return;
-            ImGuiContext* saved = ImGui::GetCurrentContext();
-            ImGui::SetCurrentContext(dialog.context);
-            if (status == D3DERR_DEVICENOTRESET)
-            {
-                ImGui_ImplDX9_InvalidateDeviceObjects();
-                if (FAILED(device->Reset(&parameters))) { ImGui::SetCurrentContext(saved); return; }
-            }
-            ImGui_ImplDX9_NewFrame();
-            ImGui_ImplWin32_NewFrame();
-            ImGui::NewFrame();
-            ImGui::SetNextWindowPos(ImVec2(0, 0));
-            ImGui::SetNextWindowSize(ImGui::GetIO().DisplaySize);
-            ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.f);
-            ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 12.f * scale);
-            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(20.f * scale, 16.f * scale));
-            ImGui::Begin("##SDKProgress", nullptr, ImGuiWindowFlags_NoDecoration |
-                ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings);
-            ImGui::PopStyleVar(3);
-            ImGui::TextColored(ImGui::GetStyle().Colors[ImGuiCol_CheckMark], "X-RAY SDK");
-            ImGui::TextUnformatted("Loading");
-            ImGui::Spacing();
-            ImGui::BeginChild("##LoadingMessage", ImVec2(0, 90.f * scale), false);
-            ImGui::TextWrapped("%s", text.c_str());
-            ImGui::EndChild();
-            ImGui::SetCursorPosY(ImGui::GetWindowHeight() - 68.f * scale);
-            ImGui::TextDisabled("Progress");
-            SDKUI::ProgressBar(fraction, true, scale);
-            if (total > 0.f) ImGui::TextDisabled("%.0f%%  /  %.0f of %.0f", fraction * 100.f, completed, total);
-            else ImGui::TextDisabled("%.0f%%", fraction * 100.f);
-            ImGui::End();
-            ImGui::Render();
-            device->Clear(0, nullptr, D3DCLEAR_TARGET, D3DCOLOR_XRGB(1, 2, 3), 1.f, 0);
-            if (SUCCEEDED(device->BeginScene()))
-            {
-                ImGui_ImplDX9_RenderDrawData(ImGui::GetDrawData());
-                device->EndScene();
-            }
-            device->Present(nullptr, nullptr, nullptr, nullptr);
-            ImGui::SetCurrentContext(saved);
+            loading.Stop(false);
+            if (ownerEnabled && IsWindow(owner)) EnableWindow(owner, TRUE);
+            ownerEnabled = false;
         }
     };
     std::unique_ptr<ProgressWindow> progressWindow;
+    bool progressActive = false;
+    void StopLoading() { if (progressWindow) progressWindow->loading.Stop(true); }
 }
 
 bool SDKDialogs::BeginProgress(HWND owner)
 {
-    if (progressWindow) return true;
-    std::unique_ptr<ProgressWindow> window(new ProgressWindow);
-    if (!window->Create(owner ? owner : editorOwner)) return false;
-    progressWindow = std::move(window);
-    return true;
+    if (progressActive) return true;
+    if (!progressWindow) progressWindow.reset(new ProgressWindow);
+    progressWindow->fraction = 0.f;
+    progressActive = progressWindow->Create(owner ? owner : editorOwner);
+    return progressActive;
 }
 
-void SDKDialogs::UpdateProgress(const char* text, float completed, float total, float overall, bool force)
+void SDKDialogs::UpdateProgress(const char* text, float completed, float total, float overall, bool)
 {
-    if (!progressWindow) return;
-    progressWindow->text = UTF8(text);
-    progressWindow->total = (std::max)(0.f, total);
-    progressWindow->completed = (std::max)(0.f, (std::min)(completed, progressWindow->total));
+    if (!progressActive) return;
+    total = (std::max)(0.f, total);
+    completed = (std::max)(0.f, (std::min)(completed, total));
     progressWindow->fraction = overall >= 0.f ?
         (std::max)(progressWindow->fraction, (std::min)(overall, 1.f)) :
-        (total > 0.f ? progressWindow->completed / total : 0.f);
-    progressWindow->Draw(force);
+        (total > 0.f ? completed / total : 0.f);
+    progressWindow->loading.Update(UTF8(text), progressWindow->fraction, completed, total);
+    // The thread keeps answering to the system: no message is removed, editor commands must not run now
+    MSG message;
+    PeekMessageW(&message, nullptr, WM_NULL, WM_NULL, PM_NOREMOVE);
 }
 
 void SDKDialogs::EndProgress()
 {
-    progressWindow.reset();
+    if (!progressActive) return;
+    progressActive = false;
+    progressWindow->Close();
 }

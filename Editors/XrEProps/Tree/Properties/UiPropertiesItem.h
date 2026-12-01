@@ -9,6 +9,7 @@ public:
 	UIPropertiesForm* PropertiesFrom;
 	void Draw();
 	void DrawRoot();
+	bool PassFilter() const;
 	void DrawItem(float width = -1.f);
 	void DrawProp();
 

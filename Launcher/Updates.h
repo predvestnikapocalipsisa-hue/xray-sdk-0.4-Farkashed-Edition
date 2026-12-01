@@ -100,7 +100,7 @@ namespace SDKUpdates
             ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize,0.f);
             ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding,12.f*scale);
             ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,ImVec2(20.f*scale,16.f*scale));
-            ImGui::PushStyleColor(ImGuiCol_PopupBg,ImVec4(.035f,.035f,.04f,1.f));
+            ImGui::PushStyleColor(ImGuiCol_PopupBg,ImGui::GetStyle().Colors[ImGuiCol_PopupBg]);
             ImGui::PushStyleColor(ImGuiCol_ModalWindowDimBg,ImVec4(0.f,0.f,0.f,.45f));
             const bool visible=ImGui::BeginPopupModal("SDK updates",nullptr,
                 ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |

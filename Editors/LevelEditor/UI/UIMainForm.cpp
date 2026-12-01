@@ -2,6 +2,9 @@
 #include "../XrECore/Editor/EditorChooseEvents.h"
 #include "UISceneTabBar.h"
 #include "UIWorkspace.h"
+#include "UIStatusBar.h"
+#include "UICommandPalette.h"
+#include "UIWelcome.h"
 
 UIMainForm* MainForm = nullptr;
 void PollOGSRPreview();
@@ -26,6 +29,8 @@ UIMainForm::UIMainForm()
     m_MainMenu = xr_new<UIMainMenuForm>();
     m_LeftBar = xr_new<UILeftBarForm>();
     m_Properties = xr_new<UILPropertiesFrom>();
+    m_StatusBar = xr_new<UIStatusBar>();
+    m_Welcome = xr_new<UIWelcome>();
 
     m_Render->SetContextMenuEvent(TOnRenderContextMenu(this, &UIMainForm::DrawContextMenu));
 
@@ -43,6 +48,8 @@ UIMainForm::~UIMainForm()
     dynamic_cast<CLevelPreferences*>(EPrefs)->OpenObjectList = UIObjectList::IsOpen();
 
     ClearChooseEvents();
+    xr_delete(m_Welcome);
+    xr_delete(m_StatusBar);
     xr_delete(m_Properties);
     xr_delete(m_LeftBar);
     xr_delete(m_MainMenu);
@@ -56,6 +63,7 @@ void UIMainForm::Draw()
 {
     if (LUI->IsInGame())
     {
+        XrUIManager::SetStatusBarVisible(false);
         LUI->DrawInGame();
         return;
     }
@@ -75,7 +83,13 @@ void UIMainForm::Draw()
     }
     ImGui::End();
 
-    if (!DrawOGSRPreviewViewport()) m_Render->Draw();
+    if (!DrawOGSRPreviewViewport())
+    {
+        m_Render->Draw();
+        m_Welcome->Draw();
+    }
+    m_StatusBar->Draw();
+    UICommandPalette::Draw();
 }
 
 bool UIMainForm::Frame()

@@ -236,6 +236,10 @@ CCommandVar CommandLoad(CCommandVar p1, CCommandVar p2)
                 ExecCommand(COMMAND_UPDATE_CAPTION);
                 ExecCommand(COMMAND_CHANGE_ACTION, etaSelect);
                 EPrefs->AppendRecentFile(temp_fn.c_str());
+                string64 loaded;
+                xr_sprintf(loaded, "%d objects", Scene->ObjCount());
+                const size_t slash = temp_fn.find_last_of("\\/");
+                XrUIManager::Toast(EUIToast::Success, XrUIManager::ConvertCP1251ToUTF8(temp_fn.c_str() + (slash == xr_string::npos ? 0 : slash + 1)).c_str(), loaded, "level");
             }
             else
             {
@@ -301,6 +305,7 @@ CCommandVar CommandSave(CCommandVar p1, CCommandVar p2)
 
     ExecCommand(COMMAND_UPDATE_CAPTION);
     EPrefs->AppendRecentFile(temp_fn.c_str());
+    XrUIManager::Toast(EUIToast::Success, "Level is saved", XrUIManager::ConvertCP1251ToUTF8(temp_fn.c_str()).c_str(), "level");
     return TRUE;
 }
 

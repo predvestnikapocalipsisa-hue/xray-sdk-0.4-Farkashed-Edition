@@ -1,4 +1,6 @@
 #pragma once
+class UIStatusBar;
+class UIWelcome;
 class UIMainForm : public XrUI
 {
 public:
@@ -10,6 +12,7 @@ public:
 	IC UITopBarForm      *GetTopBarForm()     { return m_TopBar;      }
 	IC UIRenderForm      *GetRenderForm()     { return m_Render;      }
 	IC UILPropertiesFrom *GetPropertiesFrom() { return m_Properties;  }
+	IC UIMainMenuForm    *GetMainMenu()       { return m_MainMenu;    }
 
 private:
 	UITopBarForm      *m_TopBar;
@@ -17,6 +20,8 @@ private:
 	UIMainMenuForm    *m_MainMenu;
 	UILeftBarForm     *m_LeftBar;
 	UILPropertiesFrom *m_Properties;
+	UIStatusBar       *m_StatusBar;
+	UIWelcome         *m_Welcome;
 
 private:
 	void DrawContextMenu();

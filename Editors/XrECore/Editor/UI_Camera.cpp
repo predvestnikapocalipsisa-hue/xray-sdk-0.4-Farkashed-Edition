@@ -21,6 +21,7 @@ CUI_Camera::CUI_Camera()
 
     m_bMoving = false;
     m_bMiddleMoving = false;
+    m_FlyTime = 1.f;
 }
 
 CUI_Camera::~CUI_Camera()
@@ -51,8 +52,32 @@ void CUI_Camera::SetStyle(ECameraStyle new_style)
     UI->RedrawScene();
 }
 
+void CUI_Camera::FlyTo(const Fvector &hpb, const Fvector &pos)
+{
+    if (!ImGui::GetCurrentContext() || ImGui::GetStyle().MotionSpeed <= 0.f)
+    {
+        Set(hpb, pos);
+        return;
+    }
+    m_FlyHPB[0].set(m_HPB);
+    m_FlyHPB[1].set(hpb);
+    // The shortest way round
+    float *from = &m_FlyHPB[0].x, *to = &m_FlyHPB[1].x;
+    for (int i = 0; i < 3; ++i)
+    {
+        while (to[i] - from[i] > PI)
+            from[i] += PI_MUL_2;
+        while (to[i] - from[i] < -PI)
+            from[i] -= PI_MUL_2;
+    }
+    m_FlyPosition[0].set(m_Position);
+    m_FlyPosition[1].set(pos);
+    m_FlyTime = 0.f;
+}
+
 void CUI_Camera::Reset()
 {
+    StopFly();
     m_HPB.set(0, 0, 0);
     m_Position.set(0, 3, -10);
     SetStyle(m_Style);
@@ -61,6 +86,7 @@ void CUI_Camera::Reset()
 
 void CUI_Camera::Set(float h, float p, float b, float x, float y, float z)
 {
+    StopFly();
     m_HPB.set(h, p, b);
     m_Position.set(x, y, z);
     BuildCamera();
@@ -68,6 +94,7 @@ void CUI_Camera::Set(float h, float p, float b, float x, float y, float z)
 
 void CUI_Camera::Set(const Fvector &hpb, const Fvector &pos)
 {
+    StopFly();
     m_HPB.set(hpb);
     m_Position.set(pos);
     BuildCamera();
@@ -145,6 +172,15 @@ static const Fvector down_dir = {0.f, -1.f, 0.f};
 
 void CUI_Camera::Update(float dt)
 {
+    if (m_FlyTime < 1.f)
+    {
+        m_FlyTime = _min(1.f, m_FlyTime + _min(dt, 0.05f) * ImGui::GetStyle().MotionSpeed / 0.38f);
+        const float t = m_FlyTime < 0.5f ? 4.f * m_FlyTime * m_FlyTime * m_FlyTime : 1.f - powf(2.f - 2.f * m_FlyTime, 3.f) * 0.5f;
+        m_HPB.lerp(m_FlyHPB[0], m_FlyHPB[1], t);
+        m_Position.lerp(m_FlyPosition[0], m_FlyPosition[1], t);
+        BuildCamera();
+        UI->RedrawScene();
+    }
     if (m_bMoving)
     {
         BOOL bLeftDn = m_Shift & ssLeft;
@@ -224,6 +260,7 @@ void CUI_Camera::Zoom(float steps)
 {
     if (steps == 0.f)
         return;
+    StopFly();
 
     if (m_Style == cs3DArcBall)
     {
@@ -246,6 +283,7 @@ bool CUI_Camera::MoveStart(TShiftState Shift)
     {
         if (!m_bMoving)
         {
+            StopFly();
             ShowCursor(FALSE);
             UI->IR_GetMousePosScreen(m_StartPos);
             m_bMoving = true;
@@ -386,6 +424,7 @@ void CUI_Camera::MouseRayFromPoint(Fvector &start, Fvector &direction, const Ive
 
 void CUI_Camera::ZoomExtents(const Fbox &bb)
 {
+    const Fvector start = m_Position;
     Fvector C, D;
     float R, H1, H2;
     bb.getsphere(C, R);
@@ -396,6 +435,9 @@ void CUI_Camera::ZoomExtents(const Fbox &bb)
     m_Target.set(C);
 
     BuildCamera();
+    const Fvector end = m_Position;
+    m_Position.set(start);
+    FlyTo(m_HPB, end);
     /*
         eye_k - фокусное расстояние, eye_k=eye_width/2
         camera.alfa:=0;

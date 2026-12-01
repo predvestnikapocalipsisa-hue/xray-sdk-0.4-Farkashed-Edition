@@ -1,4 +1,6 @@
 #include "stdafx.h"
+#include "../XrEUI/ModernUI.h"
+#include "../XrEUI/imgui_internal.h"
 #include "UIContentBrowser.h"
 
 static const float kBaseTile = 72.f;
@@ -705,27 +707,48 @@ void UIContentBrowser::DrawBrowser()
 
     const char* modeLabel = m_Mode == CBM_SPAWN ? "Spawn Elements" :
         m_Mode == CBM_GROUP ? "Groups" : "Objects";
-    ImGui::TextDisabled("[%s]", modeLabel);
-    ImGui::SameLine(0, 8);
-    if (ImGui::SmallButton("Refresh")) Refresh();
-    ImGui::SameLine(0, 4);
-    if (ImGui::SmallButton("Sync Objects")) RefreshObjects();
-    ImGui::SameLine(0, 8);
-    ImGui::TextDisabled("|"); ImGui::SameLine(0, 8);
-    ImGui::SetNextItemWidth(180);
-    ImGui::InputTextWithHint("##search", "Search...", m_SearchBuf, sizeof(m_SearchBuf));
-    ImGui::SameLine(0, 8);
-    ImGui::TextDisabled("|"); ImGui::SameLine(0, 8);
-    ImGui::SetNextItemWidth(80);
-    ImGui::SliderFloat("##scale", &m_TileScale, 0.5f, 2.f, "%.1fx");
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Tile size");
-    ImGui::SameLine(0, 8);
-    if (ImGui::Checkbox("Preview", &m_bShowPreview))
-        SaveUserState();
-
-    ImGui::Separator();
-    DrawBreadcrumb();
-    ImGui::Separator();
+    const char* modeIcon = m_Mode == CBM_SPAWN ? "cls_spawn" : m_Mode == CBM_GROUP ? "cls_group" : "cls_object";
+    const float dpi = XrUIManager::GetUIScale(), font = ImGui::GetFontSize(), button = ImGui::GetFrameHeight() + 4.f * dpi;
+    {
+        // What is shown, where it is and how to find it in one row
+        ImDrawList* draw = ImGui::GetWindowDrawList();
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        const float labelWidth = ImGui::CalcTextSize(modeLabel).x + font + 24.f * dpi;
+        draw->AddRectFilled(p, ImVec2(p.x + labelWidth, p.y + button), ImGui::GetColorU32(ImGuiCol_CheckMark, .16f), ImGui::GetStyle().FrameRounding);
+        ModernUI::DrawPath(ModernUI::IconPath(modeIcon), ImVec2(p.x + 8.f * dpi, p.y + (button - font) * .5f), font, ImGui::GetColorU32(ImGuiCol_CheckMark));
+        draw->AddText(ImVec2(p.x + 14.f * dpi + font, floorf(p.y + (button - font) * .5f)), ImGui::GetColorU32(ImGuiCol_Text), modeLabel);
+        ImGui::Dummy(ImVec2(labelWidth, button));
+        ImGui::SameLine(0, 10.f * dpi);
+        const float right = ImGui::GetContentRegionMax().x;
+        const float searchWidth = ImClamp(right * .25f, 120.f * dpi, 260.f * dpi), sliderWidth = 90.f * dpi;
+        const float controls = searchWidth + sliderWidth + button * 3.f + 26.f * dpi;
+        const float breadcrumbWidth = right - ImGui::GetCursorPosX() - controls - 8.f * dpi;
+        if (breadcrumbWidth > 60.f * dpi)
+        {
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+            ImGui::BeginChild("##cb_path", ImVec2(breadcrumbWidth, button), false, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoBackground);
+            ImGui::SetCursorPosY(floorf((button - ImGui::GetTextLineHeight()) * .5f));
+            DrawBreadcrumb();
+            ImGui::EndChild();
+            ImGui::PopStyleVar();
+            ImGui::SameLine(0, 0);
+        }
+        ImGui::SetCursorPosX(ImMax(ImGui::GetCursorPosX(), right - controls));
+        ModernUI::SearchField("##search", "Search", m_SearchBuf, sizeof(m_SearchBuf), searchWidth);
+        ImGui::SameLine(0, 8.f * dpi);
+        ImGui::SetNextItemWidth(sliderWidth);
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ImGui::GetStyle().FramePadding.x, ImGui::GetStyle().FramePadding.y + 2.f * dpi));
+        ImGui::SliderFloat("##scale", &m_TileScale, 0.5f, 2.f, "%.1fx");
+        ImGui::PopStyleVar();
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Tile size");
+        ImGui::SameLine(0, 8.f * dpi);
+        if (ModernUI::IconButton("refresh", "Refresh", button, "Refresh")) Refresh();
+        ImGui::SameLine(0, 2.f * dpi);
+        if (ModernUI::IconButton("sync", "Download", button, "Sync objects")) RefreshObjects();
+        ImGui::SameLine(0, 2.f * dpi);
+        if (ModernUI::IconButton("preview", "Eye", button, "Preview panel", m_bShowPreview)) { m_bShowPreview = !m_bShowPreview; SaveUserState(); }
+    }
+    ImGui::Dummy(ImVec2(0, 1.f * dpi));
 
     const float previewW = (m_bShowPreview && (m_Mode == CBM_OBJECTS || m_Mode == CBM_GROUP)) ? 200.f : 0.f;
     const float bodyH = ImGui::GetContentRegionAvail().y;

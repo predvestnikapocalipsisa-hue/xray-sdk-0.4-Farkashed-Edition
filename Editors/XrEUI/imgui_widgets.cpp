@@ -41,6 +41,67 @@ Index of this file:
 #include "imgui_internal.h"
 #include "ModernUI.h"
 
+// SDK: colors of controls follow their state smoothly
+static ImU32 AnimatedColor(ImGuiID id, bool hovered, bool active, ImGuiCol rest, ImGuiCol hover, ImGuiCol press)
+{
+    ImGuiStorage* storage = &ImGui::GetCurrentWindow()->StateStorage;
+    const float over = ModernUI::AnimateState(storage, id ^ 0x51AD9C33u, hovered || active);
+    const float down = ModernUI::AnimateState(storage, id ^ 0x2C6B15F7u, active, 26.0f);
+    const ImGuiStyle& style = ImGui::GetStyle();
+    ImVec4 color = ModernUI::Mix(style.Colors[rest], style.Colors[hover], over);
+    return ImGui::GetColorU32(ModernUI::Mix(color, style.Colors[press], down));
+}
+
+static ImU32 AnimatedFrame(ImGuiID id, bool hovered, bool active)
+{
+    return AnimatedColor(id, hovered, active, ImGuiCol_FrameBg, ImGuiCol_FrameBgHovered, ImGuiCol_FrameBgActive);
+}
+
+// SDK: accent outline of an edited control
+static void RenderFocusOutline(ImDrawList* draw, ImGuiID id, const ImRect& bb, bool focused, bool hovered)
+{
+    ImGuiStorage* storage = &ImGui::GetCurrentWindow()->StateStorage;
+    const float focus = ModernUI::AnimateState(storage, id ^ 0x77E10B29u, focused, 16.0f);
+    const float over = ModernUI::AnimateState(storage, id ^ 0x3F0D6A11u, hovered, 16.0f);
+    const float amount = ImMax(focus, over * 0.28f);
+    if (amount <= 0.0f)
+        return;
+    const ImGuiStyle& style = ImGui::GetStyle();
+    ImVec4 color = style.Colors[ImGuiCol_CheckMark];
+    color.w *= amount * 0.85f;
+    draw->AddRect(bb.Min + ImVec2(0.5f, 0.5f), bb.Max - ImVec2(0.5f, 0.5f), ImGui::GetColorU32(color), style.FrameRounding);
+    if (focus > 0.0f)
+    {
+        color.w = style.Colors[ImGuiCol_CheckMark].w * focus * 0.16f;
+        draw->AddRect(bb.Min - ImVec2(1.0f, 1.0f), bb.Max + ImVec2(1.0f, 1.0f), ImGui::GetColorU32(color), style.FrameRounding + 1.5f, 0, 2.5f);
+    }
+}
+
+// SDK: rows of lists, trees and menus
+static void RenderRow(ImGuiWindow* window, ImGuiID id, const ImRect& bb, bool hovered, bool held, bool selected, bool marker)
+{
+    const ImGuiStyle& style = ImGui::GetStyle();
+    const float over = ModernUI::AnimateState(&window->StateStorage, id ^ 0x51AD9C33u, hovered);
+    const float select = ModernUI::AnimateState(&window->StateStorage, id ^ 0x19C7E2D5u, selected, 16.0f);
+    const float down = ModernUI::AnimateState(&window->StateStorage, id ^ 0x2C6B15F7u, held && hovered, 26.0f);
+    if (over <= 0.0f && select <= 0.0f)
+        return;
+    ImVec4 base = style.Colors[ImGuiCol_Header], hover = style.Colors[ImGuiCol_HeaderHovered];
+    base.w *= select;
+    hover.w *= over;
+    ImVec4 color = select > 0.0f ? ModernUI::Mix(base, style.Colors[ImGuiCol_HeaderHovered], over * 0.6f) : hover;
+    color = ModernUI::Mix(color, style.Colors[ImGuiCol_HeaderActive], down);
+    const float scale = ImGui::GetIO().FontGlobalScale;
+    window->DrawList->AddRectFilled(bb.Min, bb.Max, ImGui::GetColorU32(color), ImMin(style.FrameRounding, 6.0f * scale));
+    if (marker && select > 0.0f)
+    {
+        // The accent bar grows from the middle of a selected row
+        const float height = bb.GetHeight() * 0.56f * select, center = (bb.Min.y + bb.Max.y) * 0.5f;
+        window->DrawList->AddRectFilled(ImVec2(bb.Min.x, center - height * 0.5f), ImVec2(bb.Min.x + 2.5f * scale, center + height * 0.5f),
+            ImGui::GetColorU32(ImGuiCol_CheckMark, select), 1.25f * scale);
+    }
+}
+
 // System includes
 #if defined(_MSC_VER) && _MSC_VER <= 1500 // MSVC 2008 or earlier
 #include <stddef.h>     // intptr_t
@@ -682,8 +743,7 @@ bool ImGui::ButtonEx(const char* label, const ImVec2& size_arg, ImGuiButtonFlags
     const ImGuiID id = window->GetID(label);
     const ImVec2 label_size = CalcTextSize(label, NULL, true);
 
-    const bool classic = ModernUI::ClassicCustomization(window->Name);
-    const char* icon = classic ? nullptr : ModernUI::CaptionIcon(label, false);
+    const char* icon = ModernUI::CaptionIcon(label, false);
     const float icon_size = g.FontSize;
     float icon_space = icon ? icon_size + 4.f : 0.f;
     if (size_arg.x > 0.f && size_arg.x < label_size.x + icon_space + style.FramePadding.x*2.f) icon_space = 0.f;
@@ -704,13 +764,12 @@ bool ImGui::ButtonEx(const char* label, const ImVec2& size_arg, ImGuiButtonFlags
     bool pressed = ButtonBehavior(bb, id, &hovered, &held, flags);
 
     // Render
-    const ImU32 col = GetColorU32((held && hovered) ? ImGuiCol_ButtonActive : hovered ? ImGuiCol_ButtonHovered : ImGuiCol_Button);
-    if (classic || !std::strcmp(label,"##tool")) RenderFrame(bb.Min, bb.Max, col, true, style.FrameRounding);
-    else
+    if (std::strcmp(label,"##tool"))
     {
         const bool mouse_hover = hovered && IsMouseHoveringRect(bb.Min,bb.Max) && !g.IO.AppFocusLost;
-        const float fade = ModernUI::Animate(window->DC.StateStorage,id,mouse_hover ? 1.f : 0.f);
-        ModernUI::ButtonSurface(window->DrawList,bb.Min,bb.Max,fade,held);
+        const float fade = ModernUI::AnimateState(&window->StateStorage,id ^ 0x51AD9C33u,mouse_hover);
+        const float down = ModernUI::AnimateState(&window->StateStorage,id ^ 0x2C6B15F7u,held && hovered,26.f);
+        ModernUI::ButtonSurface(window->DrawList,bb.Min,bb.Max,fade,down);
     }
 
     RenderNavHighlight(bb, id);
@@ -797,7 +856,7 @@ bool ImGui::ArrowButtonEx(const char* str_id, ImGuiDir dir, ImVec2 size, ImGuiBu
     bool pressed = ButtonBehavior(bb, id, &hovered, &held, flags);
 
     // Render
-    const ImU32 bg_col = GetColorU32((held && hovered) ? ImGuiCol_ButtonActive : hovered ? ImGuiCol_ButtonHovered : ImGuiCol_Button);
+    const ImU32 bg_col = AnimatedColor(id, hovered, held && hovered, ImGuiCol_Button, ImGuiCol_ButtonHovered, ImGuiCol_ButtonActive);
     const ImU32 text_col = GetColorU32(ImGuiCol_Text);
     RenderNavHighlight(bb, id);
     RenderFrame(bb.Min, bb.Max, bg_col, true, g.Style.FrameRounding);
@@ -838,13 +897,17 @@ bool ImGui::CloseButton(ImGuiID id, const ImVec2& pos)
 
     // Render
     // FIXME: Clarify this mess
-    ImU32 col = GetColorU32(held ? ImGuiCol_ButtonActive : ImGuiCol_ButtonHovered);
+    const float over = ModernUI::AnimateState(&window->StateStorage, id ^ 0x51AD9C33u, hovered);
+    ImVec4 bg = ModernUI::Mix(g.Style.Colors[ImGuiCol_ButtonHovered], g.Style.Colors[ImGuiCol_CheckMark], held ? 0.9f : 0.55f);
+    bg.w *= over;
     ImVec2 center = bb.GetCenter();
-    if (hovered)
-        window->DrawList->AddRectFilled(center-ImVec2(g.FontSize*.5f+2.f,g.FontSize*.5f+2.f), center+ImVec2(g.FontSize*.5f+2.f,g.FontSize*.5f+2.f), col, 4.f);
-
-    float cross_extent = g.FontSize * 0.5f * 0.7071f - 1.0f;
-    ImU32 cross_col = GetColorU32(ImGuiCol_Text);
+    if (over > 0.0f)
+    {
+        const float half = (g.FontSize * 0.5f + 2.0f) * (0.8f + 0.2f * over);
+        window->DrawList->AddRectFilled(center - ImVec2(half, half), center + ImVec2(half, half), GetColorU32(bg), 5.0f * g.IO.FontGlobalScale);
+    }
+    float cross_extent = g.FontSize * 0.5f * 0.62f - 1.0f;
+    ImU32 cross_col = GetColorU32(ModernUI::Mix(g.Style.Colors[ImGuiCol_TextDisabled], g.Style.Colors[ImGuiCol_Text], over));
     center -= ImVec2(0.5f, 0.5f);
     window->DrawList->AddLine(center + ImVec2(+cross_extent, +cross_extent), center + ImVec2(-cross_extent, -cross_extent), cross_col, 1.0f);
     window->DrawList->AddLine(center + ImVec2(+cross_extent, -cross_extent), center + ImVec2(-cross_extent, +cross_extent), cross_col, 1.0f);
@@ -865,15 +928,25 @@ bool ImGui::CollapseButton(ImGuiID id, const ImVec2& pos, ImGuiDockNode* dock_no
 
     // Render
     //bool is_dock_menu = (window->DockNodeAsHost && !window->Collapsed);
-    ImU32 bg_col = GetColorU32((held && hovered) ? ImGuiCol_ButtonActive : hovered ? ImGuiCol_ButtonHovered : ImGuiCol_Button);
-    ImU32 text_col = GetColorU32(ImGuiCol_Text);
-    if (hovered || held)
-        window->DrawList->AddRectFilled(bb.Min+ImVec2(1.f,1.f), bb.Max-ImVec2(1.f,1.f), bg_col, 4.f);
+    const float over = ModernUI::AnimateState(&window->StateStorage, id ^ 0x51AD9C33u, hovered || held);
+    ImVec4 bg = g.Style.Colors[held ? ImGuiCol_ButtonActive : ImGuiCol_ButtonHovered];
+    bg.w *= over;
+    if (over > 0.0f)
+        window->DrawList->AddRectFilled(bb.Min+ImVec2(1.f,1.f), bb.Max-ImVec2(1.f,1.f), GetColorU32(bg), 5.f);
+    const ImU32 text_col = GetColorU32(ModernUI::Mix(g.Style.Colors[ImGuiCol_TextDisabled], g.Style.Colors[ImGuiCol_Text], over));
 
     if (dock_node)
-        RenderArrowDockMenu(window->DrawList, bb.Min + g.Style.FramePadding, g.FontSize, text_col);
+    {
+        // A quiet grip instead of the arrow
+        const ImVec2 c = bb.GetCenter();
+        const float step = g.FontSize * 0.23f, radius = ImMax(1.0f, g.FontSize * 0.07f);
+        for (int row = -1; row <= 1; ++row)
+            for (int column = 0; column < 2; ++column)
+                window->DrawList->AddCircleFilled(c + ImVec2((column - 0.5f) * step, row * step), radius, text_col, 8);
+    }
     else
-        RenderArrow(window->DrawList, bb.Min + g.Style.FramePadding, text_col, window->Collapsed ? ImGuiDir_Right : ImGuiDir_Down, 1.0f);
+        ModernUI::Disclosure(window->DrawList, bb.Min + g.Style.FramePadding, text_col,
+            ModernUI::Animate(&window->StateStorage, id, window->Collapsed ? 0.f : 1.f), 1.0f);
 
     // Switch to moving the window after mouse is moved beyond the initial drag threshold
     if (IsItemActive() && IsMouseDragging(0))
@@ -1016,8 +1089,19 @@ bool ImGui::ScrollbarEx(const ImRect& bb_frame, ImGuiID id, ImGuiAxis axis, ImS6
     }
 
     // Render
-    const ImU32 bg_col = GetColorU32(ImGuiCol_ScrollbarBg);
-    const ImU32 grab_col = GetColorU32(held ? ImGuiCol_ScrollbarGrabActive : hovered ? ImGuiCol_ScrollbarGrabHovered : ImGuiCol_ScrollbarGrab, alpha);
+    // SDK: a thin bar, which gets wider under the cursor
+    const float over = ModernUI::AnimateState(&window->StateStorage, id ^ 0x51AD9C33u, hovered || held);
+    const float inside = ModernUI::AnimateState(&window->StateStorage, id ^ 0x3F0D6A11u,
+        held || (g.HoveredWindow && g.HoveredWindow->RootWindow == window->RootWindow), 8.0f);
+    const ImU32 bg_col = GetColorU32(ImGuiCol_ScrollbarBg, over * 0.6f);
+    ImVec4 grab = ModernUI::Mix(style.Colors[ImGuiCol_ScrollbarGrab], style.Colors[ImGuiCol_ScrollbarGrabHovered], over);
+    grab.w *= alpha * (0.5f + 0.5f * ImMax(inside, over));
+    const ImU32 grab_col = GetColorU32(held ? style.Colors[ImGuiCol_ScrollbarGrabActive] : grab);
+    {
+        const float thickness = axis == ImGuiAxis_X ? bb.GetHeight() : bb.GetWidth();
+        const float shrink = thickness * 0.28f * (1.0f - over);
+        bb.Expand(axis == ImGuiAxis_X ? ImVec2(0.0f, -shrink) : ImVec2(-shrink, 0.0f));
+    }
     window->DrawList->AddRectFilled(bb_frame.Min, bb_frame.Max, bg_col, window->WindowRounding, flags);
     ImRect grab_rect;
     if (axis == ImGuiAxis_X)
@@ -1071,7 +1155,7 @@ bool ImGui::ImageButtonEx(ImGuiID id, ImTextureID texture_id, const ImVec2& size
     bool pressed = ButtonBehavior(bb, id, &hovered, &held);
 
     // Render
-    const ImU32 col = GetColorU32((held && hovered) ? ImGuiCol_ButtonActive : hovered ? ImGuiCol_ButtonHovered : ImGuiCol_Button);
+    const ImU32 col = AnimatedColor(id, hovered, held && hovered, ImGuiCol_Button, ImGuiCol_ButtonHovered, ImGuiCol_ButtonActive);
     RenderNavHighlight(bb, id);
     RenderFrame(bb.Min, bb.Max, col, true, ImClamp((float)ImMin(padding.x, padding.y), 0.0f, g.Style.FrameRounding));
     if (bg_col.w > 0.0f)
@@ -1111,7 +1195,7 @@ bool ImGui::Checkbox(const char* label, bool* v)
     const ImGuiID id = window->GetID(label);
     const ImVec2 label_size = CalcTextSize(label, NULL, true);
 
-    const float pad_y = ModernUI::ClassicCustomization(window->Name) ? style.FramePadding.y : ImMin(style.FramePadding.y, 2.f*g.IO.FontGlobalScale);
+    const float pad_y = ImMin(style.FramePadding.y, 2.f*g.IO.FontGlobalScale);
     const float square_sz = g.FontSize + pad_y*2.f;
     const ImVec2 pos = window->DC.CursorPos;
     const ImRect total_bb(pos, pos + ImVec2(square_sz + (label_size.x > 0.0f ? style.ItemInnerSpacing.x + label_size.x : 0.0f), ImMax(square_sz,label_size.y + pad_y*2.f)));
@@ -1132,8 +1216,23 @@ bool ImGui::Checkbox(const char* label, bool* v)
 
     const ImRect check_bb(pos, pos + ImVec2(square_sz, square_sz));
     RenderNavHighlight(total_bb, id);
-    RenderFrame(check_bb.Min, check_bb.Max, GetColorU32((held && hovered) ? ImGuiCol_FrameBgActive : hovered ? ImGuiCol_FrameBgHovered : ImGuiCol_FrameBg), true, style.FrameRounding);
-    ImU32 check_col = GetColorU32(ImGuiCol_CheckMark);
+    const float check_rounding = ImMin(style.FrameRounding, square_sz * 0.3f);
+    const float check_phase = ModernUI::AnimateState(&window->StateStorage, id ^ 0x19C7E2D5u, *v, 15.0f);
+    {
+        // The box fills with the accent color and the mark is drawn over it
+        const float hover_phase = ModernUI::AnimateState(&window->StateStorage, id ^ 0x51AD9C33u, hovered);
+        const ImRect box(check_bb.Min + ImVec2(1.f, 1.f), check_bb.Max - ImVec2(1.f, 1.f));
+        window->DrawList->AddRectFilled(box.Min, box.Max, GetColorU32(ModernUI::Mix(style.Colors[ImGuiCol_FrameBg], style.Colors[ImGuiCol_FrameBgHovered], hover_phase)), check_rounding);
+        ImVec4 outline = ModernUI::Mix(style.Colors[ImGuiCol_TextDisabled], style.Colors[ImGuiCol_CheckMark], ImMax(hover_phase, check_phase));
+        outline.w *= 0.45f + 0.55f * ImMax(hover_phase, check_phase);
+        window->DrawList->AddRect(box.Min + ImVec2(.5f,.5f), box.Max - ImVec2(.5f,.5f), GetColorU32(outline), check_rounding);
+        if (check_phase > 0.0f)
+        {
+            const float grow = box.GetWidth() * 0.5f * (1.0f - (0.4f + 0.6f * check_phase));
+            window->DrawList->AddRectFilled(box.Min + ImVec2(grow, grow), box.Max - ImVec2(grow, grow), GetColorU32(ImGuiCol_CheckMark, check_phase), check_rounding);
+        }
+    }
+    ImU32 check_col = GetColorU32(ModernUI::Contrast(style.Colors[ImGuiCol_CheckMark]));
     bool mixed_value = (g.LastItemData.InFlags & ImGuiItemFlags_MixedValue) != 0;
     if (mixed_value)
     {
@@ -1142,10 +1241,15 @@ bool ImGui::Checkbox(const char* label, bool* v)
         ImVec2 pad(ImMax(1.0f, IM_FLOOR(square_sz / 3.6f)), ImMax(1.0f, IM_FLOOR(square_sz / 3.6f)));
         window->DrawList->AddRectFilled(check_bb.Min + pad, check_bb.Max - pad, check_col, style.FrameRounding);
     }
-    else if (*v)
+    else if (check_phase > 0.0f)
     {
-        const float pad = ImMax(1.0f, IM_FLOOR(square_sz / 6.0f));
-        RenderCheckMark(window->DrawList, check_bb.Min + ImVec2(pad, pad), check_col, square_sz - pad * 2.0f);
+        const ImVec2 p[3] = { check_bb.Min + ImVec2(square_sz * 0.28f, square_sz * 0.53f), check_bb.Min + ImVec2(square_sz * 0.44f, square_sz * 0.68f), check_bb.Min + ImVec2(square_sz * 0.74f, square_sz * 0.34f) };
+        const float first = ImSaturate(check_phase / 0.4f), second = ImSaturate((check_phase - 0.4f) / 0.6f);
+        window->DrawList->PathLineTo(p[0]);
+        window->DrawList->PathLineTo(ImLerp(p[0], p[1], first));
+        if (second > 0.0f)
+            window->DrawList->PathLineTo(ImLerp(p[1], p[2], second));
+        window->DrawList->PathStroke(check_col, 0, ImMax(1.5f, square_sz * 0.11f));
     }
 
     ImVec2 label_pos = ImVec2(check_bb.Max.x + style.ItemInnerSpacing.x, check_bb.Min.y + pad_y);
@@ -1237,12 +1341,14 @@ bool ImGui::RadioButton(const char* label, bool active)
         MarkItemEdited(id);
 
     RenderNavHighlight(total_bb, id);
-    window->DrawList->AddCircleFilled(center, radius, GetColorU32((held && hovered) ? ImGuiCol_FrameBgActive : hovered ? ImGuiCol_FrameBgHovered : ImGuiCol_FrameBg), 16);
-    if (active)
-    {
-        const float pad = ImMax(1.0f, IM_FLOOR(square_sz / 6.0f));
-        window->DrawList->AddCircleFilled(center, radius - pad, GetColorU32(ImGuiCol_CheckMark), 16);
-    }
+    const float active_phase = ModernUI::AnimateState(&window->StateStorage, id ^ 0x19C7E2D5u, active, 16.0f);
+    const float ring = ImMin(radius, g.FontSize * 0.5f);
+    window->DrawList->AddCircleFilled(center, ring, AnimatedFrame(id, hovered, held && hovered), 20);
+    ImVec4 ring_col = ModernUI::Mix(style.Colors[ImGuiCol_TextDisabled], style.Colors[ImGuiCol_CheckMark], active_phase);
+    ring_col.w *= 0.5f + 0.5f * active_phase;
+    window->DrawList->AddCircle(center, ring, GetColorU32(ring_col), 20, 1.0f + active_phase * 0.5f);
+    if (active_phase > 0.0f)
+        window->DrawList->AddCircleFilled(center, ring * 0.55f * active_phase, GetColorU32(ImGuiCol_CheckMark), 16);
 
     if (style.FrameBorderSize > 0.0f)
     {
@@ -1528,8 +1634,9 @@ bool ImGui::SplitterBehavior(const ImRect& bb, ImGuiID id, ImGuiAxis axis, float
     // Render at new position
     if (bg_col & IM_COL32_A_MASK)
         window->DrawList->AddRectFilled(bb_render.Min, bb_render.Max, bg_col, 0.0f);
-    const ImU32 col = GetColorU32(held ? ImGuiCol_SeparatorActive : (hovered && g.HoveredIdTimer >= hover_visibility_delay) ? ImGuiCol_SeparatorHovered : ImGuiCol_Separator);
-    window->DrawList->AddRectFilled(bb_render.Min, bb_render.Max, col, 0.0f);
+    const float over = ModernUI::AnimateState(&window->StateStorage, id ^ 0x51AD9C33u, held || (hovered && g.HoveredIdTimer >= hover_visibility_delay), 12.0f);
+    window->DrawList->AddRectFilled(bb_render.Min, bb_render.Max, GetColorU32(ModernUI::Mix(g.Style.Colors[ImGuiCol_Separator],
+        g.Style.Colors[held ? ImGuiCol_SeparatorActive : ImGuiCol_SeparatorHovered], over)), 0.0f);
 
     return held;
 }
@@ -1638,20 +1745,22 @@ bool ImGui::BeginCombo(const char* label, const char* preview_value, ImGuiComboF
     }
 
     // Render shape
-    const ImU32 frame_col = GetColorU32(hovered ? ImGuiCol_FrameBgHovered : ImGuiCol_FrameBg);
+    const ImU32 frame_col = AnimatedFrame(id, hovered, false);
     const float value_x2 = ImMax(bb.Min.x, bb.Max.x - arrow_size);
     RenderNavHighlight(bb, id);
     if (!(flags & ImGuiComboFlags_NoPreview))
-        window->DrawList->AddRectFilled(bb.Min, ImVec2(value_x2, bb.Max.y), frame_col, style.FrameRounding, (flags & ImGuiComboFlags_NoArrowButton) ? ImDrawFlags_RoundCornersAll : ImDrawFlags_RoundCornersLeft);
+        window->DrawList->AddRectFilled(bb.Min, bb.Max, frame_col, style.FrameRounding);
     if (!(flags & ImGuiComboFlags_NoArrowButton))
     {
-        ImU32 bg_col = GetColorU32((popup_open || hovered) ? ImGuiCol_ButtonHovered : ImGuiCol_Button);
-        ImU32 text_col = GetColorU32(ImGuiCol_Text);
-        window->DrawList->AddRectFilled(ImVec2(value_x2, bb.Min.y), bb.Max, bg_col, style.FrameRounding, (w <= arrow_size) ? ImDrawFlags_RoundCornersAll : ImDrawFlags_RoundCornersRight);
-        if (value_x2 + arrow_size - style.FramePadding.x <= bb.Max.x)
-            RenderArrow(window->DrawList, ImVec2(value_x2 + style.FramePadding.y, bb.Min.y + style.FramePadding.y), text_col, ImGuiDir_Down, 1.0f);
+        if (flags & ImGuiComboFlags_NoPreview)
+            window->DrawList->AddRectFilled(ImVec2(value_x2, bb.Min.y), bb.Max, frame_col, style.FrameRounding);
+        // The chevron turns over while the list is open
+        const float open_phase = ModernUI::AnimateState(&window->StateStorage, id ^ 0x6A90F3C1u, popup_open, 14.0f);
+        ModernUI::Chevron(window->DrawList, ImVec2((value_x2 + bb.Max.x) * 0.5f, (bb.Min.y + bb.Max.y) * 0.5f), g.FontSize * 0.24f, open_phase,
+            GetColorU32(ModernUI::Mix(style.Colors[ImGuiCol_TextDisabled], style.Colors[ImGuiCol_CheckMark], open_phase)));
     }
     RenderFrameBorder(bb.Min, bb.Max, style.FrameRounding);
+    RenderFocusOutline(window->DrawList, id, bb, popup_open, hovered);
 
     // Custom preview
     if (flags & ImGuiComboFlags_CustomPreview)
@@ -2397,9 +2506,10 @@ bool ImGui::DragScalar(const char* label, ImGuiDataType data_type, void* p_data,
     }
 
     // Draw frame
-    const ImU32 frame_col = GetColorU32(g.ActiveId == id ? ImGuiCol_FrameBgActive : hovered ? ImGuiCol_FrameBgHovered : ImGuiCol_FrameBg);
+    const ImU32 frame_col = AnimatedFrame(id, hovered, g.ActiveId == id);
     RenderNavHighlight(frame_bb, id);
     RenderFrame(frame_bb.Min, frame_bb.Max, frame_col, true, style.FrameRounding);
+    RenderFocusOutline(window->DrawList, id, frame_bb, g.ActiveId == id, hovered);
 
     // Drag behavior
     const bool value_changed = DragBehavior(id, data_type, p_data, v_speed, p_min, p_max, format, flags);
@@ -3004,7 +3114,7 @@ bool ImGui::SliderScalar(const char* label, ImGuiDataType data_type, void* p_dat
     }
 
     // Draw frame
-    const ImU32 frame_col = GetColorU32(g.ActiveId == id ? ImGuiCol_FrameBgActive : hovered ? ImGuiCol_FrameBgHovered : ImGuiCol_FrameBg);
+    const ImU32 frame_col = AnimatedFrame(id, hovered, g.ActiveId == id);
     RenderNavHighlight(frame_bb, id);
     RenderFrame(frame_bb.Min, frame_bb.Max, frame_col, true, g.Style.FrameRounding);
 
@@ -3014,9 +3124,25 @@ bool ImGui::SliderScalar(const char* label, ImGuiDataType data_type, void* p_dat
     if (value_changed)
         MarkItemEdited(id);
 
-    // Render grab
+    // Render the filled part and the grab. They glide to the value, the dragged grab follows the cursor exactly
     if (grab_bb.Max.x > grab_bb.Min.x)
-        window->DrawList->AddRectFilled(grab_bb.Min, grab_bb.Max, GetColorU32(g.ActiveId == id ? ImGuiCol_SliderGrabActive : ImGuiCol_SliderGrab), style.GrabRounding);
+    {
+        const bool dragged = g.ActiveId == id;
+        const float half = (grab_bb.Max.x - grab_bb.Min.x) * 0.5f;
+        float center = (grab_bb.Min.x + grab_bb.Max.x) * 0.5f - frame_bb.Min.x;
+        center = frame_bb.Min.x + ModernUI::Animate(&window->StateStorage, id ^ 0x46B2D7E9u, center, dragged ? 60.0f : 18.0f);
+        center = ImClamp(center, frame_bb.Min.x + half, ImMax(frame_bb.Min.x + half, frame_bb.Max.x - half));
+        ImVec4 fill = style.Colors[ImGuiCol_SliderGrab];
+        fill.w *= dragged ? 0.38f : 0.26f;
+        window->DrawList->PushClipRect(frame_bb.Min, ImVec2(center, frame_bb.Max.y), true);
+        window->DrawList->AddRectFilled(frame_bb.Min, frame_bb.Max, GetColorU32(fill), style.FrameRounding);
+        window->DrawList->PopClipRect();
+        const float over = ModernUI::AnimateState(&window->StateStorage, id ^ 0x3F0D6A11u, hovered || dragged);
+        const float bar = ImMax(1.5f, g.FontSize * 0.11f) * (1.0f + over * 0.45f), inset = frame_bb.GetHeight() * (0.2f - over * 0.08f);
+        window->DrawList->AddRectFilled(ImVec2(center - bar, frame_bb.Min.y + inset), ImVec2(center + bar, frame_bb.Max.y - inset),
+            GetColorU32(dragged ? ImGuiCol_SliderGrabActive : ImGuiCol_SliderGrab), bar);
+    }
+    RenderFocusOutline(window->DrawList, id, frame_bb, g.ActiveId == id, hovered);
 
     // Display value using user-provided display format so user can add prefix/suffix/decorations to the value.
     char value_buf[64];
@@ -3152,7 +3278,7 @@ bool ImGui::VSliderScalar(const char* label, const ImVec2& size, ImGuiDataType d
     }
 
     // Draw frame
-    const ImU32 frame_col = GetColorU32(g.ActiveId == id ? ImGuiCol_FrameBgActive : hovered ? ImGuiCol_FrameBgHovered : ImGuiCol_FrameBg);
+    const ImU32 frame_col = AnimatedFrame(id, hovered, g.ActiveId == id);
     RenderNavHighlight(frame_bb, id);
     RenderFrame(frame_bb.Min, frame_bb.Max, frame_col, true, g.Style.FrameRounding);
 
@@ -4598,7 +4724,8 @@ bool ImGui::InputTextEx(const char* label, const char* hint, char* buf, int buf_
     if (!is_multiline)
     {
         RenderNavHighlight(frame_bb, id);
-        RenderFrame(frame_bb.Min, frame_bb.Max, GetColorU32(ImGuiCol_FrameBg), true, style.FrameRounding);
+        RenderFrame(frame_bb.Min, frame_bb.Max, AnimatedFrame(id, hovered && g.ActiveId != id, false), true, style.FrameRounding);
+        RenderFocusOutline(window->DrawList, id, frame_bb, g.ActiveId == id, hovered);
     }
 
     const ImVec4 clip_rect(frame_bb.Min.x, frame_bb.Min.y, frame_bb.Min.x + inner_size.x, frame_bb.Min.y + inner_size.y); // Not using frame_bb.Max because we have adjusted size
@@ -6035,15 +6162,14 @@ bool ImGui::TreeNodeBehavior(ImGuiID id, ImGuiTreeNodeFlags flags, const char* l
     if (display_frame)
     {
         // Framed type
-        const ImU32 bg_col = GetColorU32((held && hovered) ? ImGuiCol_HeaderActive : hovered ? ImGuiCol_HeaderHovered : ImGuiCol_Header);
+        const ImU32 bg_col = AnimatedColor(id, hovered, held && hovered, ImGuiCol_Header, ImGuiCol_HeaderHovered, ImGuiCol_HeaderActive);
         RenderFrame(frame_bb.Min, frame_bb.Max, bg_col, true, style.FrameRounding);
         RenderNavHighlight(frame_bb, id, nav_highlight_flags);
         if (flags & ImGuiTreeNodeFlags_Bullet)
             RenderBullet(window->DrawList, ImVec2(text_pos.x - text_offset_x * 0.60f, text_pos.y + g.FontSize * 0.5f), text_col);
         else if (!is_leaf)
             {
-            if (ModernUI::ClassicCustomization(window->Name)) RenderArrow(window->DrawList, ImVec2(text_pos.x - text_offset_x + padding.x, text_pos.y), text_col, is_open ? ImGuiDir_Down : ImGuiDir_Right, 1.0f);
-            else ModernUI::Disclosure(window->DrawList, ImVec2(text_pos.x - text_offset_x + padding.x, text_pos.y), text_col, ModernUI::Animate(window->DC.StateStorage,id,is_open ? 1.f : 0.f), 1.0f);
+            ModernUI::Disclosure(window->DrawList, ImVec2(text_pos.x - text_offset_x + padding.x, text_pos.y), text_col, ModernUI::Animate(&window->StateStorage,id,is_open ? 1.f : 0.f), 1.0f);
         }
         else // Leaf without bullet, left-adjusted text
             text_pos.x -= text_offset_x;
@@ -6057,18 +6183,13 @@ bool ImGui::TreeNodeBehavior(ImGuiID id, ImGuiTreeNodeFlags flags, const char* l
     else
     {
         // Unframed typed for tree nodes
-        if (hovered || selected)
-        {
-            const ImU32 bg_col = GetColorU32((held && hovered) ? ImGuiCol_HeaderActive : hovered ? ImGuiCol_HeaderHovered : ImGuiCol_Header);
-            RenderFrame(frame_bb.Min, frame_bb.Max, bg_col, false);
-        }
+        RenderRow(window, id, frame_bb, hovered, held, selected, false);
         RenderNavHighlight(frame_bb, id, nav_highlight_flags);
         if (flags & ImGuiTreeNodeFlags_Bullet)
             RenderBullet(window->DrawList, ImVec2(text_pos.x - text_offset_x * 0.5f, text_pos.y + g.FontSize * 0.5f), text_col);
         else if (!is_leaf)
             {
-            if (ModernUI::ClassicCustomization(window->Name)) RenderArrow(window->DrawList, ImVec2(text_pos.x - text_offset_x + padding.x, text_pos.y + g.FontSize * 0.15f), text_col, is_open ? ImGuiDir_Down : ImGuiDir_Right, 0.70f);
-            else ModernUI::Disclosure(window->DrawList, ImVec2(text_pos.x - text_offset_x + padding.x, text_pos.y + g.FontSize * 0.15f), text_col, ModernUI::Animate(window->DC.StateStorage,id,is_open ? 1.f : 0.f), 0.70f);
+            ModernUI::Disclosure(window->DrawList, ImVec2(text_pos.x - text_offset_x + padding.x, text_pos.y + g.FontSize * 0.15f), text_col, ModernUI::Animate(&window->StateStorage,id,is_open ? 1.f : 0.f), 0.70f);
         }
         if (g.LogEnabled)
             LogSetNextTextDecoration(">", NULL);
@@ -6324,11 +6445,7 @@ bool ImGui::Selectable(const char* label, bool selected, ImGuiSelectableFlags fl
     // Render
     if (held && (flags & ImGuiSelectableFlags_DrawHoveredWhenHeld))
         hovered = true;
-    if (hovered || selected)
-    {
-        const ImU32 col = GetColorU32((held && hovered) ? ImGuiCol_HeaderActive : hovered ? ImGuiCol_HeaderHovered : ImGuiCol_Header);
-        RenderFrame(bb.Min, bb.Max, col, false, 0.0f);
-    }
+    RenderRow(window, id, bb, hovered, held, selected, window->DC.LayoutType != ImGuiLayoutType_Horizontal);
     RenderNavHighlight(bb, id, ImGuiNavHighlightFlags_TypeThin | ImGuiNavHighlightFlags_NoRounding);
 
     if (span_all_columns && window->DC.CurrentColumns)
@@ -6874,7 +6991,30 @@ bool ImGui::BeginMainMenuBar()
     g.NextWindowData.MenuBarOffsetMinVal = ImVec2(g.Style.DisplaySafeAreaPadding.x, ImMax(g.Style.DisplaySafeAreaPadding.y - g.Style.FramePadding.y, 0.0f));
     ImGuiWindowFlags window_flags = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_MenuBar;
     float height = GetFrameHeight();
-    bool is_open = BeginViewportSideBar("##MainMenuBar", viewport, ImGuiDir_Up, height, window_flags);
+    bool is_open;
+    if (g.IO.MainMenuHeight > 0.0f)
+    {
+        // SDK: menus share the row with the window caption
+        g.NextWindowData.MenuBarOffsetMinVal = ImVec2(0.0f, 0.0f);
+        ImGuiWindow* bar_window = FindWindowByName("##MainMenuBar");
+        if (bar_window == NULL || bar_window->BeginCount == 0)
+        {
+            SetNextWindowPos(g.IO.MainMenuPos);
+            SetNextWindowSize(ImVec2(ImMax(g.IO.MainMenuWidth, 32.0f), height));
+        }
+        SetNextWindowViewport(viewport->ID);
+        PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
+        PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+        PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+        PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(0, 0));
+        PushStyleColor(ImGuiCol_MenuBarBg, ImVec4(0, 0, 0, 0));
+        is_open = Begin("##MainMenuBar", NULL, window_flags | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
+            ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollWithMouse);
+        PopStyleColor();
+        PopStyleVar(4);
+    }
+    else
+        is_open = BeginViewportSideBar("##MainMenuBar", viewport, ImGuiDir_Up, height, window_flags);
     g.NextWindowData.MenuBarOffsetMinVal = ImVec2(0.0f, 0.0f);
 
     if (is_open)
@@ -6887,6 +7027,7 @@ bool ImGui::BeginMainMenuBar()
 void ImGui::EndMainMenuBar()
 {
     EndMenuBar();
+    GImGui->IO.MainMenuWidth = GImGui->CurrentWindow->DC.MenuBarOffset.x + GImGui->Style.ItemSpacing.x;
 
     // When the user has left the menu layer (typically: closed menus through activation of an item), we restore focus to the previous window
     // FIXME: With this strategy we won't be able to restore a NULL focus.
@@ -6985,16 +7126,29 @@ bool ImGui::BeginMenuEx(const char* label, const char* icon, bool enabled)
         // (In a typical menu window where all items are BeginMenu() or MenuItem() calls, extra_w will always be 0.0f.
         //  Only when they are other items sticking out we're going to add spacing, yet only register minimum width into the layout system.
         popup_pos = ImVec2(pos.x, pos.y - style.WindowPadding.y);
-        float icon_w = (icon && icon[0]) ? CalcTextSize(icon, NULL).x : 0.0f;
+        const char* path = (icon && icon[0]) ? nullptr : ModernUI::MenuIcon(label);
+        float icon_w = (icon && icon[0]) ? CalcTextSize(icon, NULL).x : path ? IM_FLOOR(g.FontSize * 1.3f) : 0.0f;
         float checkmark_w = IM_FLOOR(g.FontSize * 1.20f);
         float min_w = window->DC.MenuColumns.DeclColumns(icon_w, label_size.x, 0.0f, checkmark_w); // Feedback to next frame
         float extra_w = ImMax(0.0f, GetContentRegionAvail().x - min_w);
         ImVec2 text_pos(window->DC.CursorPos.x + offsets->OffsetLabel, window->DC.CursorPos.y + window->DC.CurrLineTextBaseOffset);
-        pressed = Selectable("", menu_is_open, selectable_flags | ImGuiSelectableFlags_SpanAvailWidth, ImVec2(min_w, 0.0f));
+        const float row_pad = IM_FLOOR(3.0f * g.IO.FontGlobalScale);
+        text_pos.y += row_pad;
+        pos.y += row_pad;
+        pressed = Selectable("", menu_is_open, selectable_flags | ImGuiSelectableFlags_SpanAvailWidth, ImVec2(min_w, label_size.y + row_pad * 2.0f));
         RenderText(text_pos, label);
-        if (icon_w > 0.0f)
+        if (path)
+            ModernUI::DrawPath(path, pos + ImVec2(offsets->OffsetIcon, 0.0f), g.FontSize, GetColorU32(ImGuiCol_TextDisabled), window->DrawList);
+        else if (icon_w > 0.0f)
             RenderText(pos + ImVec2(offsets->OffsetIcon, 0.0f), icon);
-        RenderArrow(window->DrawList, pos + ImVec2(offsets->OffsetMark + extra_w + g.FontSize * 0.30f, 0.0f), GetColorU32(ImGuiCol_Text), ImGuiDir_Right);
+        {
+            const ImVec2 c = pos + ImVec2(offsets->OffsetMark + extra_w + g.FontSize * 0.75f, g.FontSize * 0.5f);
+            const float s = g.FontSize * 0.22f;
+            window->DrawList->PathLineTo(c + ImVec2(-s * 0.5f, -s));
+            window->DrawList->PathLineTo(c + ImVec2(s * 0.5f, 0.0f));
+            window->DrawList->PathLineTo(c + ImVec2(-s * 0.5f, s));
+            window->DrawList->PathStroke(GetColorU32(ImGuiCol_TextDisabled), 0, 1.5f);
+        }
     }
     if (!enabled)
         EndDisabled();
@@ -7161,14 +7315,19 @@ bool ImGui::MenuItemEx(const char* label, const char* icon, const char* shortcut
         // Menu item inside a vertical menu
         // (In a typical menu window where all items are BeginMenu() or MenuItem() calls, extra_w will always be 0.0f.
         //  Only when they are other items sticking out we're going to add spacing, yet only register minimum width into the layout system.
-        float icon_w = (icon && icon[0]) ? CalcTextSize(icon, NULL).x : 0.0f;
+        const char* path = (icon && icon[0]) ? nullptr : ModernUI::MenuIcon(label);
+        float icon_w = (icon && icon[0]) ? CalcTextSize(icon, NULL).x : path ? IM_FLOOR(g.FontSize * 1.3f) : 0.0f;
         float shortcut_w = (shortcut && shortcut[0]) ? CalcTextSize(shortcut, NULL).x : 0.0f;
         float checkmark_w = IM_FLOOR(g.FontSize * 1.20f);
         float min_w = window->DC.MenuColumns.DeclColumns(icon_w, label_size.x, shortcut_w, checkmark_w); // Feedback for next frame
         float stretch_w = ImMax(0.0f, GetContentRegionAvail().x - min_w);
-        pressed = Selectable("", false, selectable_flags | ImGuiSelectableFlags_SpanAvailWidth, ImVec2(min_w, 0.0f));
+        const float row_pad = IM_FLOOR(3.0f * g.IO.FontGlobalScale);
+        pressed = Selectable("", false, selectable_flags | ImGuiSelectableFlags_SpanAvailWidth, ImVec2(min_w, label_size.y + row_pad * 2.0f));
+        pos.y += row_pad;
         RenderText(pos + ImVec2(offsets->OffsetLabel, 0.0f), label);
-        if (icon_w > 0.0f)
+        if (path)
+            ModernUI::DrawPath(path, pos + ImVec2(offsets->OffsetIcon, 0.0f), g.FontSize, GetColorU32(ImGuiCol_TextDisabled), window->DrawList);
+        else if (icon_w > 0.0f)
             RenderText(pos + ImVec2(offsets->OffsetIcon, 0.0f), icon);
         if (shortcut_w > 0.0f)
         {
@@ -7177,7 +7336,7 @@ bool ImGui::MenuItemEx(const char* label, const char* icon, const char* shortcut
             PopStyleColor();
         }
         if (selected)
-            RenderCheckMark(window->DrawList, pos + ImVec2(offsets->OffsetMark + stretch_w + g.FontSize * 0.40f, g.FontSize * 0.134f * 0.5f), GetColorU32(ImGuiCol_Text), g.FontSize  * 0.866f);
+            RenderCheckMark(window->DrawList, pos + ImVec2(offsets->OffsetMark + stretch_w + g.FontSize * 0.40f, g.FontSize * 0.134f * 0.5f), GetColorU32(ImGuiCol_CheckMark), g.FontSize  * 0.866f);
     }
     IMGUI_TEST_ENGINE_ITEM_INFO(g.LastItemData.ID, label, g.LastItemData.StatusFlags | ImGuiItemStatusFlags_Checkable | (selected ? ImGuiItemStatusFlags_Checked : 0));
     if (!enabled)
@@ -8261,8 +8420,25 @@ bool    ImGui::TabItemEx(ImGuiTabBar* tab_bar, const char* label, bool* p_open, 
 
     // Render tab shape
     ImDrawList* display_draw_list = window->DrawList;
-    const ImU32 tab_col = GetColorU32((held || hovered) ? ImGuiCol_TabHovered : tab_contents_visible ? (tab_bar_focused ? ImGuiCol_TabActive : ImGuiCol_TabUnfocusedActive) : (tab_bar_focused ? ImGuiCol_Tab : ImGuiCol_TabUnfocused));
-    TabItemBackground(display_draw_list, bb, flags, tab_col);
+    {
+        // SDK: flat tabs, the visible one is raised and underlined with the accent color
+        const float over = ModernUI::AnimateState(&window->StateStorage, id ^ 0x51AD9C33u, held || hovered);
+        const float shown = ModernUI::AnimateState(&window->StateStorage, id ^ 0x19C7E2D5u, tab_contents_visible, 14.0f);
+        const float focus = ModernUI::AnimateState(&window->StateStorage, id ^ 0x77E10B29u, tab_contents_visible && tab_bar_focused, 10.0f);
+        ImVec4 rest = style.Colors[ImGuiCol_Tab];
+        rest.w *= is_tab_button ? 1.0f : 0.35f;
+        ImVec4 tab_col = ModernUI::Mix(rest, style.Colors[ImGuiCol_TabUnfocusedActive], shown);
+        tab_col = ModernUI::Mix(tab_col, style.Colors[ImGuiCol_TabActive], focus);
+        tab_col = ModernUI::Mix(tab_col, style.Colors[ImGuiCol_TabHovered], over * (1.0f - focus));
+        TabItemBackground(display_draw_list, bb, flags, GetColorU32(tab_col));
+        if (shown > 0.0f && !is_tab_button)
+        {
+            const float scale = g.IO.FontGlobalScale, width = bb.GetWidth() * (0.25f + 0.5f * shown), center = (bb.Min.x + bb.Max.x) * 0.5f;
+            ImVec4 line = ModernUI::Mix(style.Colors[ImGuiCol_TextDisabled], style.Colors[ImGuiCol_CheckMark], focus);
+            line.w *= shown * (0.45f + 0.55f * focus);
+            display_draw_list->AddRectFilled(ImVec2(center - width * 0.5f, bb.Max.y - 2.5f * scale), ImVec2(center + width * 0.5f, bb.Max.y - 0.5f * scale), GetColorU32(line), 1.0f * scale);
+        }
+    }
     RenderNavHighlight(bb, id);
 
     // Select with right mouse button. This is so the common idiom for context menu automatically highlight the current widget.
@@ -8340,7 +8516,7 @@ ImVec2 ImGui::TabItemCalcSize(const char* label, bool has_close_button)
 {
     ImGuiContext& g = *GImGui;
     ImVec2 label_size = CalcTextSize(label, NULL, true);
-    if (!ModernUI::ClassicCustomization(g.CurrentWindow->Name) && ModernUI::CaptionIcon(label,true)) label_size.x += g.FontSize + 4.f;
+    if (ModernUI::CaptionIcon(label,true)) label_size.x += g.FontSize + 4.f;
     ImVec2 size = ImVec2(label_size.x + g.Style.FramePadding.x, label_size.y + g.Style.FramePadding.y * 2.0f);
     if (has_close_button)
         size.x += g.Style.FramePadding.x + (g.Style.ItemInnerSpacing.x + g.FontSize); // We use Y intentionally to fit the close button circle.
@@ -8359,6 +8535,11 @@ void ImGui::TabItemBackground(ImDrawList* draw_list, const ImRect& bb, ImGuiTabI
     const float rounding = ImMax(0.0f, ImMin((flags & ImGuiTabItemFlags_Button) ? g.Style.FrameRounding : g.Style.TabRounding, width * 0.5f - 1.0f));
     const float y1 = bb.Min.y + 1.0f;
     const float y2 = bb.Max.y + ((flags & ImGuiTabItemFlags_Preview) ? 0.0f : -1.0f);
+    if (flags & ImGuiTabItemFlags_Button)
+    {
+        draw_list->AddRectFilled(ImVec2(bb.Min.x, y1), ImVec2(bb.Max.x, y2), col, rounding);
+        return;
+    }
     draw_list->PathLineTo(ImVec2(bb.Min.x, y2));
     draw_list->PathArcToFast(ImVec2(bb.Min.x + rounding, y1 + rounding), rounding, 6, 9);
     draw_list->PathArcToFast(ImVec2(bb.Max.x - rounding, y1 + rounding), rounding, 9, 12);
@@ -8389,14 +8570,6 @@ void ImGui::TabItemLabelAndCloseButton(ImDrawList* draw_list, const ImRect& bb, 
     if (bb.GetWidth() <= 1.0f)
         return;
 
-    const bool customization = ModernUI::ClassicCustomization(g.CurrentWindow->Name);
-    if (customization && !close_button_id && !(flags & ImGuiTabItemFlags_UnsavedDocument))
-    {
-        RenderTextClippedEx(draw_list, bb.Min, bb.Max, label, FindRenderedTextEnd(label),
-            &label_size, ImVec2(0.5f, 0.5f), &bb);
-        return;
-    }
-
     // In Style V2 we'll have full override of all colors per state (e.g. focused, selected)
     // But right now if you want to alter text color of tabs this is what you need to do.
 #if 0
@@ -8407,12 +8580,12 @@ void ImGui::TabItemLabelAndCloseButton(ImDrawList* draw_list, const ImRect& bb, 
 
     // Render text label (with clipping + alpha gradient) + unsaved marker
     ImRect text_pixel_clip_bb(bb.Min.x + frame_padding.x, bb.Min.y + frame_padding.y, bb.Max.x - frame_padding.x, bb.Max.y);
-    if (const char* icon = customization ? nullptr : ModernUI::CaptionIcon(label,true))
+    if (const char* icon = ModernUI::CaptionIcon(label,true))
     {
         if (text_pixel_clip_bb.GetWidth() > g.FontSize+4.f)
         {
             draw_list->PushClipRect(text_pixel_clip_bb.Min,text_pixel_clip_bb.Max,true);
-            ModernUI::DrawPath(icon,text_pixel_clip_bb.Min,g.FontSize,GetColorU32(ImGuiCol_TextDisabled),draw_list);
+            ModernUI::DrawPath(icon,text_pixel_clip_bb.Min,g.FontSize,GetColorU32(is_contents_visible ? ImGuiCol_CheckMark : ImGuiCol_TextDisabled),draw_list);
             draw_list->PopClipRect();
             text_pixel_clip_bb.Min.x += g.FontSize+4.f;
         }
