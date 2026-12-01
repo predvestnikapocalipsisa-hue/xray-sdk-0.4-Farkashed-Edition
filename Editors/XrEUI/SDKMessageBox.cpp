@@ -125,6 +125,9 @@ namespace
         {
             ImGuiContext* saved = ImGui::GetCurrentContext();
             ImGui::SetCurrentContext(dialog->context);
+            // The window can open under a cursor which does not move: a click brings its own position
+            if (message == WM_LBUTTONDOWN || message == WM_LBUTTONUP || message == WM_LBUTTONDBLCLK)
+                ImGui::GetIO().AddMousePosEvent(float(static_cast<short>(LOWORD(l))), float(static_cast<short>(HIWORD(l))));
             const LRESULT handled = ImGui_ImplWin32_WndProcHandler(window, message, w, l);
             ImGui::SetCurrentContext(saved);
             if (handled) return handled;
@@ -206,6 +209,13 @@ namespace
     };
     std::unique_ptr<Sound> soundPreview;
 
+    // Everything after the opaque panel keeps the alpha of the window
+    void OpaquePart(const ImDrawList*, const ImDrawCmd* command)
+    {
+        static_cast<IDirect3DDevice9*>(command->UserCallbackData)->SetRenderState(D3DRS_COLORWRITEENABLE,
+            D3DCOLORWRITEENABLE_RED | D3DCOLORWRITEENABLE_GREEN | D3DCOLORWRITEENABLE_BLUE);
+    }
+
     int ShowDialog(const Request& request)
     {
         ImGuiContext* saved = ImGui::GetCurrentContext();
@@ -256,7 +266,7 @@ namespace
         ImGuiIO& io = ImGui::GetIO();
         io.IniFilename = nullptr;
         io.LogFilename = nullptr;
-        io.ConfigFlags = ImGuiConfigFlags_NavEnableKeyboard;
+        // Keys are handled below: ImGui navigation would switch off the mouse until it moves
         Sound sound;
         // The supplied MP3 and the same SDK font come from the portable asset DLL.
         sound.Prepare();
@@ -389,6 +399,7 @@ namespace
         const ImVec4 themeAccent = look.Colors[ImGuiCol_CheckMark];
         const ImVec4 accent = icon == MB_ICONERROR ? ImVec4(.95f, .29f, .32f, 1) : icon == MB_ICONWARNING ? ImVec4(1, .70f, .22f, 1) : themeAccent;
         float copied = 0.f;
+        int chosen = -1, held = -1; // button chosen with keys, button under the pressed mouse
         while (true)
         {
             MSG message;
@@ -443,6 +454,7 @@ namespace
             draw->AddRectFilled(min, max, SDKBackdrop::Color(base), rounding);
             // ---- live background
             const SDKBackdrop::Shape shape = { min, max, rounding };
+            draw->AddCallback(&OpaquePart, device);
             const float breath = motion ? .5f + .5f * std::sin(time * 1.7f) : .5f;
             const ImVec2 center(min.x + padding + plate * .5f, min.y + 20.f * scale + plate * .5f);
             SDKBackdrop::Glow(draw, center, (150.f + 24.f * breath) * scale, accent, .20f + .06f * breath, &shape);
@@ -489,22 +501,36 @@ namespace
             draw->AddLine(ImVec2(min.x, footerY), ImVec2(max.x, footerY), SDKBackdrop::Color(ink, .08f));
             const float buttonHeight = 34.f * scale;
             float x = max.x - padding + 8.f * scale - buttonsWidth;
+            const int count = static_cast<int>(buttons.size());
+            if (!dialog.closing)
+            {
+                const bool back = ImGui::IsKeyPressed(ImGuiKey_LeftArrow) || (io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_Tab));
+                const bool forward = ImGui::IsKeyPressed(ImGuiKey_RightArrow) || (!io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_Tab));
+                if (back || forward)
+                    chosen = chosen < 0 ? defaultButton : (chosen + (forward ? 1 : count - 1)) % count;
+                if (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false))
+                    dialog.Close(buttons[chosen < 0 ? defaultButton : chosen]);
+                if (chosen >= 0 && ImGui::IsKeyPressed(ImGuiKey_Space, false))
+                    dialog.Close(buttons[chosen]);
+            }
             for (size_t i = 0; i < buttons.size(); ++i)
             {
                 const int id = buttons[i];
                 const bool primary = static_cast<int>(i) == defaultButton;
                 ImGui::PushID(id);
-                ImGui::SetCursorScreenPos(ImVec2(x, footerY + (footer - buttonHeight) * .5f));
-                if (first && primary) ImGui::SetKeyboardFocusHere();
-                const bool clicked = ImGui::InvisibleButton("answer", ImVec2(buttonWidths[i], buttonHeight));
-                const bool focused = ImGui::IsItemFocused();
-                const bool focusedEnter = focused &&
-                    (ImGui::IsKeyPressed(ImGuiKey_Enter) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter));
-                ImGuiStorage* storage = ImGui::GetStateStorage();
-                const float over = ModernUI::AnimateState(storage, ImGui::GetID("over"), ImGui::IsItemHovered());
-                const float down = ModernUI::AnimateState(storage, ImGui::GetID("down"), ImGui::IsItemActive(), 26.f);
-                const float ring = ModernUI::AnimateState(storage, ImGui::GetID("ring"), focused, 14.f);
                 const ImVec2 p(x, footerY + (footer - buttonHeight) * .5f), end(p.x + buttonWidths[i], p.y + buttonHeight);
+                const bool hovered = io.MousePos.x >= p.x && io.MousePos.y >= p.y && io.MousePos.x < end.x && io.MousePos.y < end.y;
+                bool clicked = false;
+                if (ImGui::IsMouseClicked(0) && hovered) held = static_cast<int>(i);
+                if (ImGui::IsMouseReleased(0) && held == static_cast<int>(i))
+                {
+                    clicked = hovered;
+                    held = -1;
+                }
+                ImGuiStorage* storage = ImGui::GetStateStorage();
+                const float over = ModernUI::AnimateState(storage, ImGui::GetID("over"), hovered);
+                const float down = ModernUI::AnimateState(storage, ImGui::GetID("down"), held == static_cast<int>(i), 26.f);
+                const float ring = ModernUI::AnimateState(storage, ImGui::GetID("ring"), chosen == static_cast<int>(i), 14.f);
                 const float sink = down * scale, corner = 9.f * scale;
                 const ImVec2 a(p.x + sink, p.y + sink), b(end.x - sink, end.y - sink);
                 ImVec4 fill = SDKBackdrop::Mix(base, ink, .09f + .08f * over), caption = ink;
@@ -521,7 +547,7 @@ namespace
                     draw->AddRect(ImVec2(p.x - 3.f * scale, p.y - 3.f * scale), ImVec2(end.x + 3.f * scale, end.y + 3.f * scale), SDKBackdrop::Color(themeAccent, ring * .55f), corner + 3.f * scale, 0, 1.5f * scale);
                 const ImVec2 captionSize = font->CalcTextSizeA(size, FLT_MAX, 0.f, captions[i].c_str());
                 draw->AddText(font, size, ImVec2(std::floor((p.x + end.x - captionSize.x) * .5f), std::floor((p.y + end.y - captionSize.y) * .5f)), SDKBackdrop::Color(caption), captions[i].c_str());
-                if (clicked || focusedEnter) dialog.Close(id);
+                if (clicked && !dialog.closing) dialog.Close(id);
                 ImGui::PopID();
                 x += buttonWidths[i] + 8.f * scale;
             }
@@ -556,6 +582,7 @@ namespace
             device->Clear(0, nullptr, D3DCLEAR_TARGET, 0, 1.0f, 0);
             if (SUCCEEDED(device->BeginScene()))
             {
+                device->SetRenderState(D3DRS_COLORWRITEENABLE, 0xF);
                 ImGui_ImplDX9_RenderDrawData(data);
                 device->EndScene();
             }

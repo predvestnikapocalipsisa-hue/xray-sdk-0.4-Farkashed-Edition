@@ -41,6 +41,9 @@ namespace
     struct Vertex { float x, y, z; DWORD color; float u, v; };
     const DWORD vertexFormat = D3DFVF_XYZ | D3DFVF_DIFFUSE | D3DFVF_TEX1;
 
+    // Marks the part of the picture over the opaque panel, it does not change the alpha of the window
+    void OpaquePart(const ImDrawList*, const ImDrawCmd*) {}
+
     LRESULT CALLBACK LoadingProc(HWND window, UINT message, WPARAM w, LPARAM l)
     {
         if (message == WM_ERASEBKGND) return 1;
@@ -319,6 +322,7 @@ struct SDKLoading::State
         ImVec4 base = bg;
         base.w = 1.f;
         draw.AddRectFilled(min, max, Color(base), rounding);
+        draw.AddCallback(&OpaquePart, nullptr);
         // Light moving slowly behind the logo
         const SDKBackdrop::Shape shape = { min, max, rounding };
         const ImVec2 light(min.x + w * (.5f + .18f * std::sin(t * .5f)), min.y + (120.f + 22.f * std::cos(t * .37f)) * s);
@@ -414,6 +418,7 @@ struct SDKLoading::State
             {D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA}, {D3DRS_SEPARATEALPHABLENDENABLE, TRUE}, {D3DRS_BLENDOPALPHA, D3DBLENDOP_ADD},
             {D3DRS_SRCBLENDALPHA, D3DBLEND_ONE}, {D3DRS_DESTBLENDALPHA, D3DBLEND_INVSRCALPHA}, {D3DRS_SCISSORTESTENABLE, TRUE}};
         for (const auto& state : states) device->SetRenderState(state.state, state.value);
+        device->SetRenderState(D3DRS_COLORWRITEENABLE, 0xF);
         device->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_MODULATE);
         device->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_TEXTURE);
         device->SetTextureStageState(0, D3DTSS_COLORARG2, D3DTA_DIFFUSE);
@@ -431,7 +436,12 @@ struct SDKLoading::State
         device->SetTransform(D3DTS_PROJECTION, &projection);
         for (const ImDrawCmd& command : draw.CmdBuffer)
         {
-            if (!command.ElemCount || command.UserCallback) continue;
+            if (command.UserCallback)
+            {
+                device->SetRenderState(D3DRS_COLORWRITEENABLE, D3DCOLORWRITEENABLE_RED | D3DCOLORWRITEENABLE_GREEN | D3DCOLORWRITEENABLE_BLUE);
+                continue;
+            }
+            if (!command.ElemCount) continue;
             const RECT clip = { LONG(center.x + (command.ClipRect.x - center.x) * grow), LONG(center.y + (command.ClipRect.y - center.y) * grow),
                 LONG(center.x + (command.ClipRect.z - center.x) * grow + 1.f), LONG(center.y + (command.ClipRect.w - center.y) * grow + 1.f) };
             if (clip.right <= clip.left || clip.bottom <= clip.top) continue;
