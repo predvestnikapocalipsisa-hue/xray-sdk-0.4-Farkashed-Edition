@@ -12,7 +12,7 @@ CGizmo Gizmo;
 extern void SetTransformInProgress(bool on);
 
 static const ImVec4 AxisColors[3] = {ImVec4(0.96f, 0.31f, 0.36f, 1.f), ImVec4(0.49f, 0.84f, 0.29f, 1.f), ImVec4(0.27f, 0.57f, 0.99f, 1.f)};
-static const char *AxisNames[3] = {"X", "Y", "Z"};
+static const char *AxisNames[3] = {"X", "Y", "Z"}, *AxisTitles[3] = {"X ", "Y ", "Z "};
 static const float RingOuter = 1.22f;  // ring of the view
 static const float DiscRadius = 0.13f; // in the middle
 static const float ConeLength = 0.24f;
@@ -1223,7 +1223,7 @@ void CGizmo::DrawReadout(ImDrawList *draw)
 	else if (m_Drag <= hRotateFree)
 	{
 		const bool axis = m_Drag <= hRotateZ;
-		_snprintf_s(add(axis ? AxisColors[m_Drag - hRotateX] : ink), size, _TRUNCATE, "%s%+.1f\xC2\xB0", axis ? AxisNames[m_Drag - hRotateX] : "", rad2deg(m_Angle));
+		_snprintf_s(add(axis ? AxisColors[m_Drag - hRotateX] : ink), size, _TRUNCATE, "%s%+.1f\xC2\xB0", axis ? AxisTitles[m_Drag - hRotateX] : "", rad2deg(m_Angle));
 	}
 	else if (m_Drag == hScaleAll)
 		_snprintf_s(add(ink), size, _TRUNCATE, "x %.3f", m_Factor.x);
