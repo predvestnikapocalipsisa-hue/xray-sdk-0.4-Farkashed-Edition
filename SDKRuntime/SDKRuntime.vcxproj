@@ -16,7 +16,7 @@
   <ImportGroup Label="PropertySheets"><Import Project="..\Default.props" /></ImportGroup>
   <ItemDefinitionGroup><ClCompile><PrecompiledHeader>NotUsing</PrecompiledHeader><PreprocessorDefinitions>WIN32_LEAN_AND_MEAN;NOMINMAX;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile><Link>
     <ModuleDefinitionFile>SDKRuntime.def</ModuleDefinitionFile>
-    <AdditionalDependencies>d3d9.lib;d3dx9.lib;dxerr.lib;vfw32.lib;winmm.lib;dxguid.lib;dinput8.lib;rpcrt4.lib;FreeImage.lib;nvtt.lib;discord-rpc.lib;imm32.lib;dwmapi.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    <AdditionalDependencies>setupapi.lib;d3d9.lib;d3dx9.lib;dxerr.lib;vfw32.lib;winmm.lib;dxguid.lib;dinput8.lib;rpcrt4.lib;FreeImage.lib;nvtt.lib;discord-rpc.lib;imm32.lib;dwmapi.lib;%(AdditionalDependencies)</AdditionalDependencies>
     <AdditionalLibraryDirectories>$(SolutionDir)External\discord\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     <AdditionalOptions>/WHOLEARCHIVE:Luabind.lib /WHOLEARCHIVE:XrCPU_Pipe.lib /WHOLEARCHIVE:XrAPI.lib /WHOLEARCHIVE:XrCore.lib /WHOLEARCHIVE:XrCDB.lib /WHOLEARCHIVE:XrParticles.lib /WHOLEARCHIVE:XrPhysics.lib /WHOLEARCHIVE:XrSound.lib /WHOLEARCHIVE:XrXMLParser.lib /WHOLEARCHIVE:XrECore.lib /WHOLEARCHIVE:XrEProps.lib /WHOLEARCHIVE:XrEUI.lib /WHOLEARCHIVE:XrETools.lib /WHOLEARCHIVE:XrDXT.lib /WHOLEARCHIVE:XrSE_Factory.lib %(AdditionalOptions)</AdditionalOptions>
     <AdditionalDependencies Condition="'$(Platform)'=='Win32'">legacy_stdio_definitions.lib;%(AdditionalDependencies)</AdditionalDependencies>
@@ -41,6 +41,7 @@
     <ProjectReference Include="..\XrCPU_Pipe\XrCPU_Pipe.vcxproj"><Project>{E671B0D4-52F0-471B-90B4-8317946C3C26}</Project><LinkLibraryDependencies>true</LinkLibraryDependencies></ProjectReference>
     <ProjectReference Include="..\Editors\FreeMagic\FreeMagic.vcxproj"><Project>{DCC5B76D-BE13-4D1F-BE14-75D0FA678340}</Project><LinkLibraryDependencies>true</LinkLibraryDependencies></ProjectReference>
     <ProjectReference Include="..\Editors\XrQSlim\XrQSlim.vcxproj"><Project>{F4CD3B2B-16E4-47EF-80A9-B7D20DFC3713}</Project><LinkLibraryDependencies>true</LinkLibraryDependencies></ProjectReference>
+    <ProjectReference Include="..\External\DXVK\DXVK.vcxproj"><Project>{5D6B0B1E-6E0B-4C57-9B52-0E3D1C9A7D32}</Project><LinkLibraryDependencies>true</LinkLibraryDependencies></ProjectReference>
     <ProjectReference Include="..\External\Ode\Ode.vcxproj"><Project>{EB58439B-1F16-4E81-B0B3-1E1E95AD4901}</Project><LinkLibraryDependencies>true</LinkLibraryDependencies></ProjectReference>
     <ProjectReference Include="..\External\Ogg\Ogg.vcxproj"><Project>{490C4173-E321-4E03-8E09-0475D7B91307}</Project><LinkLibraryDependencies>true</LinkLibraryDependencies></ProjectReference>
     <ProjectReference Include="..\External\Vorbis\Vorbis.vcxproj"><Project>{AC3D4F35-0E39-47F7-AEB7-552811A90A07}</Project><LinkLibraryDependencies>true</LinkLibraryDependencies></ProjectReference>

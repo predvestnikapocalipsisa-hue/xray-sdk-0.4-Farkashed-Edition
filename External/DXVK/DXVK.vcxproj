@@ -1,0 +1,540 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|Win32"><Configuration>Debug</Configuration><Platform>Win32</Platform></ProjectConfiguration>
+    <ProjectConfiguration Include="Debug|x64"><Configuration>Debug</Configuration><Platform>x64</Platform></ProjectConfiguration>
+    <ProjectConfiguration Include="Development|Win32"><Configuration>Development</Configuration><Platform>Win32</Platform></ProjectConfiguration>
+    <ProjectConfiguration Include="Development|x64"><Configuration>Development</Configuration><Platform>x64</Platform></ProjectConfiguration>
+    <ProjectConfiguration Include="Release|Win32"><Configuration>Release</Configuration><Platform>Win32</Platform></ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64"><Configuration>Release</Configuration><Platform>x64</Platform></ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals"><ProjectGuid>{5D6B0B1E-6E0B-4C57-9B52-0E3D1C9A7D32}</ProjectGuid><RootNamespace>DXVK</RootNamespace><ProjectName>DXVK</ProjectName><WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion></PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration"><ConfigurationType>StaticLibrary</ConfigurationType><PlatformToolset>v142</PlatformToolset><PlatformToolset Condition="'$(Configuration)|$(Platform)'=='Release|x64'">v145</PlatformToolset><UseDebugLibraries Condition="'$(Configuration)'=='Debug'">true</UseDebugLibraries><UseDebugLibraries Condition="'$(Configuration)'!='Debug'">false</UseDebugLibraries></PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <PropertyGroup><SolutionDir Condition="'$(SolutionDir)'=='' Or '$(SolutionDir)'=='*Undefined*'">$(MSBuildThisFileDirectory)..\..\</SolutionDir></PropertyGroup>
+  <ImportGroup Label="PropertySheets"><Import Project="..\..\Default.props" /></ImportGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <ConformanceMode>true</ConformanceMode>
+      <AdditionalOptions>/utf-8 /Zc:__cplusplus /Gw %(AdditionalOptions)</AdditionalOptions>
+      <!-- The legacy DirectX SDK headers in External\DirectX must not shadow the Windows SDK here. -->
+      <AdditionalIncludeDirectories>$(ProjectDir)generated;$(ProjectDir)src\util;$(ProjectDir)include;$(ProjectDir)include\vulkan\include;$(ProjectDir)include\spirv\include;$(ProjectDir)subprojects\dxbc-spirv;$(ProjectDir)subprojects\libdisplay-info\include</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>_SECURE_SCL=0;_ITERATOR_DEBUG_LEVEL=0;_CRT_SECURE_NO_WARNINGS</PreprocessorDefinitions>
+      <PreprocessorDefinitions Condition="'$(Configuration)'!='Debug'">NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <Optimization Condition="'$(Configuration)'=='Debug'">Disabled</Optimization>
+      <Optimization Condition="'$(Configuration)'!='Debug'">MaxSpeed</Optimization>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <DebugInformationFormat>OldStyle</DebugInformationFormat>
+      <!-- Several directories contain files with equal names. -->
+      <ObjectFileName>$(IntDir)%(RelativeDir)</ObjectFileName>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="generated\pnp-id-table.c"><PreprocessorDefinitions>_POSIX_C_SOURCE=200809L;static_array=;ssize_t=ptrdiff_t;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\d3d9\d3d9_adapter.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\d3d9\d3d9_annotation.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\d3d9\d3d9_bridge.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\d3d9\d3d9_buffer.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\d3d9\d3d9_common_buffer.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\d3d9\d3d9_common_texture.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\d3d9\d3d9_constant_buffer.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\d3d9\d3d9_constant_copy.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\d3d9\d3d9_cursor.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\d3d9\d3d9_device.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\d3d9\d3d9_fixed_function.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\d3d9\d3d9_format.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\d3d9\d3d9_format_helpers.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\d3d9\d3d9_hud.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\d3d9\d3d9_initializer.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\d3d9\d3d9_interface.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\d3d9\d3d9_interop.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\d3d9\d3d9_monitor.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\d3d9\d3d9_names.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\d3d9\d3d9_on_12.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\d3d9\d3d9_options.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\d3d9\d3d9_query.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\d3d9\d3d9_shader.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\d3d9\d3d9_shader_analysis.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\d3d9\d3d9_shader_validator.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\d3d9\d3d9_state.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\d3d9\d3d9_stateblock.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\d3d9\d3d9_surface.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\d3d9\d3d9_swapchain.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\d3d9\d3d9_swvp_emu.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\d3d9\d3d9_texture.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\d3d9\d3d9_util.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\d3d9\d3d9_vertex_declaration.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\d3d9\d3d9_volume.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\d3d9\d3d9_window.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\dxvk\dxvk_access.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\dxvk\dxvk_adapter.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\dxvk\dxvk_allocator.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\dxvk\dxvk_barrier.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\dxvk\dxvk_buffer.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\dxvk\dxvk_cmdlist.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\dxvk\dxvk_compute.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\dxvk\dxvk_constant_state.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\dxvk\dxvk_context.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\dxvk\dxvk_cs.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\dxvk\dxvk_descriptor_heap.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\dxvk\dxvk_descriptor_info.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\dxvk\dxvk_descriptor_pool.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\dxvk\dxvk_descriptor_worker.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\dxvk\dxvk_device.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\dxvk\dxvk_device_filter.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\dxvk\dxvk_device_info.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\dxvk\dxvk_fence.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\dxvk\dxvk_format.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\dxvk\dxvk_framebuffer.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\dxvk\dxvk_gpu_event.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\dxvk\dxvk_gpu_query.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\dxvk\dxvk_graphics.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\dxvk\dxvk_hang.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\dxvk\dxvk_image.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\dxvk\dxvk_implicit_resolve.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\dxvk\dxvk_instance.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\dxvk\dxvk_memory.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\dxvk\dxvk_meta_blit.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\dxvk\dxvk_meta_clear.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\dxvk\dxvk_meta_copy.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\dxvk\dxvk_meta_mipgen.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\dxvk\dxvk_meta_resolve.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\dxvk\dxvk_openvr.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\dxvk\dxvk_openxr.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\dxvk\dxvk_options.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\dxvk\dxvk_pipelayout.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\dxvk\dxvk_pipemanager.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\dxvk\dxvk_platform_exts.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\dxvk\dxvk_presenter.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\dxvk\dxvk_queue.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\dxvk\dxvk_sampler.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\dxvk\dxvk_shader.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\dxvk\dxvk_shader_builtin.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\dxvk\dxvk_shader_cache.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\dxvk\dxvk_shader_io.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\dxvk\dxvk_shader_ir.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\dxvk\dxvk_shader_key.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\dxvk\dxvk_shader_spirv.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\dxvk\dxvk_signal.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\dxvk\dxvk_sparse.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\dxvk\dxvk_staging.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\dxvk\dxvk_stats.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\dxvk\dxvk_swapchain_blitter.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\dxvk\dxvk_unbound.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\dxvk\dxvk_util.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\dxvk\hud\dxvk_hud.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\dxvk\hud\dxvk_hud_font.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\dxvk\hud\dxvk_hud_item.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\dxvk\hud\dxvk_hud_renderer.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\spirv\spirv_code_buffer.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\util\com\com_destruction_notifier.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\util\com\com_guid.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\util\com\com_private_data.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\util\config\config.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\util\log\log.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\util\log\log_debug.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\util\sha1\sha1.c"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\util\sha1\sha1_util.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\util\sync\sync_recursive.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\util\sync\sync_scoped.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\util\thread.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\util\util_env.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\util\util_file.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\util\util_flush.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\util\util_gdi.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\util\util_luid.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\util\util_matrix.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\util\util_shared_res.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\util\util_sleep.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\util\util_string.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\util\util_unmap.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\vulkan\vulkan_loader.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\vulkan\vulkan_names.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\wsi\glfw\wsi_monitor_glfw.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\wsi\glfw\wsi_platform_glfw.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\wsi\glfw\wsi_window_glfw.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\wsi\sdl2\wsi_monitor_sdl2.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\wsi\sdl2\wsi_platform_sdl2.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\wsi\sdl2\wsi_window_sdl2.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\wsi\sdl3\wsi_monitor_sdl3.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\wsi\sdl3\wsi_platform_sdl3.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\wsi\sdl3\wsi_window_sdl3.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\wsi\wayland\wsi_platform_wayland.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\wsi\win32\wsi_monitor_win32.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\wsi\win32\wsi_platform_win32.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\wsi\win32\wsi_window_win32.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\wsi\wsi_edid.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\wsi\wsi_platform.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="src\wsi\xcb\wsi_platform_xcb.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\dxbc-spirv\dxbc\dxbc_api.cpp"><PreprocessorDefinitions>DXBC_SPV_ENABLE_SM3;DXBC_SPV_ENABLE_SM5;DXBC_SPV_ENABLE_SPIRV;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\dxbc-spirv\dxbc\dxbc_container.cpp"><PreprocessorDefinitions>DXBC_SPV_ENABLE_SM3;DXBC_SPV_ENABLE_SM5;DXBC_SPV_ENABLE_SPIRV;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\dxbc-spirv\dxbc\dxbc_converter.cpp"><PreprocessorDefinitions>DXBC_SPV_ENABLE_SM3;DXBC_SPV_ENABLE_SM5;DXBC_SPV_ENABLE_SPIRV;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\dxbc-spirv\dxbc\dxbc_disasm.cpp"><PreprocessorDefinitions>DXBC_SPV_ENABLE_SM3;DXBC_SPV_ENABLE_SM5;DXBC_SPV_ENABLE_SPIRV;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\dxbc-spirv\dxbc\dxbc_interface.cpp"><PreprocessorDefinitions>DXBC_SPV_ENABLE_SM3;DXBC_SPV_ENABLE_SM5;DXBC_SPV_ENABLE_SPIRV;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\dxbc-spirv\dxbc\dxbc_io_map.cpp"><PreprocessorDefinitions>DXBC_SPV_ENABLE_SM3;DXBC_SPV_ENABLE_SM5;DXBC_SPV_ENABLE_SPIRV;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\dxbc-spirv\dxbc\dxbc_parser.cpp"><PreprocessorDefinitions>DXBC_SPV_ENABLE_SM3;DXBC_SPV_ENABLE_SM5;DXBC_SPV_ENABLE_SPIRV;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\dxbc-spirv\dxbc\dxbc_registers.cpp"><PreprocessorDefinitions>DXBC_SPV_ENABLE_SM3;DXBC_SPV_ENABLE_SM5;DXBC_SPV_ENABLE_SPIRV;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\dxbc-spirv\dxbc\dxbc_resources.cpp"><PreprocessorDefinitions>DXBC_SPV_ENABLE_SM3;DXBC_SPV_ENABLE_SM5;DXBC_SPV_ENABLE_SPIRV;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\dxbc-spirv\dxbc\dxbc_signature.cpp"><PreprocessorDefinitions>DXBC_SPV_ENABLE_SM3;DXBC_SPV_ENABLE_SM5;DXBC_SPV_ENABLE_SPIRV;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\dxbc-spirv\dxbc\dxbc_types.cpp"><PreprocessorDefinitions>DXBC_SPV_ENABLE_SM3;DXBC_SPV_ENABLE_SM5;DXBC_SPV_ENABLE_SPIRV;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\dxbc-spirv\ir\ir.cpp"><PreprocessorDefinitions>DXBC_SPV_ENABLE_SM3;DXBC_SPV_ENABLE_SM5;DXBC_SPV_ENABLE_SPIRV;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\dxbc-spirv\ir\ir_builder.cpp"><PreprocessorDefinitions>DXBC_SPV_ENABLE_SM3;DXBC_SPV_ENABLE_SM5;DXBC_SPV_ENABLE_SPIRV;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\dxbc-spirv\ir\ir_disasm.cpp"><PreprocessorDefinitions>DXBC_SPV_ENABLE_SM3;DXBC_SPV_ENABLE_SM5;DXBC_SPV_ENABLE_SPIRV;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\dxbc-spirv\ir\ir_divergence.cpp"><PreprocessorDefinitions>DXBC_SPV_ENABLE_SM3;DXBC_SPV_ENABLE_SM5;DXBC_SPV_ENABLE_SPIRV;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\dxbc-spirv\ir\ir_dominance.cpp"><PreprocessorDefinitions>DXBC_SPV_ENABLE_SM3;DXBC_SPV_ENABLE_SM5;DXBC_SPV_ENABLE_SPIRV;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\dxbc-spirv\ir\ir_legalize.cpp"><PreprocessorDefinitions>DXBC_SPV_ENABLE_SM3;DXBC_SPV_ENABLE_SM5;DXBC_SPV_ENABLE_SPIRV;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\dxbc-spirv\ir\ir_serialize.cpp"><PreprocessorDefinitions>DXBC_SPV_ENABLE_SM3;DXBC_SPV_ENABLE_SM5;DXBC_SPV_ENABLE_SPIRV;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\dxbc-spirv\ir\ir_utils.cpp"><PreprocessorDefinitions>DXBC_SPV_ENABLE_SM3;DXBC_SPV_ENABLE_SM5;DXBC_SPV_ENABLE_SPIRV;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\dxbc-spirv\ir\passes\ir_pass_arithmetic.cpp"><PreprocessorDefinitions>DXBC_SPV_ENABLE_SM3;DXBC_SPV_ENABLE_SM5;DXBC_SPV_ENABLE_SPIRV;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\dxbc-spirv\ir\passes\ir_pass_buffer_indexing.cpp"><PreprocessorDefinitions>DXBC_SPV_ENABLE_SM3;DXBC_SPV_ENABLE_SM5;DXBC_SPV_ENABLE_SPIRV;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\dxbc-spirv\ir\passes\ir_pass_buffer_kind.cpp"><PreprocessorDefinitions>DXBC_SPV_ENABLE_SM3;DXBC_SPV_ENABLE_SM5;DXBC_SPV_ENABLE_SPIRV;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\dxbc-spirv\ir\passes\ir_pass_cfg_cleanup.cpp"><PreprocessorDefinitions>DXBC_SPV_ENABLE_SM3;DXBC_SPV_ENABLE_SM5;DXBC_SPV_ENABLE_SPIRV;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\dxbc-spirv\ir\passes\ir_pass_cfg_convert.cpp"><PreprocessorDefinitions>DXBC_SPV_ENABLE_SM3;DXBC_SPV_ENABLE_SM5;DXBC_SPV_ENABLE_SPIRV;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\dxbc-spirv\ir\passes\ir_pass_conditions.cpp"><PreprocessorDefinitions>DXBC_SPV_ENABLE_SM3;DXBC_SPV_ENABLE_SM5;DXBC_SPV_ENABLE_SPIRV;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\dxbc-spirv\ir\passes\ir_pass_cse.cpp"><PreprocessorDefinitions>DXBC_SPV_ENABLE_SM3;DXBC_SPV_ENABLE_SM5;DXBC_SPV_ENABLE_SPIRV;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\dxbc-spirv\ir\passes\ir_pass_derivative.cpp"><PreprocessorDefinitions>DXBC_SPV_ENABLE_SM3;DXBC_SPV_ENABLE_SM5;DXBC_SPV_ENABLE_SPIRV;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\dxbc-spirv\ir\passes\ir_pass_descriptor_indexing.cpp"><PreprocessorDefinitions>DXBC_SPV_ENABLE_SM3;DXBC_SPV_ENABLE_SM5;DXBC_SPV_ENABLE_SPIRV;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\dxbc-spirv\ir\passes\ir_pass_eval.cpp"><PreprocessorDefinitions>DXBC_SPV_ENABLE_SM3;DXBC_SPV_ENABLE_SM5;DXBC_SPV_ENABLE_SPIRV;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\dxbc-spirv\ir\passes\ir_pass_function.cpp"><PreprocessorDefinitions>DXBC_SPV_ENABLE_SM3;DXBC_SPV_ENABLE_SM5;DXBC_SPV_ENABLE_SPIRV;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\dxbc-spirv\ir\passes\ir_pass_lower_consume.cpp"><PreprocessorDefinitions>DXBC_SPV_ENABLE_SM3;DXBC_SPV_ENABLE_SM5;DXBC_SPV_ENABLE_SPIRV;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\dxbc-spirv\ir\passes\ir_pass_lower_io.cpp"><PreprocessorDefinitions>DXBC_SPV_ENABLE_SM3;DXBC_SPV_ENABLE_SM5;DXBC_SPV_ENABLE_SPIRV;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\dxbc-spirv\ir\passes\ir_pass_lower_min16.cpp"><PreprocessorDefinitions>DXBC_SPV_ENABLE_SM3;DXBC_SPV_ENABLE_SM5;DXBC_SPV_ENABLE_SPIRV;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\dxbc-spirv\ir\passes\ir_pass_propagate_resource_types.cpp"><PreprocessorDefinitions>DXBC_SPV_ENABLE_SM3;DXBC_SPV_ENABLE_SM5;DXBC_SPV_ENABLE_SPIRV;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\dxbc-spirv\ir\passes\ir_pass_propagate_types.cpp"><PreprocessorDefinitions>DXBC_SPV_ENABLE_SM3;DXBC_SPV_ENABLE_SM5;DXBC_SPV_ENABLE_SPIRV;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\dxbc-spirv\ir\passes\ir_pass_remove_unused.cpp"><PreprocessorDefinitions>DXBC_SPV_ENABLE_SM3;DXBC_SPV_ENABLE_SM5;DXBC_SPV_ENABLE_SPIRV;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\dxbc-spirv\ir\passes\ir_pass_scalarize.cpp"><PreprocessorDefinitions>DXBC_SPV_ENABLE_SM3;DXBC_SPV_ENABLE_SM5;DXBC_SPV_ENABLE_SPIRV;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\dxbc-spirv\ir\passes\ir_pass_scratch.cpp"><PreprocessorDefinitions>DXBC_SPV_ENABLE_SM3;DXBC_SPV_ENABLE_SM5;DXBC_SPV_ENABLE_SPIRV;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\dxbc-spirv\ir\passes\ir_pass_ssa.cpp"><PreprocessorDefinitions>DXBC_SPV_ENABLE_SM3;DXBC_SPV_ENABLE_SM5;DXBC_SPV_ENABLE_SPIRV;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\dxbc-spirv\ir\passes\ir_pass_sync.cpp"><PreprocessorDefinitions>DXBC_SPV_ENABLE_SM3;DXBC_SPV_ENABLE_SM5;DXBC_SPV_ENABLE_SPIRV;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\dxbc-spirv\sm3\sm3_converter.cpp"><PreprocessorDefinitions>DXBC_SPV_ENABLE_SM3;DXBC_SPV_ENABLE_SM5;DXBC_SPV_ENABLE_SPIRV;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\dxbc-spirv\sm3\sm3_disasm.cpp"><PreprocessorDefinitions>DXBC_SPV_ENABLE_SM3;DXBC_SPV_ENABLE_SM5;DXBC_SPV_ENABLE_SPIRV;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\dxbc-spirv\sm3\sm3_io_map.cpp"><PreprocessorDefinitions>DXBC_SPV_ENABLE_SM3;DXBC_SPV_ENABLE_SM5;DXBC_SPV_ENABLE_SPIRV;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\dxbc-spirv\sm3\sm3_parser.cpp"><PreprocessorDefinitions>DXBC_SPV_ENABLE_SM3;DXBC_SPV_ENABLE_SM5;DXBC_SPV_ENABLE_SPIRV;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\dxbc-spirv\sm3\sm3_registers.cpp"><PreprocessorDefinitions>DXBC_SPV_ENABLE_SM3;DXBC_SPV_ENABLE_SM5;DXBC_SPV_ENABLE_SPIRV;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\dxbc-spirv\sm3\sm3_resources.cpp"><PreprocessorDefinitions>DXBC_SPV_ENABLE_SM3;DXBC_SPV_ENABLE_SM5;DXBC_SPV_ENABLE_SPIRV;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\dxbc-spirv\sm3\sm3_types.cpp"><PreprocessorDefinitions>DXBC_SPV_ENABLE_SM3;DXBC_SPV_ENABLE_SM5;DXBC_SPV_ENABLE_SPIRV;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\dxbc-spirv\spirv\spirv_builder.cpp"><PreprocessorDefinitions>DXBC_SPV_ENABLE_SM3;DXBC_SPV_ENABLE_SM5;DXBC_SPV_ENABLE_SPIRV;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\dxbc-spirv\spirv\spirv_mapping.cpp"><PreprocessorDefinitions>DXBC_SPV_ENABLE_SM3;DXBC_SPV_ENABLE_SM5;DXBC_SPV_ENABLE_SPIRV;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\dxbc-spirv\util\util_float16.cpp"><PreprocessorDefinitions>DXBC_SPV_ENABLE_SM3;DXBC_SPV_ENABLE_SM5;DXBC_SPV_ENABLE_SPIRV;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\dxbc-spirv\util\util_log.cpp"><PreprocessorDefinitions>DXBC_SPV_ENABLE_SM3;DXBC_SPV_ENABLE_SM5;DXBC_SPV_ENABLE_SPIRV;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\dxbc-spirv\util\util_md5.cpp"><PreprocessorDefinitions>DXBC_SPV_ENABLE_SM3;DXBC_SPV_ENABLE_SM5;DXBC_SPV_ENABLE_SPIRV;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\dxbc-spirv\util\util_swizzle.cpp"><PreprocessorDefinitions>DXBC_SPV_ENABLE_SM3;DXBC_SPV_ENABLE_SM5;DXBC_SPV_ENABLE_SPIRV;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\libdisplay-info\cta-vic-table.c"><PreprocessorDefinitions>_POSIX_C_SOURCE=200809L;static_array=;ssize_t=ptrdiff_t;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\libdisplay-info\cta-vic.c"><PreprocessorDefinitions>_POSIX_C_SOURCE=200809L;static_array=;ssize_t=ptrdiff_t;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\libdisplay-info\cta.c"><PreprocessorDefinitions>_POSIX_C_SOURCE=200809L;static_array=;ssize_t=ptrdiff_t;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\libdisplay-info\cvt.c"><PreprocessorDefinitions>_POSIX_C_SOURCE=200809L;static_array=;ssize_t=ptrdiff_t;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\libdisplay-info\displayid.c"><PreprocessorDefinitions>_POSIX_C_SOURCE=200809L;static_array=;ssize_t=ptrdiff_t;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\libdisplay-info\displayid2.c"><PreprocessorDefinitions>_POSIX_C_SOURCE=200809L;static_array=;ssize_t=ptrdiff_t;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\libdisplay-info\dmt-table.c"><PreprocessorDefinitions>_POSIX_C_SOURCE=200809L;static_array=;ssize_t=ptrdiff_t;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\libdisplay-info\dmt.c"><PreprocessorDefinitions>_POSIX_C_SOURCE=200809L;static_array=;ssize_t=ptrdiff_t;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\libdisplay-info\edid.c"><PreprocessorDefinitions>_POSIX_C_SOURCE=200809L;static_array=;ssize_t=ptrdiff_t;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\libdisplay-info\gtf.c"><PreprocessorDefinitions>_POSIX_C_SOURCE=200809L;static_array=;ssize_t=ptrdiff_t;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\libdisplay-info\hdmi-vic.c"><PreprocessorDefinitions>_POSIX_C_SOURCE=200809L;static_array=;ssize_t=ptrdiff_t;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\libdisplay-info\info.c"><PreprocessorDefinitions>_POSIX_C_SOURCE=200809L;static_array=;ssize_t=ptrdiff_t;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\libdisplay-info\log.c"><PreprocessorDefinitions>_POSIX_C_SOURCE=200809L;static_array=;ssize_t=ptrdiff_t;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="subprojects\libdisplay-info\memory-stream.c"><PreprocessorDefinitions>_POSIX_C_SOURCE=200809L;static_array=;ssize_t=ptrdiff_t;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile Include="xray\XRayDxvk.cpp"><PreprocessorDefinitions>NOMINMAX;_WIN32_WINNT=0xa00;DXVK_WSI_WIN32;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="generated\buildenv.h" />
+    <ClInclude Include="generated\d3d9_convert_a2w10v10u10.h" />
+    <ClInclude Include="generated\d3d9_convert_l6v5u5.h" />
+    <ClInclude Include="generated\d3d9_convert_nv12.h" />
+    <ClInclude Include="generated\d3d9_convert_w11v11u10.h" />
+    <ClInclude Include="generated\d3d9_convert_x8l8v8u8.h" />
+    <ClInclude Include="generated\d3d9_convert_yuy2_uyvy.h" />
+    <ClInclude Include="generated\d3d9_convert_yv12.h" />
+    <ClInclude Include="generated\d3d9_fixed_function_frag.h" />
+    <ClInclude Include="generated\d3d9_fixed_function_frag_sample.h" />
+    <ClInclude Include="generated\d3d9_fixed_function_vert.h" />
+    <ClInclude Include="generated\dxvk_cursor_frag.h" />
+    <ClInclude Include="generated\dxvk_cursor_vert.h" />
+    <ClInclude Include="generated\dxvk_dummy_frag.h" />
+    <ClInclude Include="generated\dxvk_mipgen.h" />
+    <ClInclude Include="generated\dxvk_present_frag.h" />
+    <ClInclude Include="generated\dxvk_present_frag_blit.h" />
+    <ClInclude Include="generated\dxvk_present_frag_ms.h" />
+    <ClInclude Include="generated\dxvk_present_frag_ms_blit.h" />
+    <ClInclude Include="generated\dxvk_present_vert.h" />
+    <ClInclude Include="generated\hud_chunk_frag_background.h" />
+    <ClInclude Include="generated\hud_chunk_frag_visualize.h" />
+    <ClInclude Include="generated\hud_chunk_vert_background.h" />
+    <ClInclude Include="generated\hud_chunk_vert_visualize.h" />
+    <ClInclude Include="generated\hud_frame_time_eval.h" />
+    <ClInclude Include="generated\hud_graph_frag.h" />
+    <ClInclude Include="generated\hud_graph_vert.h" />
+    <ClInclude Include="generated\hud_text_frag.h" />
+    <ClInclude Include="generated\hud_text_vert.h" />
+    <ClInclude Include="generated\version.h" />
+    <ClInclude Include="src\d3d11\d3d11_include.h" />
+    <ClInclude Include="src\d3d11\d3d11_interfaces.h" />
+    <ClInclude Include="src\d3d9\d3d9_adapter.h" />
+    <ClInclude Include="src\d3d9\d3d9_annotation.h" />
+    <ClInclude Include="src\d3d9\d3d9_bridge.h" />
+    <ClInclude Include="src\d3d9\d3d9_buffer.h" />
+    <ClInclude Include="src\d3d9\d3d9_caps.h" />
+    <ClInclude Include="src\d3d9\d3d9_common_buffer.h" />
+    <ClInclude Include="src\d3d9\d3d9_common_texture.h" />
+    <ClInclude Include="src\d3d9\d3d9_constant_buffer.h" />
+    <ClInclude Include="src\d3d9\d3d9_constant_copy.h" />
+    <ClInclude Include="src\d3d9\d3d9_constant_layout.h" />
+    <ClInclude Include="src\d3d9\d3d9_constant_set.h" />
+    <ClInclude Include="src\d3d9\d3d9_cursor.h" />
+    <ClInclude Include="src\d3d9\d3d9_device.h" />
+    <ClInclude Include="src\d3d9\d3d9_device_child.h" />
+    <ClInclude Include="src\d3d9\d3d9_fixed_function.h" />
+    <ClInclude Include="src\d3d9\d3d9_format.h" />
+    <ClInclude Include="src\d3d9\d3d9_format_helpers.h" />
+    <ClInclude Include="src\d3d9\d3d9_hud.h" />
+    <ClInclude Include="src\d3d9\d3d9_include.h" />
+    <ClInclude Include="src\d3d9\d3d9_initializer.h" />
+    <ClInclude Include="src\d3d9\d3d9_interface.h" />
+    <ClInclude Include="src\d3d9\d3d9_interfaces.h" />
+    <ClInclude Include="src\d3d9\d3d9_interop.h" />
+    <ClInclude Include="src\d3d9\d3d9_monitor.h" />
+    <ClInclude Include="src\d3d9\d3d9_names.h" />
+    <ClInclude Include="src\d3d9\d3d9_on_12.h" />
+    <ClInclude Include="src\d3d9\d3d9_options.h" />
+    <ClInclude Include="src\d3d9\d3d9_query.h" />
+    <ClInclude Include="src\d3d9\d3d9_resource.h" />
+    <ClInclude Include="src\d3d9\d3d9_shader.h" />
+    <ClInclude Include="src\d3d9\d3d9_shader_analysis.h" />
+    <ClInclude Include="src\d3d9\d3d9_shader_validator.h" />
+    <ClInclude Include="src\d3d9\d3d9_state.h" />
+    <ClInclude Include="src\d3d9\d3d9_stateblock.h" />
+    <ClInclude Include="src\d3d9\d3d9_subresource.h" />
+    <ClInclude Include="src\d3d9\d3d9_surface.h" />
+    <ClInclude Include="src\d3d9\d3d9_swapchain.h" />
+    <ClInclude Include="src\d3d9\d3d9_swvp_emu.h" />
+    <ClInclude Include="src\d3d9\d3d9_texture.h" />
+    <ClInclude Include="src\d3d9\d3d9_util.h" />
+    <ClInclude Include="src\d3d9\d3d9_vertex_declaration.h" />
+    <ClInclude Include="src\d3d9\d3d9_volume.h" />
+    <ClInclude Include="src\d3d9\d3d9_window.h" />
+    <ClInclude Include="src\d3d9\shaders\d3d9_convert_common.h" />
+    <ClInclude Include="src\dxgi\dxgi_format.h" />
+    <ClInclude Include="src\dxgi\dxgi_include.h" />
+    <ClInclude Include="src\dxgi\dxgi_interfaces.h" />
+    <ClInclude Include="src\dxvk\dxvk_access.h" />
+    <ClInclude Include="src\dxvk\dxvk_adapter.h" />
+    <ClInclude Include="src\dxvk\dxvk_allocator.h" />
+    <ClInclude Include="src\dxvk\dxvk_annotation.h" />
+    <ClInclude Include="src\dxvk\dxvk_barrier.h" />
+    <ClInclude Include="src\dxvk\dxvk_bind_mask.h" />
+    <ClInclude Include="src\dxvk\dxvk_buffer.h" />
+    <ClInclude Include="src\dxvk\dxvk_cmdlist.h" />
+    <ClInclude Include="src\dxvk\dxvk_compute.h" />
+    <ClInclude Include="src\dxvk\dxvk_constant_state.h" />
+    <ClInclude Include="src\dxvk\dxvk_context.h" />
+    <ClInclude Include="src\dxvk\dxvk_context_state.h" />
+    <ClInclude Include="src\dxvk\dxvk_cs.h" />
+    <ClInclude Include="src\dxvk\dxvk_descriptor.h" />
+    <ClInclude Include="src\dxvk\dxvk_descriptor_heap.h" />
+    <ClInclude Include="src\dxvk\dxvk_descriptor_info.h" />
+    <ClInclude Include="src\dxvk\dxvk_descriptor_pool.h" />
+    <ClInclude Include="src\dxvk\dxvk_descriptor_worker.h" />
+    <ClInclude Include="src\dxvk\dxvk_device.h" />
+    <ClInclude Include="src\dxvk\dxvk_device_filter.h" />
+    <ClInclude Include="src\dxvk\dxvk_device_info.h" />
+    <ClInclude Include="src\dxvk\dxvk_extension_provider.h" />
+    <ClInclude Include="src\dxvk\dxvk_fence.h" />
+    <ClInclude Include="src\dxvk\dxvk_format.h" />
+    <ClInclude Include="src\dxvk\dxvk_framebuffer.h" />
+    <ClInclude Include="src\dxvk\dxvk_gpu_event.h" />
+    <ClInclude Include="src\dxvk\dxvk_gpu_query.h" />
+    <ClInclude Include="src\dxvk\dxvk_graphics.h" />
+    <ClInclude Include="src\dxvk\dxvk_graphics_state.h" />
+    <ClInclude Include="src\dxvk\dxvk_hang.h" />
+    <ClInclude Include="src\dxvk\dxvk_hash.h" />
+    <ClInclude Include="src\dxvk\dxvk_image.h" />
+    <ClInclude Include="src\dxvk\dxvk_implicit_resolve.h" />
+    <ClInclude Include="src\dxvk\dxvk_include.h" />
+    <ClInclude Include="src\dxvk\dxvk_instance.h" />
+    <ClInclude Include="src\dxvk\dxvk_limits.h" />
+    <ClInclude Include="src\dxvk\dxvk_memory.h" />
+    <ClInclude Include="src\dxvk\dxvk_meta_blit.h" />
+    <ClInclude Include="src\dxvk\dxvk_meta_clear.h" />
+    <ClInclude Include="src\dxvk\dxvk_meta_copy.h" />
+    <ClInclude Include="src\dxvk\dxvk_meta_mipgen.h" />
+    <ClInclude Include="src\dxvk\dxvk_meta_resolve.h" />
+    <ClInclude Include="src\dxvk\dxvk_objects.h" />
+    <ClInclude Include="src\dxvk\dxvk_openvr.h" />
+    <ClInclude Include="src\dxvk\dxvk_openxr.h" />
+    <ClInclude Include="src\dxvk\dxvk_options.h" />
+    <ClInclude Include="src\dxvk\dxvk_pipelayout.h" />
+    <ClInclude Include="src\dxvk\dxvk_pipemanager.h" />
+    <ClInclude Include="src\dxvk\dxvk_platform_exts.h" />
+    <ClInclude Include="src\dxvk\dxvk_presenter.h" />
+    <ClInclude Include="src\dxvk\dxvk_queue.h" />
+    <ClInclude Include="src\dxvk\dxvk_recycler.h" />
+    <ClInclude Include="src\dxvk\dxvk_renderpass.h" />
+    <ClInclude Include="src\dxvk\dxvk_sampler.h" />
+    <ClInclude Include="src\dxvk\dxvk_shader.h" />
+    <ClInclude Include="src\dxvk\dxvk_shader_builtin.h" />
+    <ClInclude Include="src\dxvk\dxvk_shader_cache.h" />
+    <ClInclude Include="src\dxvk\dxvk_shader_io.h" />
+    <ClInclude Include="src\dxvk\dxvk_shader_ir.h" />
+    <ClInclude Include="src\dxvk\dxvk_shader_key.h" />
+    <ClInclude Include="src\dxvk\dxvk_shader_spirv.h" />
+    <ClInclude Include="src\dxvk\dxvk_signal.h" />
+    <ClInclude Include="src\dxvk\dxvk_sparse.h" />
+    <ClInclude Include="src\dxvk\dxvk_staging.h" />
+    <ClInclude Include="src\dxvk\dxvk_stats.h" />
+    <ClInclude Include="src\dxvk\dxvk_swapchain_blitter.h" />
+    <ClInclude Include="src\dxvk\dxvk_unbound.h" />
+    <ClInclude Include="src\dxvk\dxvk_util.h" />
+    <ClInclude Include="src\dxvk\hud\dxvk_hud.h" />
+    <ClInclude Include="src\dxvk\hud\dxvk_hud_font.h" />
+    <ClInclude Include="src\dxvk\hud\dxvk_hud_item.h" />
+    <ClInclude Include="src\dxvk\hud\dxvk_hud_renderer.h" />
+    <ClInclude Include="src\spirv\spirv_code_buffer.h" />
+    <ClInclude Include="src\spirv\spirv_include.h" />
+    <ClInclude Include="src\spirv\spirv_instruction.h" />
+    <ClInclude Include="src\util\com\com_destruction_notifier.h" />
+    <ClInclude Include="src\util\com\com_guid.h" />
+    <ClInclude Include="src\util\com\com_include.h" />
+    <ClInclude Include="src\util\com\com_object.h" />
+    <ClInclude Include="src\util\com\com_pointer.h" />
+    <ClInclude Include="src\util\com\com_private_data.h" />
+    <ClInclude Include="src\util\config\config.h" />
+    <ClInclude Include="src\util\log\log.h" />
+    <ClInclude Include="src\util\log\log_debug.h" />
+    <ClInclude Include="src\util\rc\util_rc.h" />
+    <ClInclude Include="src\util\rc\util_rc_ptr.h" />
+    <ClInclude Include="src\util\sha1\sha1.h" />
+    <ClInclude Include="src\util\sha1\sha1_util.h" />
+    <ClInclude Include="src\util\sync\sync_recursive.h" />
+    <ClInclude Include="src\util\sync\sync_scoped.h" />
+    <ClInclude Include="src\util\sync\sync_signal.h" />
+    <ClInclude Include="src\util\sync\sync_spinlock.h" />
+    <ClInclude Include="src\util\sync\sync_ticketlock.h" />
+    <ClInclude Include="src\util\thread.h" />
+    <ClInclude Include="src\util\util_bit.h" />
+    <ClInclude Include="src\util\util_enum.h" />
+    <ClInclude Include="src\util\util_env.h" />
+    <ClInclude Include="src\util\util_error.h" />
+    <ClInclude Include="src\util\util_file.h" />
+    <ClInclude Include="src\util\util_flags.h" />
+    <ClInclude Include="src\util\util_flush.h" />
+    <ClInclude Include="src\util\util_gdi.h" />
+    <ClInclude Include="src\util\util_lazy.h" />
+    <ClInclude Include="src\util\util_likely.h" />
+    <ClInclude Include="src\util\util_lru.h" />
+    <ClInclude Include="src\util\util_luid.h" />
+    <ClInclude Include="src\util\util_math.h" />
+    <ClInclude Include="src\util\util_matrix.h" />
+    <ClInclude Include="src\util\util_misc.h" />
+    <ClInclude Include="src\util\util_ratio.h" />
+    <ClInclude Include="src\util\util_shared_res.h" />
+    <ClInclude Include="src\util\util_singleton.h" />
+    <ClInclude Include="src\util\util_sleep.h" />
+    <ClInclude Include="src\util\util_small_vector.h" />
+    <ClInclude Include="src\util\util_string.h" />
+    <ClInclude Include="src\util\util_time.h" />
+    <ClInclude Include="src\util\util_unmap.h" />
+    <ClInclude Include="src\util\util_vector.h" />
+    <ClInclude Include="src\util\util_version.h" />
+    <ClInclude Include="src\util\util_win32_compat.h" />
+    <ClInclude Include="src\vulkan\vulkan_loader.h" />
+    <ClInclude Include="src\vulkan\vulkan_names.h" />
+    <ClInclude Include="src\vulkan\vulkan_util.h" />
+    <ClInclude Include="src\wsi\win32\wsi_platform_win32.h" />
+    <ClInclude Include="src\wsi\wsi_edid.h" />
+    <ClInclude Include="src\wsi\wsi_monitor.h" />
+    <ClInclude Include="src\wsi\wsi_platform.h" />
+    <ClInclude Include="src\wsi\wsi_window.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\dxbc\dxbc_api.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\dxbc\dxbc_container.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\dxbc\dxbc_control_flow.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\dxbc\dxbc_converter.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\dxbc\dxbc_disasm.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\dxbc\dxbc_interface.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\dxbc\dxbc_io_map.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\dxbc\dxbc_parser.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\dxbc\dxbc_registers.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\dxbc\dxbc_resources.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\dxbc\dxbc_signature.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\dxbc\dxbc_types.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\ir\ir.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\ir\ir_builder.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\ir\ir_container.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\ir\ir_disasm.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\ir\ir_divergence.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\ir\ir_dominance.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\ir\ir_legalize.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\ir\ir_serialize.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\ir\ir_utils.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\ir\passes\ir_pass_arithmetic.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\ir\passes\ir_pass_buffer_indexing.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\ir\passes\ir_pass_buffer_kind.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\ir\passes\ir_pass_cfg_cleanup.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\ir\passes\ir_pass_cfg_convert.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\ir\passes\ir_pass_conditions.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\ir\passes\ir_pass_cse.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\ir\passes\ir_pass_derivative.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\ir\passes\ir_pass_descriptor_indexing.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\ir\passes\ir_pass_eval.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\ir\passes\ir_pass_function.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\ir\passes\ir_pass_lower_consume.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\ir\passes\ir_pass_lower_io.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\ir\passes\ir_pass_lower_min16.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\ir\passes\ir_pass_propagate_resource_types.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\ir\passes\ir_pass_propagate_types.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\ir\passes\ir_pass_remove_unused.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\ir\passes\ir_pass_scalarize.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\ir\passes\ir_pass_scratch.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\ir\passes\ir_pass_ssa.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\ir\passes\ir_pass_ssa_utils.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\ir\passes\ir_pass_sync.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\sm3\sm3_control_flow.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\sm3\sm3_converter.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\sm3\sm3_disasm.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\sm3\sm3_io_map.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\sm3\sm3_parser.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\sm3\sm3_registers.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\sm3\sm3_resources.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\sm3\sm3_types.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\spirv\spirv_builder.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\spirv\spirv_mapping.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\spirv\spirv_types.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\submodules\spirv_headers\include\spirv\unified1\GLSL.std.450.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\submodules\spirv_headers\include\spirv\unified1\spirv.hpp" />
+    <ClInclude Include="subprojects\dxbc-spirv\util\util_bit.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\util\util_byte_stream.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\util\util_console.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\util\util_debug.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\util\util_flags.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\util\util_float16.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\util\util_fourcc.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\util\util_hash.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\util\util_log.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\util\util_md5.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\util\util_small_vector.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\util\util_swizzle.h" />
+    <ClInclude Include="subprojects\dxbc-spirv\util\util_vle.h" />
+    <ClInclude Include="subprojects\libdisplay-info\include\bits.h" />
+    <ClInclude Include="subprojects\libdisplay-info\include\cta.h" />
+    <ClInclude Include="subprojects\libdisplay-info\include\displayid.h" />
+    <ClInclude Include="subprojects\libdisplay-info\include\displayid2.h" />
+    <ClInclude Include="subprojects\libdisplay-info\include\edid.h" />
+    <ClInclude Include="subprojects\libdisplay-info\include\info.h" />
+    <ClInclude Include="subprojects\libdisplay-info\include\libdisplay-info\cta-vic.h" />
+    <ClInclude Include="subprojects\libdisplay-info\include\libdisplay-info\cta.h" />
+    <ClInclude Include="subprojects\libdisplay-info\include\libdisplay-info\cvt.h" />
+    <ClInclude Include="subprojects\libdisplay-info\include\libdisplay-info\displayid.h" />
+    <ClInclude Include="subprojects\libdisplay-info\include\libdisplay-info\displayid2.h" />
+    <ClInclude Include="subprojects\libdisplay-info\include\libdisplay-info\dmt.h" />
+    <ClInclude Include="subprojects\libdisplay-info\include\libdisplay-info\edid.h" />
+    <ClInclude Include="subprojects\libdisplay-info\include\libdisplay-info\gtf.h" />
+    <ClInclude Include="subprojects\libdisplay-info\include\libdisplay-info\hdmi-vic.h" />
+    <ClInclude Include="subprojects\libdisplay-info\include\libdisplay-info\info.h" />
+    <ClInclude Include="subprojects\libdisplay-info\include\log.h" />
+    <ClInclude Include="subprojects\libdisplay-info\include\memory-stream.h" />
+    <ClInclude Include="xray\XRayDxvk.h" />
+  </ItemGroup>
+  <Import Project="$(SolutionDir)SdkPackaging.targets" />
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>
