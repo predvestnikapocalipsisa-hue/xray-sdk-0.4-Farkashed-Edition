@@ -187,6 +187,11 @@ public:
 	virtual bool Valid();
 	virtual bool Validate(bool) { return true; }
 	virtual bool IsNeedSave();
+	virtual u32 SnapObjectsChunk() const;
+	virtual u64 UndoSignature();
+	virtual xr_vector<xr_string> SnapObjectNames();
+	u32 m_UndoEpoch = 0;
+	virtual void SetSnapObjects(const ObjectList &objects);
 
 	// events
 	virtual void OnFrame();

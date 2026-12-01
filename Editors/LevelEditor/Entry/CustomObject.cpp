@@ -257,14 +257,14 @@ bool CCustomObject::LoadStream(IReader& F)
 	{
 		m_dwCreationTime = (time_t)F.r_u32();
 	}
+	else
+	{
+		m_dwCreationTime = 0;
+	}
 
 	if (F.find_chunk(CUSTOMOBJECT_CHUNK_SELECTION))
 	{
 		Select(F.r_u8() != 0);
-	}
-	else
-	{
-		m_dwCreationTime = 0;
 	}
 
 	UpdateTransform();
@@ -292,6 +292,7 @@ void CCustomObject::SaveStream(IWriter& F)
 	else
 	{
 		Flags32 tempFlags;
+		tempFlags.zero();
 		tempFlags.set((u32)SocFlags::flSelected, m_RT_Flags.is(flRT_Selected));
 		tempFlags.set((u32)SocFlags::flVisible, m_RT_Flags.is(flRT_Visible));
 		tempFlags.set((u32)SocFlags::flLocked, false);

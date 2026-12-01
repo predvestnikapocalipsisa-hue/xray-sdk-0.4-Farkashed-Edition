@@ -135,6 +135,8 @@ public:
 
     // IO
     virtual bool IsNeedSave() { return Valid(); }
+    virtual u32 SnapObjectsChunk() const;
+    virtual void SetSnapObjects(const ObjectList &objects);
     virtual bool LoadStream(IReader &);
     virtual bool LoadLTX(CInifile &);
     virtual void SaveStream(IWriter &);

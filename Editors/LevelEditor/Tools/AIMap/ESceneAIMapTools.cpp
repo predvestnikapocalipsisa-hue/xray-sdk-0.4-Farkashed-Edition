@@ -138,23 +138,25 @@ void SAINode::LoadStream(IReader &F, ESceneAIMapTool *tools)
 
 void SAINode::SaveStream(IWriter &F, ESceneAIMapTool *tools)
 {
-    u32 id;
-    u16 pl;
+    // Gathered into a single write: there are hundreds of thousands of nodes
+    u8 buffer[4 * 3 + sizeof(u16) + sizeof(NodePosition) + sizeof(u8)];
+    u8 *p = buffer;
+    const SAINode *links[4] = {n1, n2, n3, n4};
+    for (const SAINode *link : links)
+    {
+        const u32 id = link ? (u32)link->idx : InvalidNode;
+        CopyMemory(p, &id, 3);
+        p += 3;
+    }
+    const u16 pl = pvCompress(Plane.n);
+    CopyMemory(p, &pl, sizeof(pl));
+    p += sizeof(pl);
     NodePosition np;
-
-    id = n1 ? (u32)n1->idx : InvalidNode;
-    F.w(&id, 3);
-    id = n2 ? (u32)n2->idx : InvalidNode;
-    F.w(&id, 3);
-    id = n3 ? (u32)n3->idx : InvalidNode;
-    F.w(&id, 3);
-    id = n4 ? (u32)n4->idx : InvalidNode;
-    F.w(&id, 3);
-    pl = pvCompress(Plane.n);
-    F.w_u16(pl);
     tools->PackPosition(np, Pos, tools->m_AIBBox, tools->m_Params);
-    F.w(&np, sizeof(np));
-    F.w_u8(flags.get());
+    CopyMemory(p, &np, sizeof(np));
+    p += sizeof(np);
+    *p = u8(flags.get());
+    F.w(buffer, sizeof(buffer));
 }
 
 ESceneAIMapTool::ESceneAIMapTool() : ESceneToolBase(OBJCLASS_AIMAP)
@@ -233,6 +235,7 @@ void ESceneAIMapTool::CalculateNodesBBox(Fbox &bb)
 extern BOOL ai_map_shown;
 void ESceneAIMapTool::OnActivate()
 {
+    ++m_UndoEpoch;
     inherited::OnActivate();
     ai_map_shown = TRUE;
 }
@@ -384,6 +387,8 @@ bool ESceneAIMapTool::LoadStream(IReader &F)
     // snap objects
     if (F.find_chunk(AIMAP_CHUNK_SNAP_OBJECTS))
     {
+        // Clear() keeps the list, it must not be doubled
+        m_SnapObjects.clear();
         shared_str buf;
         int cnt = F.r_u32();
         if (cnt)
@@ -472,6 +477,60 @@ bool ESceneAIMapTool::Valid()
     return !m_Nodes.empty();
 }
 
+u64 ESceneAIMapTool::UndoSignature()
+{
+    // Saving of a big map takes longer than the rest of the scene. Nodes are edited only while the
+    // tool is active (see OnActivate); global operations are caught by sampling of the nodes.
+    if (LTools->GetTarget() == OBJCLASS_AIMAP)
+    {
+        ++m_UndoEpoch;
+        return 0;
+    }
+    u64 hash = 14695981039346656037ULL;
+    auto add = [&hash](const void *data, size_t size) {
+        for (size_t i = 0; i < size; ++i)
+            hash = (hash ^ ((const u8 *)data)[i]) * 1099511628211ULL;
+    };
+    const size_t count = m_Nodes.size();
+    add(&m_UndoEpoch, sizeof(m_UndoEpoch));
+    add(&count, sizeof(count));
+    add(&m_Flags, sizeof(m_Flags));
+    add(&m_AIBBox, sizeof(m_AIBBox));
+    add(&m_Params, sizeof(m_Params));
+    add(&m_VisRadius, sizeof(m_VisRadius));
+    add(&m_BrushSize, sizeof(m_BrushSize));
+    add(&m_SmoothHeight, sizeof(m_SmoothHeight));
+    const size_t step = count / 512 + 1;
+    for (size_t i = 0; i < count; i += step)
+    {
+        const SAINode *node = m_Nodes[i];
+        add(&node, sizeof(node));
+        add(&node->Pos, sizeof(node->Pos));
+        add(&node->Plane, sizeof(node->Plane));
+        add(&node->flags, sizeof(node->flags));
+    }
+    return hash ? hash : 1;
+}
+
+xr_vector<xr_string> ESceneAIMapTool::SnapObjectNames()
+{
+    xr_vector<xr_string> names;
+    for (ObjectIt it = m_SnapObjects.begin(); it != m_SnapObjects.end(); ++it)
+        names.push_back((*it)->GetName());
+    return names;
+}
+
+u32 ESceneAIMapTool::SnapObjectsChunk() const
+{
+    return AIMAP_CHUNK_SNAP_OBJECTS;
+}
+
+void ESceneAIMapTool::SetSnapObjects(const ObjectList &objects)
+{
+    // Undo calls it when the box of the map is the same, there is nothing to recalculate
+    m_SnapObjects = objects;
+}
+
 bool ESceneAIMapTool::IsNeedSave()
 {
     return (!m_Nodes.empty() || !m_SnapObjects.empty());
@@ -484,7 +543,9 @@ void ESceneAIMapTool::OnObjectRemove(CCustomObject *O, bool bDeleting)
         if (find(m_SnapObjects.begin(), m_SnapObjects.end(), O) != m_SnapObjects.end())
         {
             m_SnapObjects.remove(O);
-            RealUpdateSnapList();
+            // Undo restores the box itself
+            if (!Scene->m_QuietLoad)
+                RealUpdateSnapList();
         }
     }
 }

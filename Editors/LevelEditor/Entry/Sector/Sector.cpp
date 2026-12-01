@@ -555,6 +555,12 @@ void CSector::SaveLTX(CInifile &ini, LPCSTR sect_name)
     ini.w_u8(sect_name, "change_map_to_idx", m_map_idx);
 }
 
+bool CSector::ReloadStream(IReader &F)
+{
+    m_RT_Flags.set(flRT_Selected, FALSE);
+    return LoadStream(F);
+}
+
 bool CSector::LoadStream(IReader &F)
 {
     u16 version = 0;

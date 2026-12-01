@@ -122,6 +122,12 @@ public:
     // IO
     virtual int SaveFileCount() const { return 1; }
     virtual bool IsNeedSave() = 0;
+    // Undo: snap objects are restored without loading of the whole tool
+    virtual u32 SnapObjectsChunk() const { return 0; }
+    virtual xr_vector<xr_string> SnapObjectNames() { return xr_vector<xr_string>(); }
+    // While the value is the same and not zero the tool is saved to the same data, snap objects aside
+    virtual u64 UndoSignature() { return 0; }
+    virtual void SetSnapObjects(const ObjectList &objects) {}
 
     virtual bool LoadStream(IReader &) = 0;
     virtual bool LoadLTX(CInifile &) = 0;

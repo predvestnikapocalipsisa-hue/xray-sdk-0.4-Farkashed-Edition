@@ -198,6 +198,41 @@ void CSceneObject::SaveLTX(CInifile &ini, LPCSTR sect_name)
     }
 }
 
+bool CSceneObject::CanReloadStream()
+{
+    // Motion is created by LoadStream()
+    return m_pReference && !HasMotion();
+}
+
+bool CSceneObject::ReloadStream(IReader &F)
+{
+    u16 version = 0;
+    string1024 reference = "";
+    F.r_chunk(SCENEOBJ_CHUNK_VERSION, &version);
+    if (F.find_chunk(SCENEOBJ_CHUNK_REFERENCE))
+    {
+        if (version <= 0x0011)
+        {
+            F.r_u32();
+            F.r_u32();
+        }
+        F.r_stringZ(reference, sizeof(reference));
+    }
+    // Sectors keep pointers to meshes of the library object: it must survive UpdateReference()
+    CEditableObject *keep = m_ReferenceName.size() ? Lib.CreateEditObject(*m_ReferenceName) : nullptr;
+    if (xr_strcmp(*m_ReferenceName, reference) != 0)
+        Scene->BeforeObjectChange(this);
+
+    // Selection is saved for selected objects only
+    const bool selected = !!m_RT_Flags.is(flRT_Selected);
+    m_RT_Flags.set(flRT_Selected, FALSE);
+    const bool result = LoadStream(F);
+    if (selected != !!m_RT_Flags.is(flRT_Selected))
+        ExecCommand(COMMAND_UPDATE_PROPERTIES);
+    Lib.RemoveEditObject(keep);
+    return result;
+}
+
 bool CSceneObject::LoadStream(IReader &F)
 {
     bool bRes = true;

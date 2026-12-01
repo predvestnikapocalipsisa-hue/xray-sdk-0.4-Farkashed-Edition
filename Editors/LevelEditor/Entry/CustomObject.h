@@ -172,6 +172,10 @@ public:
     virtual void Render(int priority, bool strictB2F);
     // Mask of passes (see CEditableObject::RenderPass) worth calling Render() for
     virtual u8 RenderPasses() { return 0xFF; }
+    // Undo: LoadStream() into an existing object, everything pointing to it stays valid
+    virtual bool CanReloadStream() { return false; }
+    bool HasMotion() const { return !!m_Motion || m_CO_Flags.is(flMotion); }
+    virtual bool ReloadStream(IReader &F) { return false; }
     void RenderRoot(int priority, bool strictB2F);
     virtual void OnFrame();
     virtual void OnUpdateTransform();
