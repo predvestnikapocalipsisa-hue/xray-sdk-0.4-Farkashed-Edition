@@ -19,6 +19,12 @@ extern void save_stack_trace();
 
 MEMPOOL mem_pools[mem_pools_count];
 
+// Destroyed right before the pools, also when the process exits without DestroyCore().
+static struct pools_shutdown
+{
+	~pools_shutdown() { mem_initialized = FALSE; }
+} g_pools_shutdown;
+
 // MSVC
 ICF u8 *acc_header(void *P)
 {
@@ -165,9 +171,10 @@ void xrMemory::mem_free(void *P)
 		// generic
 		xr_aligned_free(_real);
 	}
-	else
+	else if (mem_initialized)
 	{
-		// pooled
+		// pooled; after _destroy() the pool locks are already gone, and the CRT may
+		// still release std objects (e.g. locale facets) while the process exits
 		VERIFY2(pool < mem_pools_count, "Memory corruption");
 		mem_pools[pool].destroy(_real);
 	}
