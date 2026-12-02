@@ -20,9 +20,17 @@ class ECORE_API CUI_Camera
     float m_FlyAltitude;
 
     Fmatrix m_CamMat;
+    // Where the mouse has put the camera
     Fvector m_HPB;
     Fvector m_Position;
     Fvector m_Target;
+    // What is shown: it catches up with the values above in a few hundredths of a second
+    Fvector m_ViewHPB;
+    Fvector m_ViewPosition;
+    Fvector m_ViewTarget;
+    float m_ViewDistance;
+    bool m_Glide; // the next BuildCamera does not jump
+    void BuildView();
 
 protected:
     friend class CEditorRenderDevice;
@@ -80,7 +88,7 @@ public:
     const Fmatrix &GetTransform() const { return m_CamMat; }
     const Fmatrix &GetView(Fmatrix &V) const { return V.invert(m_CamMat); }
     const Fvector &GetHPB() const { return m_HPB; }
-    const Fvector &GetPosition() const { return m_Position; }
+    const Fvector &GetPosition() const { return m_CamMat.c; }
     const Fvector &GetRight() const { return m_CamMat.i; }
     const Fvector &GetNormal() const { return m_CamMat.j; }
     const Fvector &GetDirection() const { return m_CamMat.k; }
