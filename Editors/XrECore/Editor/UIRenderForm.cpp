@@ -213,7 +213,8 @@ void SViewportHud::Draw(const ImVec2 &origin, const ImVec2 &size, bool busy)
 
 	// ---- orientation
 	const float radius = 36.f * dpi;
-	const ImVec2 center(origin.x + size.x - radius - 16.f * dpi, origin.y + radius + 16.f * dpi);
+	// Clear of the tab of the right drawer at the edge
+	const ImVec2 center(origin.x + size.x - radius - 44.f * dpi, origin.y + radius + 16.f * dpi);
 	min[count] = ImVec2(center.x - radius - 8.f * dpi, center.y - radius - 8.f * dpi);
 	max[count] = ImVec2(center.x + radius + 8.f * dpi, center.y + radius + 8.f * dpi);
 	const bool over = Contains(mouse) && mouse.x > min[count].x && mouse.y > min[count].y && mouse.x < max[count].x && mouse.y < max[count].y;
