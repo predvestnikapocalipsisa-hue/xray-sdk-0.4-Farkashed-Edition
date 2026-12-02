@@ -154,7 +154,8 @@ void UIMainForm::DrawWorkspace()
     CWorkspace *workspace = Workspaces::Active();
     UIDrawers::Draw();
     workspace->DrawMenu();
-    workspace->DrawToolbar();
+    // One toolbar for the SDK: the editor adds its buttons to it
+    m_TopBar->Draw();
     float left, right, bottom;
     UIDrawers::GetCovered(left, right, bottom);
     m_Render->SetSafeInsets(left, 0.f, right, bottom);

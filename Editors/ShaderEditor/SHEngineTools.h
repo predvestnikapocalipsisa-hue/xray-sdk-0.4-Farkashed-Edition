@@ -36,6 +36,11 @@ class CSHEngineTools : public ISHTools
 
     u32 m_PreviewObjectType;
     CEditableObject *m_PreviewObject;
+
+public:
+    virtual CEditableObject *PreviewObject() { return m_PreviewObject; }
+
+private:
     bool m_bCustomEditObject;
 
     BOOL m_bFreezeUpdate;

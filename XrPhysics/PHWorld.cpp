@@ -18,6 +18,7 @@
 #include "../xrserverentities/PHSynchronize.h"
 #include "../xrserverentities/phnetstate.h"
 #include "geometrybits.h"
+#include "../xrEngine/xrLevel.h"
 #include "console_vars.h"
 #include "../xrengine/device.h"
 #include "../xrcdb/xr_area.h"

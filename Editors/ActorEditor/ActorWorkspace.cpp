@@ -49,6 +49,17 @@ public:
 
 	void DrawMenu() override { ::MainForm->DrawMenu(); }
 	void DrawToolbar() override { ::MainForm->DrawToolbar(); }
+	void DrawToolbarExtras() override
+	{
+		const bool simulate = ATools->IsPhysics();
+		if (Workspaces::ToolbarButton("Simulate", "Bounds", simulate, "Drop the model with its physics shell on the floor", ATools->CurrentObject() != nullptr))
+		{
+			if (simulate)
+				ATools->PhysicsStopSimulate();
+			else
+				ATools->PhysicsSimulate();
+		}
+	}
 	void DrawPanels() override { ::MainForm->DrawPanels(); }
 	void DrawOverlays() override { UIBoneForm::Update(); }
 

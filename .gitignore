@@ -47,3 +47,7 @@ __pycache__/
 # я рот ебал гитигнор из-за формата, поэтому прийдётся конвертнуть из CRLF в LF формат 
 
 #мяу
+
+# Build caches that slipped into the repository before
+*AssemblyReference.cache
+/External/LuaJIT/src/*.pdb

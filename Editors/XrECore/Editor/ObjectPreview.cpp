@@ -409,21 +409,52 @@ void CObjectPreview::DrawGrid(float floor, float unit)
         cell *= 10.f;
     while (cell > ObjectRadius * 1.2f)
         cell *= 0.1f;
+    // The same look as the grid of the viewport: thin lines fading away from the object, colored axes
     const int count = iFloor(ObjectRadius * 2.4f / cell);
-    xr_vector<Fvector> lines;
+    const float radius = float(count) * cell;
+    if (count <= 0 || radius <= EPS_L)
+        return;
+    const int segments = 12;
+    xr_vector<FVF::L> vertices;
+    const auto alphaAt = [&](float x, float z) {
+        const float f = 1.f - clampr(_sqrt(x * x + z * z) / radius, 0.f, 1.f);
+        return f * f * (3.f - 2.f * f);
+    };
+    const auto add = [&](bool alongZ, float offset, u32 rgb, float alpha) {
+        for (int k = 0; k < segments; ++k)
+        {
+            const float a = -radius + 2.f * radius * float(k) / float(segments), b = -radius + 2.f * radius * float(k + 1) / float(segments);
+            FVF::L p0, p1;
+            p0.p.set(alongZ ? offset : a, floor, alongZ ? a : offset);
+            p1.p.set(alongZ ? offset : b, floor, alongZ ? b : offset);
+            p0.color = (u32(alpha * alphaAt(p0.p.x, p0.p.z) * 255.f) << 24) | rgb;
+            p1.color = (u32(alpha * alphaAt(p1.p.x, p1.p.z) * 255.f) << 24) | rgb;
+            vertices.push_back(p0);
+            vertices.push_back(p1);
+        }
+    };
     for (int i = -count; i <= count; ++i)
     {
-        const float a = float(i) * cell, b = float(count) * cell;
-        lines.push_back(Fvector().set(a, floor, -b));
-        lines.push_back(Fvector().set(a, floor, b));
-        lines.push_back(Fvector().set(-b, floor, a));
-        lines.push_back(Fvector().set(b, floor, a));
+        if (!i)
+            continue;
+        const float alpha = i % 5 ? 0.22f : 0.42f;
+        add(true, float(i) * cell, 0xFFFFFF, alpha);
+        add(false, float(i) * cell, 0xFFFFFF, alpha);
     }
-    if (lines.empty())
-        return;
+    add(false, 0.f, 0xF0505C, 0.8f);
+    add(true, 0.f, 0x4592FC, 0.8f);
+    _VertexStream *stream = &RCache.Vertex;
+    u32 base;
+    FVF::L *pv = (FVF::L *)stream->Lock(u32(vertices.size()), DU_impl.vs_L->vb_stride, base);
+    for (const FVF::L &v : vertices)
+        (pv++)->set(v);
+    stream->Unlock(u32(vertices.size()), DU_impl.vs_L->vb_stride);
     RCache.set_xform_world(Fidentity);
-    EDevice.SetShader(EDevice.m_WireShader);
-    DU_impl.DrawPrimitiveL(D3DPT_LINELIST, u32(lines.size() / 2), &lines.front(), int(lines.size()), 0xFF6A6A6A, FALSE, FALSE);
+    EDevice.SetShader(EDevice.m_SelectionShader);
+    EDevice.SetRS(D3DRS_TEXTUREFACTOR, 0xFFFFFFFF);
+    EDevice.SetRS(D3DRS_CULLMODE, D3DCULL_NONE);
+    EDevice.DP(D3DPT_LINELIST, DU_impl.vs_L, base, u32(vertices.size() / 2));
+    EDevice.SetRS(D3DRS_CULLMODE, D3DCULL_CCW);
 }
 
 bool CObjectPreview::Render(CEditableObject *object, u32 width, u32 height, const SCamera &camera, const SOptions &options)

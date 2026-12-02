@@ -43,6 +43,9 @@ public:
     virtual ~CShaderTool();
 
     virtual void Render();
+    virtual bool SupportsViewportEffects() { return EDevice.dwFillMode == D3DFILL_SOLID; }
+    virtual void RenderShadowCasters();
+    virtual bool ShadowFocus(Fvector &center, float &radius, float &floor);
     virtual void RenderEnvironment();
     virtual void OnFrame();
 

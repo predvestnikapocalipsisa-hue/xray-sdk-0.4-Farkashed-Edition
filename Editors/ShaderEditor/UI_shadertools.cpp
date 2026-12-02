@@ -1,6 +1,7 @@
 //---------------------------------------------------------------------------
 
 #include "stdafx.h"
+#include "../XrECore/Editor/ViewportEffects.h"
 #pragma hdrstop
 
 #include "UI_ShaderTools.h"
@@ -106,10 +107,41 @@ void CShaderTool::RenderEnvironment()
 	*/
 }
 
+void CShaderTool::RenderShadowCasters()
+{
+	if (Current())
+		Current()->OnRender();
+}
+
+bool CShaderTool::ShadowFocus(Fvector &center, float &radius, float &floor)
+{
+	CEditableObject *object = Current() ? Current()->PreviewObject() : nullptr;
+	if (!object || !object->GetBox().is_valid())
+	{
+		center.set(0, 0, 0);
+		radius = 2.f;
+		floor = -1.f;
+		return true;
+	}
+	Fbox box = object->GetBox();
+	Fvector half;
+	box.getcenter(center);
+	box.getradius(half);
+	radius = half.magnitude();
+	floor = box.min.y; // the preview object stands on the floor
+	return true;
+}
+
 void CShaderTool::Render()
 {
 	PrepareLighting();
+	Fvector focus;
+	float radius, floor;
+	if (UI->IsViewportEffectsPending() && ShadowFocus(focus, radius, floor))
+		ViewportEffects.RenderFloor(floor);
 	Current()->OnRender();
+	if (UI->IsViewportEffectsPending())
+		UI->ApplyViewportEffects();
 	//    if (psDeviceFlags.is(rsEnvironment)) g_pGamePersistent->Environment().RenderLast	();
 	inherited::Render();
 }

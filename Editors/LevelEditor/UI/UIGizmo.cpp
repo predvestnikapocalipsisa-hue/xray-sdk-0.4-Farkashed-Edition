@@ -6,10 +6,37 @@
 #include "../../XrEUI/imgui_internal.h"
 #include "../Entry/WayPoint/WayPoint.h"
 #include "../Entry/Group/GroupObject.h"
+#include "../../XrECore/Editor/Workspace.h"
 
 CGizmo Gizmo;
 
 extern void SetTransformInProgress(bool on);
+
+// The tools of another editor of the SDK (Actor, Particle): their own target instead of the scene
+static IGizmoTarget *External()
+{
+	return Workspaces::HostActive() || !Tools ? nullptr : Tools->GizmoTarget();
+}
+
+// The service for the other editors
+static bool ServiceEnabled() { return Gizmo.Enabled(); }
+static void ServiceEnable(bool on) { Gizmo.Enable(on); }
+static bool ServiceUpdate(const ImVec2 &min, const ImVec2 &max, bool hovered) { return Gizmo.Update(min, max, hovered); }
+static bool ServiceDragging() { return Gizmo.Dragging(); }
+static void ServiceDraw(ImDrawList *draw) { Gizmo.Draw(draw); }
+static void ServiceShelf(SViewportHud &hud, const ImVec2 &min, const ImVec2 &max, bool busy) { Gizmo.DrawShelf(hud, min, max, busy); }
+static struct SGizmoServiceInstaller
+{
+	SGizmoServiceInstaller()
+	{
+		GizmoService.enabled = ServiceEnabled;
+		GizmoService.enable = ServiceEnable;
+		GizmoService.update = ServiceUpdate;
+		GizmoService.dragging = ServiceDragging;
+		GizmoService.draw = ServiceDraw;
+		GizmoService.shelf = ServiceShelf;
+	}
+} GizmoServiceInstaller;
 
 static const ImVec4 AxisColors[3] = {ImVec4(0.96f, 0.31f, 0.36f, 1.f), ImVec4(0.49f, 0.84f, 0.29f, 1.f), ImVec4(0.27f, 0.57f, 0.99f, 1.f)};
 static const char *AxisNames[3] = {"X", "Y", "Z"}, *AxisTitles[3] = {"X ", "Y ", "Z "};
@@ -146,6 +173,8 @@ static ImU32 Pack(const ImVec4 &color, float alpha)
 
 bool CGizmo::Active() const
 {
+	if (!Workspaces::HostActive())
+		return m_Enabled && External() != nullptr;
 	if (!m_Enabled || LUI->IsInGame() || UI->GetEState() != esEditScene || g_scene_physics.Simulating())
 		return false;
 	const ObjClassID cls = LTools->CurrentClassID();
@@ -176,8 +205,8 @@ void CGizmo::SetMode(EMode mode)
 	if (Dragging())
 		return;
 	m_Mode = mode;
-	if (LTools->GetAction() != etaSelect)
-		LTools->SetAction(etaSelect);
+	if (Tools->GetAction() != etaSelect)
+		Tools->SetAction(etaSelect);
 	UI->RedrawScene();
 }
 
@@ -212,6 +241,25 @@ void CGizmo::Save(CInifile *I)
 bool CGizmo::Collect(xr_vector<STarget> &targets, bool children) const
 {
 	targets.clear();
+	if (IGizmoTarget *target = External())
+	{
+		STarget t;
+		Fmatrix rotation;
+		if (!target->GizmoGet(t.position, rotation, t.scale))
+			return false;
+		t.object = nullptr;
+		t.point = nullptr;
+		t.parent = -1;
+		t.rotation.set(0, 0, 0);
+		t.basis.axis[0].set(rotation.i);
+		t.basis.axis[1].set(rotation.j);
+		t.basis.axis[2].set(rotation.k);
+		t.factor.set(1, 1, 1);
+		targets.push_back(t);
+		return true;
+	}
+	if (Workspaces::HostActive() == false)
+		return false;
 	ESceneCustomOTool *tool = Scene->GetOTool(LTools->CurrentClassID());
 	if (!tool || !tool->IsEditable() || !tool->IsVisible())
 		return false;
@@ -277,7 +325,7 @@ bool CGizmo::Collect(xr_vector<STarget> &targets, bool children) const
 bool CGizmo::Frame(const xr_vector<STarget> &targets, Fvector &pivot, SBasis &basis) const
 {
 	const STarget *active = nullptr;
-	ESceneCustomOTool *tool = Scene->GetOTool(LTools->CurrentClassID());
+	ESceneCustomOTool *tool = External() ? nullptr : Scene->GetOTool(LTools->CurrentClassID());
 	const CCustomObject *last = tool ? tool->LastSelected() : nullptr;
 	pivot.set(0, 0, 0);
 	int count = 0;
@@ -725,7 +773,8 @@ void CGizmo::Apply()
 	const bool rotates = m_Drag >= hRotateX && m_Drag <= hRotateFree, scales = m_Drag >= hScaleX;
 	const bool single = m_Drag >= hMoveX && m_Drag <= hMoveZ;
 	// Objects lie on the surface under them, only a move straight up is free
-	const bool surface = m_Drag <= hMoveView && m_Moved && Tools->GetSettings(etfMTSnap) && !(single && _abs(m_Basis.axis[m_Drag - hMoveX].y) > 0.9f);
+	IGizmoTarget *external = External();
+	const bool surface = !external && m_Drag <= hMoveView && m_Moved && Tools->GetSettings(etfMTSnap) && !(single && _abs(m_Basis.axis[m_Drag - hMoveX].y) > 0.9f);
 	if (surface)
 		for (STarget &t : m_Targets)
 			t.object->m_RT_Flags.set(CCustomObject::flRT_Visible, FALSE);
@@ -797,6 +846,24 @@ void CGizmo::Apply()
 
 	for (STarget &t : m_Targets)
 	{
+		if (external)
+		{
+			const bool start = !m_Moved;
+			Fmatrix rotation;
+			rotation.identity();
+			const SBasis &basis = start ? t.basis : t.newBasis;
+			rotation.i.set(basis.axis[0]);
+			rotation.j.set(basis.axis[1]);
+			rotation.k.set(basis.axis[2]);
+			Fvector scale = t.scale;
+			if (!start)
+			{
+				scale.mul(t.factor);
+				scale.set(_max(scale.x, EPS), _max(scale.y, EPS), _max(scale.z, EPS));
+			}
+			external->GizmoSet(start ? t.position : t.newPosition, rotation, scale);
+			continue;
+		}
 		if (t.point)
 		{
 			t.point->MoveTo(m_Moved ? t.newPosition : t.position);
@@ -839,7 +906,12 @@ void CGizmo::End(bool commit)
 	if (moved)
 	{
 		if (commit)
-			Scene->UndoSave();
+		{
+			if (IGizmoTarget *target = External())
+				target->GizmoCommit();
+			else
+				Scene->UndoSave();
+		}
 		ExecCommand(COMMAND_UPDATE_PROPERTIES);
 		ExecCommand(COMMAND_UPDATE_CAPTION);
 	}
@@ -858,10 +930,10 @@ bool CGizmo::Update(const ImVec2 &min, const ImVec2 &max, bool hovered)
 
 	// Old modes have no buttons while the gizmo is on
 	const bool active = Active();
-	if (active && LTools->GetAction() >= etaMove)
-		SetMode(LTools->GetAction() == etaMove ? gmMove : LTools->GetAction() == etaRotate ? gmRotate : gmScale);
+	if (active && Tools->GetAction() >= etaMove)
+		SetMode(Tools->GetAction() == etaMove ? gmMove : Tools->GetAction() == etaRotate ? gmRotate : gmScale);
 
-	const bool works = active && m_Mode != gmSelect && LTools->GetAction() == etaSelect;
+	const bool works = active && m_Mode != gmSelect && Tools->GetAction() == etaSelect;
 	xr_vector<STarget> targets;
 	bool found = works && Collect(targets, false);
 	if (Dragging())
@@ -882,7 +954,7 @@ bool CGizmo::Update(const ImVec2 &min, const ImVec2 &max, bool hovered)
 			SetTransformInProgress(false);
 		}
 	}
-	const void *signature = found ? (targets[0].point ? (const void *)targets[0].point : targets[0].object) : nullptr;
+	const void *signature = found ? (targets[0].point ? (const void *)targets[0].point : targets[0].object ? (const void *)targets[0].object : (const void *)External()) : nullptr;
 	if (!Dragging() && found && (signature != m_Signature || int(targets.size()) != m_SignatureCount) && m_Show > 0.f)
 		m_Show = _min(m_Show, 0.55f);
 	m_Signature = signature;
@@ -1487,7 +1559,7 @@ void CGizmo::DrawShelf(SViewportHud &hud, const ImVec2 &min, const ImVec2 &max, 
 	ImVec2 at(a.x + pad, a.y + pad);
 	// ---- modes, the mark slides between them
 	m_ShelfMark = ModernUI::Step(m_ShelfMark, float(m_Mode), 18.f);
-	m_ShelfMarkAlpha = ModernUI::Step(m_ShelfMarkAlpha, LTools->GetAction() == etaAdd ? 0.f : 1.f, 14.f);
+	m_ShelfMarkAlpha = ModernUI::Step(m_ShelfMarkAlpha, Tools->GetAction() == etaAdd ? 0.f : 1.f, 14.f);
 	const ImVec4 accent = style.Colors[ImGuiCol_CheckMark];
 	const ImVec2 mark(at.x, at.y + m_ShelfMark * (button + gap));
 	draw->AddRectFilled(mark, ImVec2(mark.x + button, mark.y + button), Pack(accent, 0.2f * alpha * m_ShelfMarkAlpha), 8.f * dpi);

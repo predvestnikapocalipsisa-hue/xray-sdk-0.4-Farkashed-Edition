@@ -48,6 +48,8 @@ public:
     void UpdateShadows();
     void RenderSky(IDirect3DSurface9 *target, IDirect3DSurface9 *depth);
     void Apply(IDirect3DSurface9 *target, IDirect3DSurface9 *depth);
+    // The ground of a studio scene: receives shadows and ambient occlusion. Inside of the geometry phase.
+    void RenderFloor(float height);
 
     // True while casters are being rendered into the shadow map.
     bool IsShadowPass() const { return m_ShadowPass; }
@@ -95,6 +97,7 @@ private:
     Fvector m_ShadowCenter;
     Fvector m_ShadowSun;
     float m_ShadowDistance;
+    bool m_ShadowFocused = false;
     Fmatrix m_ShadowMatrix;
 };
 

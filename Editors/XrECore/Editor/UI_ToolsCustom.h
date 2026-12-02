@@ -14,6 +14,30 @@ struct ImVec2;
 struct ImDrawList;
 struct SViewportHud;
 
+// Something the gizmo of the SDK moves when the tools are not the level: the model of the Actor Editor,
+// the emitter of the Particle Editor. The rotation is an orthonormal matrix (its translation is ignored).
+class ECORE_API IGizmoTarget
+{
+public:
+    virtual ~IGizmoTarget() {}
+    virtual bool GizmoGet(Fvector &position, Fmatrix &rotation, Fvector &scale) = 0;
+    virtual void GizmoSet(const Fvector &position, const Fmatrix &rotation, const Fvector &scale) = 0;
+    // The end of a drag which changed something
+    virtual void GizmoCommit() {}
+};
+
+// The gizmo lives in the host (Level Editor), the other editors reach it through these
+struct ECORE_API SGizmoService
+{
+    bool (*enabled)() = nullptr;
+    void (*enable)(bool) = nullptr;
+    bool (*update)(const ImVec2 &min, const ImVec2 &max, bool hovered) = nullptr;
+    bool (*dragging)() = nullptr;
+    void (*draw)(ImDrawList *draw) = nullptr;
+    void (*shelf)(SViewportHud &hud, const ImVec2 &min, const ImVec2 &max, bool busy) = nullptr;
+};
+extern ECORE_API SGizmoService GizmoService;
+
 enum ETAction
 {
     etaSelect = 0,
@@ -206,6 +230,9 @@ public:
     // Lit viewport: tools supporting it call UI->ApplyViewportEffects() after the scene geometry.
     virtual bool SupportsViewportEffects() { return false; }
     virtual void RenderShadowCasters() {}
+    // A studio scene (Actor, Particle, Shader): the shadow map covers this sphere instead of the area around
+    // the camera, and the floor under it receives the shadows. False: a level-sized scene.
+    virtual bool ShadowFocus(Fvector &center, float &radius, float &floor) { return false; }
     virtual void OnFrame() = 0;
 
     virtual bool OnCreate() = 0;
@@ -254,16 +281,30 @@ public:
         return extension == xr_string::npos ? name : name.substr(0, extension);
     }
 
-    // Gizmo of the viewport, tools which have none use the defaults
-    virtual bool GizmoSupported() { return false; }
-    virtual bool GizmoEnabled() { return false; }
-    virtual void GizmoEnable(bool) {}
+    // What the gizmo of the host moves in these tools, none by default
+    virtual IGizmoTarget *GizmoTarget() { return nullptr; }
+    // Gizmo of the viewport: tools with a target use the gizmo of the host
+    virtual bool GizmoSupported() { return GizmoTarget() && GizmoService.update; }
+    virtual bool GizmoEnabled() { return GizmoSupported() && GizmoService.enabled(); }
+    virtual void GizmoEnable(bool on)
+    {
+        if (GizmoSupported())
+            GizmoService.enable(on);
+    }
     // Returns true when the mouse belongs to the gizmo
-    virtual bool GizmoUpdate(const ImVec2 &min, const ImVec2 &max, bool hovered) { return false; }
-    virtual bool GizmoDragging() { return false; }
-    virtual void GizmoDraw(ImDrawList *draw) {}
+    virtual bool GizmoUpdate(const ImVec2 &min, const ImVec2 &max, bool hovered) { return GizmoSupported() && GizmoService.update(min, max, hovered); }
+    virtual bool GizmoDragging() { return GizmoSupported() && GizmoService.dragging(); }
+    virtual void GizmoDraw(ImDrawList *draw)
+    {
+        if (GizmoSupported())
+            GizmoService.draw(draw);
+    }
     // Floating controls over the scene
-    virtual void DrawViewportControls(SViewportHud &hud, const ImVec2 &min, const ImVec2 &max, bool busy) {}
+    virtual void DrawViewportControls(SViewportHud &hud, const ImVec2 &min, const ImVec2 &max, bool busy)
+    {
+        if (GizmoSupported() && GizmoService.shelf)
+            GizmoService.shelf(hud, min, max, busy);
+    }
 };
 extern ECORE_API CToolCustom *Tools;
 

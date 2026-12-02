@@ -115,6 +115,19 @@ public:
     virtual ~CParticleTool();
 
     virtual void Render();
+    virtual bool SupportsViewportEffects() { return m_bReady && EDevice.dwFillMode == D3DFILL_SOLID; }
+    virtual void RenderShadowCasters();
+    virtual bool ShadowFocus(Fvector &center, float &radius, float &floor);
+    // The gizmo of the SDK moves the emitter
+    virtual IGizmoTarget *GizmoTarget();
+    const Fmatrix &EmitterTransform() const { return m_Transform; }
+    void SetEmitterTransform(const Fmatrix &m)
+    {
+        m_Transform = m;
+        ApplyParent(true);
+        UI->RedrawScene();
+    }
+    void DrawEmitterMarker();
     virtual void RenderEnvironment();
     virtual void OnFrame();
 

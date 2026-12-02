@@ -1,6 +1,8 @@
 //---------------------------------------------------------------------------
 
 #include "stdafx.h"
+#include "../XrECore/Editor/ViewportEffects.h"
+#include "../XrECore/Editor/EditorMarkers.h"
 #pragma hdrstop
 
 #include "UI_ParticleTools.h"
@@ -149,6 +151,87 @@ void CParticleTool::RenderEnvironment()
     */
 }
 
+namespace
+{
+// The parent transform of the effect: where it is emitted and in which direction
+class CParticleGizmoTarget : public IGizmoTarget
+{
+public:
+    bool GizmoGet(Fvector &position, Fmatrix &rotation, Fvector &scale) override
+    {
+        const Fmatrix &m = PTools->EmitterTransform();
+        position.set(m.c);
+        rotation.identity();
+        rotation.i.normalize_safe(Fvector(m.i));
+        rotation.j.normalize_safe(Fvector(m.j));
+        rotation.k.normalize_safe(Fvector(m.k));
+        scale.set(1, 1, 1); // an emitter is not scaled
+        return true;
+    }
+    void GizmoSet(const Fvector &position, const Fmatrix &rotation, const Fvector &) override
+    {
+        Fmatrix m;
+        m.identity();
+        m.i.set(rotation.i);
+        m.j.set(rotation.j);
+        m.k.set(rotation.k);
+        m.c.set(position);
+        PTools->SetEmitterTransform(m);
+    }
+};
+CParticleGizmoTarget ParticleGizmoTarget;
+}
+
+IGizmoTarget *CParticleTool::GizmoTarget()
+{
+    return m_bReady && !m_Flags.is(flAnimatedParent) ? &ParticleGizmoTarget : nullptr;
+}
+
+void CParticleTool::DrawEmitterMarker()
+{
+    // Antialiased lines of a constant size on the screen: the old axis with letters shrank to a smudge
+    const Fvector &c = m_Transform.c;
+    const float length = _max(EDevice.m_Camera.GetPosition().distance_to(c) * 0.07f, 0.03f);
+    const u32 colors[3] = {0xFFF0505C, 0xFF7DD64A, 0xFF4592FC};
+    const Fvector *axes[3] = {&m_Transform.i, &m_Transform.j, &m_Transform.k};
+    for (int i = 0; i < 3; ++i)
+    {
+        Fvector axis = *axes[i], end;
+        axis.normalize_safe();
+        end.mad(c, axis, length);
+        Markers.Arrow(c, end, length * 0.22f, colors[i], 2.2f);
+    }
+    Markers.Icon(c, CEditorMarkers::icParticles, 0xFFFFFFFF, false, 0.f, 0.75f);
+}
+
+void CParticleTool::RenderShadowCasters()
+{
+    if (m_bReady && m_EditObject)
+        m_EditObject->RenderSingle(Fidentity);
+}
+
+bool CParticleTool::ShadowFocus(Fvector &center, float &radius, float &floor)
+{
+    if (!m_bReady)
+        return false;
+    if (m_EditObject && m_EditObject->GetBox().is_valid())
+    {
+        Fbox box = m_EditObject->GetBox();
+        Fvector half;
+        box.getcenter(center);
+        box.getradius(half);
+        radius = _max(half.magnitude(), 2.f);
+        floor = _min(0.f, box.min.y);
+    }
+    else
+    {
+        center = m_Transform.c;
+        radius = 4.f;
+        floor = _min(0.f, m_Transform.c.y - 2.f);
+    }
+    return true;
+}
+
 void CParticleTool::Render()
 {
     if (!m_bReady)
@@ -156,10 +239,23 @@ void CParticleTool::Render()
 
     PrepareLighting();
 
+    const bool effects = UI->IsViewportEffectsPending();
+    Fvector focus;
+    float radius, floor;
+    if (effects && ShadowFocus(focus, radius, floor))
+        ViewportEffects.RenderFloor(floor);
     if (m_EditObject)
         m_EditObject->RenderSingle(Fidentity);
-    // draw parent axis
-    DU_impl.DrawObjectAxis(m_Transform, 0.05f, true);
+    // The effect itself glows over the lit scene
+    if (effects)
+        UI->ApplyViewportEffects();
+    // The emitter: the gizmo shows it; without the gizmo a clean marker of its axes
+    if (!Tools->GizmoEnabled())
+    {
+        UI->BeginMarkers();
+        DrawEmitterMarker();
+        Markers.Flush();
+    }
     // draw domains
     switch (m_EditMode)
     {

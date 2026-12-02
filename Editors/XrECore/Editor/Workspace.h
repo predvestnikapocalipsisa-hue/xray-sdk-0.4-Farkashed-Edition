@@ -29,6 +29,8 @@ public:
 	// The frame of an active workspace: its menu bar, its toolbar, its panels for the drawers
 	virtual void DrawMenu() = 0;
 	virtual void DrawToolbar() = 0;
+	// The buttons of this editor in the toolbar of the host, after the common ones
+	virtual void DrawToolbarExtras() {}
 	virtual void DrawPanels() = 0;
 	// Dialogs and windows over everything
 	virtual void DrawOverlays() {}
@@ -77,6 +79,11 @@ namespace Workspaces
 
 	// The tabs: drawn by the title bar of the window
 	ECORE_API float DrawTabs(float x, float y, float height);
+
+	// A pill of the toolbar with an icon and a label: lit while "on". Returns true when clicked.
+	ECORE_API bool ToolbarButton(const char *label, const char *icon, bool on = false, const char *tip = nullptr, bool enabled = true);
+	// Quiet text in the toolbar, centered on its buttons
+	ECORE_API void ToolbarStatus(const char *text);
 }
 
 // Exported by every editor DLL that can live in the SDK

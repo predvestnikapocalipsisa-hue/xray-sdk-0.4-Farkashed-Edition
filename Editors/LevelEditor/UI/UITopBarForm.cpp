@@ -6,6 +6,7 @@
 #include "UIStatusBar.h"
 #include "UICommandPalette.h"
 #include "UIGizmo.h"
+#include "../../XrECore/Editor/Workspace.h"
 
 // ------------------------------------------------------------------
 //     .
@@ -261,8 +262,13 @@ void UITopBarForm::Draw()
 #undef TOOL_SIMPLE
 #undef TOOL_MODE
 #undef TOOL_TOGGLE
+        // Another editor of the SDK: its own buttons; the game starts from the level only
+        const bool host = Workspaces::HostActive();
+        if (!host)
+            if (CWorkspace *workspace = Workspaces::Active())
+                workspace->DrawToolbarExtras();
         // ---- right side: search and start of the game
-        const float y = ImGui::GetCursorScreenPos().y, playWidth = 78.f * dpi, searchWidth = 250.f * dpi;
+        const float y = ImGui::GetCursorScreenPos().y, playWidth = host ? 78.f * dpi : 0.f, searchWidth = 250.f * dpi;
         const float windowRight = ImGui::GetWindowPos().x + ImGui::GetWindowWidth();
         float x = ImGui::GetCursorScreenPos().x;
         const bool wide = windowRight - x > playWidth + searchWidth + 30.f * dpi;
@@ -283,6 +289,7 @@ void UITopBarForm::Draw()
             const float hint = ImGui::CalcTextSize("Ctrl+Space").x * .85f;
             draw->AddText(ImGui::GetFont(), font * .85f, ImVec2(end.x - hint - 12.f * dpi, textY + font * .08f), ImGui::GetColorU32(ImGuiCol_TextDisabled, .8f), "Ctrl+Space");
         }
+        if (host)
         {
             const ImVec2 p(x, y), end(x + playWidth - 3.f * dpi, y + 28.f * dpi);
             ImGui::SetCursorScreenPos(p);

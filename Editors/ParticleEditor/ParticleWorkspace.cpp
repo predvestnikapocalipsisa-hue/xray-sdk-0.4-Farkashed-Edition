@@ -47,6 +47,21 @@ public:
 
 	void DrawMenu() override { ::MainForm->DrawMenu(); }
 	void DrawToolbar() override { ::MainForm->DrawToolbar(); }
+	void DrawToolbarExtras() override
+	{
+		const bool current = PTools->HasCurrent(), playing = PTools->IsPlaying();
+		if (Workspaces::ToolbarButton("Play", "RunInGame", playing, "Restart preview (F5)", current))
+			ExecCommand(COMMAND_PLAY_CURRENT);
+		if (Workspaces::ToolbarButton("Stop", "Stop", false, "Stop immediately (F6)", current))
+			ExecCommand(COMMAND_STOP_CURRENT, 0);
+		if (Workspaces::ToolbarButton("Finish", "Check", false, "Stop emitting and let existing particles finish (F7)", current))
+			ExecCommand(COMMAND_STOP_CURRENT, 1);
+		if (Workspaces::ToolbarButton("Auto play", "Refresh", PTools->m_AutoPlay, "Restart the effect when it ends"))
+			PTools->m_AutoPlay = !PTools->m_AutoPlay;
+		string128 status;
+		xr_sprintf(status, "%s  |  %u particles", current ? (playing ? "Playing" : "Stopped") : "Select an effect or group", PTools->ParticlesCount());
+		Workspaces::ToolbarStatus(status);
+	}
 	void DrawPanels() override { ::MainForm->DrawPanels(); }
 	void DrawOverlays() override { PTools->OnDrawUI(); } // what CParticleMain::OnDrawUI adds to the host's
 
