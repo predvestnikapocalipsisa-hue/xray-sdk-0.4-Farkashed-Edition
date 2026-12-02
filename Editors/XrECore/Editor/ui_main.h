@@ -246,6 +246,8 @@ public:
     void NeedBreak() { bNeedAbort = true; }
     void ResetBreak() { bNeedAbort = false; }
 
+    // For the host of the workspaces: RealUpdateScene of another editor
+    void UpdateSceneOf() { RealUpdateScene(); }
     virtual bool ApplyShortCut(DWORD Key, TShiftState Shift) = 0;
     virtual bool ApplyGlobalShortCut(DWORD Key, TShiftState Shift) = 0;
 

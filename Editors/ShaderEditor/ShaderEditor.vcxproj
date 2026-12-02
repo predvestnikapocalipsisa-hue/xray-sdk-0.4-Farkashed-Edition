@@ -29,6 +29,7 @@
   <ItemGroup>
     <ClCompile Include="GameMtlLib_Editor.cpp" />
     <ClCompile Include="ShaderEditor.cpp" />
+    <ClCompile Include="ShaderWorkspace.cpp" />
     <ClCompile Include="SHCompilerTools.cpp" />
     <ClCompile Include="SHCompilerToolsProperties.cpp" />
     <ClCompile Include="SHEngineTools.cpp" />

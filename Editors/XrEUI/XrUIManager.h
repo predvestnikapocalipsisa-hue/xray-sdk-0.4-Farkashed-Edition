@@ -58,6 +58,8 @@ public:
     static void Toast(EUIToast kind, const char *title, const char *text = "", const char *key = nullptr, std::function<void()> action = {});
     // Editor shortcuts are ignored while a modal view is shown
     static void BlockShortcuts(bool block);
+    // Widgets after the menus of the title bar (the tabs of the workspaces): draws at the position, returns the width
+    static float (*TitleWidgets)(float x, float y, float height);
     static bool HandleWindowFrame(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam, LRESULT& result);
 
 	void ResetBegin();

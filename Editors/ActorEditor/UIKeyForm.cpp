@@ -13,7 +13,7 @@ void UIKeyForm::Draw()
 {
     m_currentEditMotion = ATools->GetCurrentMotion();
     const float dpi = XrUIManager::GetUIScale();
-    if (ImGui::Begin("KeyForm"))
+    if (ImGui::Begin(MainForm && MainForm->IsEmbedded() ? "Timeline###ActorTimeline" : "KeyForm"))
     {
         float a, b, c;
         ATools->GetStatTime(a,b,c);

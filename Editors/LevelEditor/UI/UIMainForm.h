@@ -27,5 +27,6 @@ private:
 
 private:
 	void DrawContextMenu();
+	void DrawWorkspace();
 };
 extern UIMainForm *MainForm;

@@ -12,7 +12,8 @@ UILeftBarForm::~UILeftBarForm()
 
 void UILeftBarForm::Draw()
 {
-	ImGui::Begin("LeftBar", 0);
+	const bool embedded = MainForm && MainForm->IsEmbedded();
+	ImGui::Begin(embedded ? "Model###ActorModel" : "LeftBar", 0);
 
 	ImGui::SetNextItemOpen(true, ImGuiCond_Once);
 	if (ImGui::CollapsingHeader("Model"))
@@ -58,12 +59,21 @@ void UILeftBarForm::Draw()
 		ImGui::EndGroup();
 	}
 	ImGui::SetNextItemOpen(true, ImGuiCond_Once);
-	if (ImGui::CollapsingHeader("Item Properties"))
+	if (!embedded && ImGui::CollapsingHeader("Item Properties"))
 	{
 		ImGui::BeginGroup();
 		ATools->m_Props->Draw();
 		ImGui::EndGroup();
 	}
+	ImGui::End();
+}
+
+void UILeftBarForm::DrawProperties()
+{
+	if (!MainForm || !MainForm->IsEmbedded())
+		return;
+	if (ImGui::Begin("Properties###ActorProperties", 0))
+		ATools->m_Props->Draw();
 	ImGui::End();
 }
 

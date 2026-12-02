@@ -8,6 +8,31 @@
 #include "UIMarkerInfo.h"
 
 UIMainForm* MainForm = nullptr;
+
+namespace
+{
+// The Level Editor as the host workspace: its frame is drawn by UIMainForm itself
+class CLevelWorkspace : public CWorkspace
+{
+public:
+    LPCSTR Name() const override { return "level"; }
+    LPCSTR Title() const override { return "Level"; }
+    LPCSTR Icon() const override { return "Scene"; }
+    bool Create() override { return true; }
+    void Destroy() override {}
+    void DrawMenu() override {}
+    void DrawToolbar() override {}
+    void DrawPanels() override {}
+    const char *const *Panels(int side) const override
+    {
+        static const char *left[] = {"Tools###LeftBar", "Object List", nullptr};
+        static const char *right[] = {"Inspector###Properties", "Level###Level", nullptr};
+        static const char *bottom[] = {"Content Browser", "Log", nullptr};
+        return side == 0 ? left : side == 1 ? right : bottom;
+    }
+};
+CLevelWorkspace levelWorkspace;
+}
 void PollOGSRPreview();
 bool DrawOGSRPreviewViewport();
 void RegisterSDKScriptScene();
@@ -41,6 +66,11 @@ UIMainForm::UIMainForm()
     // One window: panels stay in the editor window and never become windows of their own
     ImGui::GetIO().ConfigFlags &= ~ImGuiConfigFlags_ViewportsEnable;
 
+    // Level is the first workspace, the other editors come from their modules
+    Workspaces::Register(&levelWorkspace);
+    Workspaces::LoadModules();
+    XrUIManager::TitleWidgets = Workspaces::DrawTabs;
+
     if (dynamic_cast<CLevelPreferences*>(EPrefs)->OpenObjectList)
         UIObjectList::Show();
 
@@ -50,6 +80,9 @@ UIMainForm::UIMainForm()
 
 UIMainForm::~UIMainForm()
 {
+    // Other workspaces go first, then the host is active again
+    XrUIManager::TitleWidgets = nullptr;
+    Workspaces::DestroyAll();
     LUI->StopInGame();
     dynamic_cast<CLevelPreferences*>(EPrefs)->OpenProperties = !m_Properties->IsClosed();
     dynamic_cast<CLevelPreferences*>(EPrefs)->OpenObjectList = UIObjectList::IsOpen();
@@ -69,6 +102,13 @@ UIMainForm::~UIMainForm()
 
 void UIMainForm::Draw()
 {
+    // A tab clicked during the last frame: the switch happens between frames
+    Workspaces::Update();
+    if (!Workspaces::HostActive())
+    {
+        DrawWorkspace();
+        return;
+    }
     if (LUI->IsInGame())
     {
         XrUIManager::SetStatusBarVisible(false);
@@ -108,6 +148,23 @@ void UIMainForm::Draw()
         ImGui::ShowMetricsWindow(&metrics);
 }
 
+// Another editor is active: the host gives it the menus, the toolbar and the drawers, and keeps the scene view
+void UIMainForm::DrawWorkspace()
+{
+    CWorkspace *workspace = Workspaces::Active();
+    UIDrawers::Draw();
+    workspace->DrawMenu();
+    workspace->DrawToolbar();
+    float left, right, bottom;
+    UIDrawers::GetCovered(left, right, bottom);
+    m_Render->SetSafeInsets(left, 0.f, right, bottom);
+    m_Render->Draw();
+    workspace->DrawPanels();
+    workspace->DrawOverlays();
+    UIDrawers::DrawTabs();
+    UICommandPalette::Draw();
+}
+
 bool UIMainForm::Frame()
 {
     PollOGSRPreview();
@@ -118,6 +175,9 @@ bool UIMainForm::Frame()
 
 void UIMainForm::DrawContextMenu()
 {
+    // The menu of the scene belongs to the Level
+    if (!Workspaces::HostActive())
+        return;
     if (ImGui::BeginMenu("Edit"))
     {
         if (ImGui::MenuItem("Copy"))    ExecCommand(COMMAND_COPY);

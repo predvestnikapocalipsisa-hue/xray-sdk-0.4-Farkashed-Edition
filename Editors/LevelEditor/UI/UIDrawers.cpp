@@ -56,8 +56,11 @@ void CollectWindows(ImGuiDockNode *node, ImVector<ImGuiWindow *> &windows)
 {
 	if (!node)
 		return;
+	// Panels of other workspaces stay docked while they are not drawn: only the living ones count
+	const int frame = ImGui::GetFrameCount();
 	for (ImGuiWindow *window : node->Windows)
-		windows.push_back(window);
+		if (window->LastFrameActive >= frame - 2)
+			windows.push_back(window);
 	CollectWindows(node->ChildNodes[0], windows);
 	CollectWindows(node->ChildNodes[1], windows);
 }
@@ -158,9 +161,7 @@ void DrawTab(int side, const ImVec2 &min, const ImVec2 &max, const ImVector<ImGu
 }
 } // namespace
 
-// Panels and their drawers
-const char *panels[SideCount][2] = {{"Tools###LeftBar", "Object List"}, {"Inspector###Properties", "Level###Level"}, {"Content Browser", "Log"}};
-
+// Panels and their drawers: every workspace has its own
 void Layout()
 {
 	ImVec2 min, max;
@@ -173,8 +174,9 @@ void Layout()
 		ImGui::DockBuilderAddNode(id, ImGuiDockNodeFlags_DockSpace);
 		const float size = DefaultSize(side) * dpi;
 		ImGui::DockBuilderSetNodeSize(id, side == Bottom ? ImVec2(max.x - min.x, size) : ImVec2(size, max.y - min.y));
-		for (const char *name : panels[side])
-			ImGui::DockBuilderDockWindow(name, id);
+		for (int w = 0; w < Workspaces::Count(); ++w)
+			for (const char *const *name = Workspaces::Get(w)->Panels(side); name && *name; ++name)
+				ImGui::DockBuilderDockWindow(*name, id);
 		ImGui::DockBuilderFinish(id);
 		drawers[side].size = 0.f;
 	}
@@ -200,11 +202,12 @@ void Draw()
 {
 	// A panel which floats (it was undocked or never docked) goes back to its drawer:
 	// in the Level Editor every panel lives in a drawer
-	for (int side = 0; side < SideCount; ++side)
-		for (const char *name : panels[side])
-			if (ImGuiWindow *window = ImGui::FindWindowByName(name))
-				if (window->DockId == 0 && !window->DockIsActive)
-					ImGui::DockBuilderDockWindow(name, DockId(side));
+	if (CWorkspace *workspace = Workspaces::Active())
+		for (int side = 0; side < SideCount; ++side)
+			for (const char *const *name = workspace->Panels(side); name && *name; ++name)
+				if (ImGuiWindow *window = ImGui::FindWindowByName(*name))
+					if (window->DockId == 0 && !window->DockIsActive)
+						ImGui::DockBuilderDockWindow(*name, DockId(side));
 	const float dpi = XrUIManager::GetUIScale();
 	ImVec2 wmin, wmax;
 	Workspace(wmin, wmax);

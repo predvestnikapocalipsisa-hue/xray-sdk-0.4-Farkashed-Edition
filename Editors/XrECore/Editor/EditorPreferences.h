@@ -72,10 +72,13 @@ public:
     Flags32 object_flags;
     shared_str sWeather;
 
+public:
+    // The workspaces of the SDK apply the values of their editor when they become active
+    void ApplyValues();
+
 protected:
     void OnKeyboardCommonFileClick(ButtonValue *value, bool &bModif, bool &bSafe);
     void OnClose();
-    void ApplyValues();
     void OnModified();
 
     virtual void Load(CInifile *);

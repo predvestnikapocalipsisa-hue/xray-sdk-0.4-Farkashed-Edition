@@ -1,4 +1,5 @@
 #pragma once
+#include "../../XrECore/Editor/Workspace.h"
 
 enum
 {
@@ -108,8 +109,17 @@ public:
     virtual void OutGridSize();
     virtual void OutInfo();
 
-    virtual LPCSTR EditorName() { return "level"; }
-    virtual LPCSTR EditorDesc() { return "Level Editor"; }
+    // Another workspace may be active: its name chooses its preferences, the caption and so on
+    virtual LPCSTR EditorName()
+    {
+        TUI *workspace = Workspaces::Delegate();
+        return workspace ? workspace->EditorName() : "level";
+    }
+    virtual LPCSTR EditorDesc()
+    {
+        TUI *workspace = Workspaces::Delegate();
+        return workspace ? workspace->EditorDesc() : "Level Editor";
+    }
     virtual HICON EditorIcon() override;
 
     void ShowContextMenu(int cls);

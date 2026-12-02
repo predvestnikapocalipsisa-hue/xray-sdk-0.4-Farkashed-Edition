@@ -610,7 +610,14 @@ namespace
             io.MainMenuPos = ImVec2(origin.x+38.f*uiScale,floorf(origin.y+(height-ImGui::GetFrameHeight())*.5f));
             const ImGuiWindow* menuWindow = ImGui::FindWindowByName("##MainMenuBar");
             const bool menu = menuWindow && menuWindow->WasActive;
-            const float menuEnd = io.MainMenuPos.x+(menu ? io.MainMenuWidth : 0.f);
+            float menuEnd = io.MainMenuPos.x+(menu ? io.MainMenuWidth : 0.f);
+            // The tabs of the workspaces follow the menus; they take clicks like the menus
+            if (XrUIManager::TitleWidgets)
+            {
+                const float widgets = XrUIManager::TitleWidgets(menuEnd+14.f*uiScale,origin.y,height);
+                if (widgets > 0.f)
+                    menuEnd += 14.f*uiScale+widgets;
+            }
             POINT menuMin = { LONG(io.MainMenuPos.x),LONG(origin.y) }, menuMax = { LONG(menuEnd),LONG(origin.y+height) };
             if (io.ConfigFlags & ImGuiConfigFlags_ViewportsEnable)
             { ScreenToClient(editorWindow,&menuMin); ScreenToClient(editorWindow,&menuMax); }
@@ -902,6 +909,8 @@ xr_string XrUIManager::ConvertUTF8ToCP1251(const char* str)
     WideCharToMultiByte(1251, WC_NO_BEST_FIT_CHARS, wstr.data(), -1, result.data(), len, NULL, NULL);
     return xr_string(result.data());
 }
+
+float (*XrUIManager::TitleWidgets)(float x, float y, float height) = nullptr;
 
 XrUIManager::XrUIManager()
 {}

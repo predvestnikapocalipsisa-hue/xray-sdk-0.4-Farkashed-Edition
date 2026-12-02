@@ -10,7 +10,8 @@ UILeftBarForm::~UILeftBarForm()
 
 void UILeftBarForm::Draw()
 {
-	ImGui::Begin("LeftBar", 0);
+	const bool embedded = MainForm && MainForm->IsEmbedded();
+	ImGui::Begin(embedded ? "Shaders###ShaderItems" : "LeftBar", 0);
 
 	if (ImGui::BeginTabBar("##tabs", ImGuiTabBarFlags_TabListPopupButton | ImGuiTabBarFlags_FittingPolicyScroll))
 	{
@@ -26,7 +27,7 @@ void UILeftBarForm::Draw()
 				}
 				ImGui::BeginChild("main", ImVec2(0, 0), false, 0);
 
-				if (!STools->m_PreviewProps->Empty())
+				if (!embedded && !STools->m_PreviewProps->Empty())
 				{
 					ImGui::SetNextItemOpen(true, ImGuiCond_Once);
 					if (ImGui::TreeNode("Preview"))
@@ -44,7 +45,7 @@ void UILeftBarForm::Draw()
 					ImGui::TreePop();
 				}
 				ImGui::SetNextItemOpen(true, ImGuiCond_Once);
-				if (ImGui::TreeNode("Item Properties"))
+				if (!embedded && ImGui::TreeNode("Item Properties"))
 				{
 					ImGui::BeginGroup();
 					STools->m_ItemProps->Draw();
@@ -59,5 +60,24 @@ void UILeftBarForm::Draw()
 		ImGui::EndTabBar();
 	}
 
+	ImGui::End();
+}
+
+void UILeftBarForm::DrawProperties()
+{
+	if (!MainForm || !MainForm->IsEmbedded())
+		return;
+	if (ImGui::Begin("Properties###ShaderProperties", 0))
+	{
+		if (!STools->m_PreviewProps->Empty())
+		{
+			ImGui::SetNextItemOpen(true, ImGuiCond_Once);
+			if (ImGui::CollapsingHeader("Preview"))
+				STools->m_PreviewProps->Draw();
+		}
+		ImGui::SetNextItemOpen(true, ImGuiCond_Once);
+		if (ImGui::CollapsingHeader("Item Properties"))
+			STools->m_ItemProps->Draw();
+	}
 	ImGui::End();
 }

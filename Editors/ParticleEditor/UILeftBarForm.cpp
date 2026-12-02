@@ -10,7 +10,7 @@ UILeftBarForm::~UILeftBarForm()
 
 void UILeftBarForm::Draw()
 {
-	ImGui::Begin("LeftBar", 0);
+	ImGui::Begin(MainForm && MainForm->IsEmbedded() ? "Particles###ParticleItems" : "LeftBar", 0);
 
 	ImGui::SetNextItemOpen(true, ImGuiCond_Once);
 	if (ImGui::TreeNode("Items"))

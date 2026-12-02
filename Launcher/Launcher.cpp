@@ -42,6 +42,8 @@ namespace
         { L"shader", L"ShaderEditor.dll", IDR_LAUNCHER_SHADER, "SHADER EDITOR", "Shaders and materials" }
     }};
 
+    const size_t LevelEditorIndex = 1;
+
     std::string Utf8(const std::wstring& value)
     {
         if (value.empty())
@@ -458,9 +460,11 @@ namespace
         }
 
         // A large button of an editor
-        void EditorCard(size_t index, float x, float y, float width, float height)
+        void EditorCard(size_t index, float x, float y, float width, float height, const char* label = nullptr, const char* description = nullptr)
         {
             const Editor& editor = Editors[index];
+            if (!label) label = editor.label;
+            if (!description) description = editor.description;
             const float dpi = platform.dpiScale, appear = Appear(.12f + .07f * float(index));
             const bool enabled = available[index] && !updates.Busy();
             ImGui::SetCursorPos(Position(x, y));
@@ -499,8 +503,8 @@ namespace
                 Image(draw, icons[index].get(), p0, ImVec2(p0.x + w, p0.y + h), alpha);
             }
             const float tx = x + 78.f, ty = y - lift + height * .5f;
-            Text(draw, tx, ty - 21.f, editor.label, alpha, 16.f, width - 104.f);
-            Text(draw, tx, ty + 2.f, editor.description, alpha * .55f, 13.f, width - 96.f);
+            Text(draw, tx, ty - 21.f, label, alpha, 16.f, width - 104.f);
+            Text(draw, tx, ty + 2.f, description, alpha * .55f, 13.f, width - 96.f);
             // The arrow slides in
             const float ax = max.x - (30.f - 6.f * animation.hover) * dpi, ay = min.y + 14.f * dpi, as = 14.f * dpi;
             if (animation.hover > .01f)
@@ -1294,8 +1298,8 @@ namespace
                     }
                     else
                         Text(draw, 90.f + shift, 130.f, "FARKASHED EDITION", 1.f, 32.f);
-                    for (size_t i = 0; i < Editors.size(); ++i)
-                        EditorCard(i, 24.f + shift + float(i % 2) * 262.f, 290.f + float(i / 2) * 102.f, 250.f, 90.f);
+                    // One SDK: the Level Editor hosts the Actor, Shader and Particle editors as tabs of its window
+                    EditorCard(LevelEditorIndex, 24.f + shift, 290.f, 512.f, 192.f, "X-RAY SDK", "Level, Actor, Shader and Particle editors in one window");
                     DrawRecentFiles(560.f + shift, 56.f, 316.f, 426.f);
                     opacity = fade;
                 }
