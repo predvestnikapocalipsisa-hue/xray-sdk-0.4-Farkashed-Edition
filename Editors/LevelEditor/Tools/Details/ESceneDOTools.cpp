@@ -190,6 +190,17 @@ void EDetailManager::OnDeviceDestroy()
     soft_Unload();
 }
 
+u32 EDetailManager::SnapObjectsChunk() const
+{
+    return DETMGR_CHUNK_SNAP_OBJECTS;
+}
+
+void EDetailManager::SetSnapObjects(const ObjectList& objects)
+{
+    m_SnapObjects = objects;
+    m_RTFlags.set(flRTGenerateBaseMesh, TRUE);
+}
+
 void EDetailManager::OnObjectRemove(CCustomObject* O, bool bDeleting)
 {
     ObjectIt it = std::find(m_SnapObjects.begin(), m_SnapObjects.end(), O);

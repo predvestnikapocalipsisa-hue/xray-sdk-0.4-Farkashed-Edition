@@ -217,23 +217,26 @@ void CEditableMesh::FillRenderBuffer(IntVec &face_lst, int start_face, int num_f
     }
 }
 //----------------------------------------------------
-void CEditableMesh::Render(const Fmatrix &parent, CSurface *S)
+void CEditableMesh::Render(const Fmatrix &parent, CSurface *S, bool cull)
 {
     if (0 == m_RenderBuffers)
         GenerateRenderBuffers();
     // visibility test
     if (!m_Flags.is(flVisible))
         return;
-    // frustum test
-    Fbox bb;
-    bb.set(m_Box);
-    bb.xform(parent);
-    if (!::Render->occ_visible(bb))
-        return;
-    // render
     RBMapPairIt rb_pair = m_RenderBuffers->find(S);
     if (rb_pair != m_RenderBuffers->end())
     {
+        // frustum test, single mesh objects have been tested as a whole
+        if (cull)
+        {
+            Fbox bb;
+            bb.set(m_Box);
+            bb.xform(parent);
+            if (!::Render->occ_visible(bb))
+                return;
+        }
+        // render
         RBVector &rb_vec = rb_pair->second;
         for (RBVecIt rb_it = rb_vec.begin(); rb_it != rb_vec.end(); rb_it++)
             EDevice.DP(D3DPT_TRIANGLELIST, rb_it->pGeom, 0, rb_it->dwNumVertex / 3);

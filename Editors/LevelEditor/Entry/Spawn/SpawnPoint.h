@@ -35,6 +35,7 @@ public:
     CLE_Visual(CSE_Visual* src);
     virtual ~CLE_Visual();
 };
+struct SSpawnLook;
 class CSpawnPoint : public CCustomObject,
     public CPhysicsShellHolderEditorBase
 {
@@ -100,6 +101,13 @@ public:
         void FillProp(LPCSTR pref, PropItemVec& values);
 
         void Render(bool bSelected, const Fmatrix& parent, int priority, bool strictB2F);
+        u32 m_RenderFrame = 0; // visible models only are animated
+        const struct SSpawnLook *m_Look = nullptr;
+        u8 m_ModelPasses = 0;
+        const void *m_PassesOf = nullptr;
+        u8 ModelPasses();
+        const struct SSpawnLook &Look();
+        void RenderModel(bool bSelected, const Fmatrix &parent, int priority, bool strictB2F);
         void OnFrame();
         void OnAnimControlClick(ButtonValue* value, bool& bModif, bool& bSafe);
 
@@ -166,6 +174,8 @@ public:
     bool PrepareCompiledVisual(const std::string& level, const std::string& meshes, const std::string& textures);
     void ImportCompiledRespawn(const LevelRecovery::RespawnRecord& record);
     virtual void Render(int priority, bool strictB2F);
+    virtual u8 RenderPasses();
+    void RenderMark();
 
     virtual bool RayPick(float& distance, const Fvector& start, const Fvector& direction, SRayPickInfo* pinf = NULL);
     virtual bool FrustumPick(const CFrustum& frustum);

@@ -1269,12 +1269,6 @@ void CActorTools::DestroyPhysicsWorld()
     destroy_object_space(os);
 }
 
-bool CActorTools::GetSelectionPosition(Fmatrix &result)
-{
-    result = m_AVTransform;
-    return true;
-}
-
 void PreviewModel::OnCreate()
 {
 }

@@ -180,75 +180,8 @@ struct SPBItem;
 
 
 
-#pragma pack(push, 1)
-
-struct UndoItem
-{
-	u8* m_Data;
-	u32 m_Size;
-
-	UndoItem() : m_Data(nullptr), m_Size(0) {}
-	~UndoItem()
-	{
-		xr_free(m_Data);
-	}
-
-	UndoItem(const UndoItem& other)
-	{
-		m_Size = other.m_Size;
-		if (m_Size > 0)
-		{
-			m_Data = (u8*)xr_malloc(m_Size);
-			CopyMemory(m_Data, other.m_Data, m_Size);
-		}
-		else
-		{
-			m_Data = nullptr;
-		}
-	}
-
-	UndoItem& operator=(const UndoItem& other)
-	{
-		if (this != &other)
-		{
-			xr_free(m_Data);
-			m_Size = other.m_Size;
-			if (m_Size > 0)
-			{
-				m_Data = (u8*)xr_malloc(m_Size);
-				CopyMemory(m_Data, other.m_Data, m_Size);
-			}
-			else
-			{
-				m_Data = nullptr;
-			}
-		}
-		return *this;
-	}
-
-	UndoItem(UndoItem&& other) noexcept
-	{
-		m_Data = other.m_Data;
-		m_Size = other.m_Size;
-		other.m_Data = nullptr;
-		other.m_Size = 0;
-	}
-
-	UndoItem& operator=(UndoItem&& other) noexcept
-	{
-		if (this != &other)
-		{
-			xr_free(m_Data);
-			m_Data = other.m_Data;
-			m_Size = other.m_Size;
-			other.m_Data = nullptr;
-			other.m_Size = 0;
-		}
-		return *this;
-	}
-};
-
-#pragma pack(pop)
+#include <memory>
+struct SUndoState;
 
 
 
@@ -360,9 +293,14 @@ protected:
 
 
 
-	xr_deque<UndoItem> m_UndoStack;
+	xr_deque<std::shared_ptr<SUndoState>> m_UndoStack;
 
-	xr_deque<UndoItem> m_RedoStack;
+	xr_deque<std::shared_ptr<SUndoState>> m_RedoStack;
+
+	std::shared_ptr<SUndoState> CaptureState(const SUndoState *previous);
+	void ApplyState(const SUndoState &target);
+	bool ApplyDifference(const SUndoState &target, size_t &changes);
+	void CheckedApplyState(std::shared_ptr<SUndoState> state, LPCSTR operation);
 
 
 
@@ -592,6 +530,17 @@ public:
 	void RenderSky(const Fmatrix &camera);
 
 	void Render(const Fmatrix &camera);
+	void RenderShadowCasters();
+	// Lit viewport draws the geometry and the markers of the same objects separately
+	enum ERenderPhase
+	{
+		rpAll,
+		rpGeometry,
+		rpMarkers
+	};
+	ERenderPhase m_RenderPhase = rpAll;
+	// Progress windows are not shown
+	bool m_QuietLoad = false;
 
 	void OnFrame(float dT);
 

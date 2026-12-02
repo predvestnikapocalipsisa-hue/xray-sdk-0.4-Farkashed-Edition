@@ -90,6 +90,7 @@ bool ESceneObjectTool::LoadStream(IReader &F)
         F.r_fvector3(m_AppendRandomMaxScale);
         F.r_fvector3(m_AppendRandomMinRotation);
         F.r_fvector3(m_AppendRandomMaxRotation);
+        m_AppendRandomObjects.clear();
         int cnt = F.r_u32();
         if (cnt)
         {

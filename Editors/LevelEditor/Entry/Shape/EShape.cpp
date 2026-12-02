@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../../../XrECore/Editor/EditorMarkers.h"
 
 #define SHAPE_COLOR_TRANSP 0x32009000
 #define SHAPE_COLOR_EDGE 0xFF202020
@@ -480,7 +481,23 @@ void CEditShape::Render(int priority, bool strictB2F)
     inherited::Render(priority, strictB2F);
     if (1 == priority)
     {
-        if (strictB2F)
+        if (strictB2F && Markers.IsActive())
+        {
+            for (ShapeIt it = shapes.begin(); it != shapes.end(); ++it)
+            {
+                Fmatrix B;
+                if (it->type == cfSphere)
+                {
+                    B.scale(it->data.sphere.R, it->data.sphere.R, it->data.sphere.R);
+                    B.translate_over(it->data.sphere.P);
+                }
+                else
+                    B = it->data.box;
+                B.mulA_43(_Transform());
+                Markers.Volume(B, it->type == cfSphere, m_DrawTranspColor != SHAPE_COLOR_TRANSP ? m_DrawTranspColor : m_MarkColor ? m_MarkColor : 0xFF5ED0A0, m_MarkSelected || Selected());
+            }
+        }
+        else if (strictB2F)
         {
             EDevice.SetShader(EDevice.m_WireShader);
             EDevice.SetRS(D3DRS_CULLMODE, D3DCULL_NONE);

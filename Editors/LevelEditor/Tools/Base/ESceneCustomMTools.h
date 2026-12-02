@@ -1,4 +1,5 @@
 #pragma once
+#include "../../../XrECore/Editor/EditorMarkers.h"
 
 // refs
 struct SSceneSummary;
@@ -28,6 +29,7 @@ public:
         flVisible = (1 << 4),
     };
     Flags32 m_EditFlags;
+    float m_Appear = 1.f; // follows flVisible smoothly
     BOOL IsEnabled() { return m_EditFlags.is(flEnable); }
     BOOL IsEditable() { return !m_EditFlags.is_any(flReadonly | flForceReadonly); }
     BOOL IsReadonly() { return m_EditFlags.is(flReadonly); }
@@ -114,14 +116,24 @@ public:
     virtual void OnRender(int priority, bool strictB2F) = 0;
     void OnRenderRoot(int priority, bool strictB2F)
     {
-        if (IsVisible())
+        if (IsVisible() || m_Appear > 0.f)
+        {
+            Markers.SetAlpha(m_Appear);
             OnRender(priority, strictB2F);
+            Markers.SetAlpha(1.f);
+        }
     };
     virtual void AfterRender() { ; }
 
     // IO
     virtual int SaveFileCount() const { return 1; }
     virtual bool IsNeedSave() = 0;
+    // Undo: snap objects are restored without loading of the whole tool
+    virtual u32 SnapObjectsChunk() const { return 0; }
+    virtual xr_vector<xr_string> SnapObjectNames() { return xr_vector<xr_string>(); }
+    // While the value is the same and not zero the tool is saved to the same data, snap objects aside
+    virtual u64 UndoSignature() { return 0; }
+    virtual void SetSnapObjects(const ObjectList &objects) {}
 
     virtual bool LoadStream(IReader &) = 0;
     virtual bool LoadLTX(CInifile &) = 0;

@@ -21,6 +21,12 @@ CUI_Camera::CUI_Camera()
 
     m_bMoving = false;
     m_bMiddleMoving = false;
+    m_FlyTime = 1.f;
+    m_ViewHPB.set(0, 0, 0);
+    m_ViewPosition.set(0, 0, 0);
+    m_ViewTarget.set(0, 0, 0);
+    m_ViewDistance = 0.f;
+    m_Glide = false;
 }
 
 CUI_Camera::~CUI_Camera()
@@ -51,8 +57,42 @@ void CUI_Camera::SetStyle(ECameraStyle new_style)
     UI->RedrawScene();
 }
 
+void CUI_Camera::FlyTo(const Fvector &hpb, const Fvector &pos)
+{
+    if (!ImGui::GetCurrentContext() || ImGui::GetStyle().MotionSpeed <= 0.f)
+    {
+        Set(hpb, pos);
+        return;
+    }
+    m_FlyHPB[0].set(m_HPB);
+    m_FlyHPB[1].set(hpb);
+    // The shortest way round
+    float *from = &m_FlyHPB[0].x, *to = &m_FlyHPB[1].x;
+    for (int i = 0; i < 3; ++i)
+    {
+        while (to[i] - from[i] > PI)
+            from[i] += PI_MUL_2;
+        while (to[i] - from[i] < -PI)
+            from[i] -= PI_MUL_2;
+    }
+    m_FlyPosition[0].set(m_Position);
+    m_FlyPosition[1].set(pos);
+    m_FlyTime = 0.f;
+}
+
+void CUI_Camera::FlyAround(const Fvector &point, const Fvector &direction, float distance)
+{
+    Fvector position, angles = {0, 0, 0};
+    position.mad(point, direction, -distance);
+    direction.getHP(angles.x, angles.y);
+    // Orbit camera turns around its target
+    m_Target.set(point);
+    FlyTo(angles, position);
+}
+
 void CUI_Camera::Reset()
 {
+    StopFly();
     m_HPB.set(0, 0, 0);
     m_Position.set(0, 3, -10);
     SetStyle(m_Style);
@@ -61,6 +101,7 @@ void CUI_Camera::Reset()
 
 void CUI_Camera::Set(float h, float p, float b, float x, float y, float z)
 {
+    StopFly();
     m_HPB.set(h, p, b);
     m_Position.set(x, y, z);
     BuildCamera();
@@ -68,6 +109,7 @@ void CUI_Camera::Set(float h, float p, float b, float x, float y, float z)
 
 void CUI_Camera::Set(const Fvector &hpb, const Fvector &pos)
 {
+    StopFly();
     m_HPB.set(hpb);
     m_Position.set(pos);
     BuildCamera();
@@ -97,8 +139,29 @@ void CUI_Camera::BuildCamera()
         m_Position.add(m_Target);
     }
 
-    m_CamMat.setHPB(m_HPB.x, m_HPB.y, m_HPB.z);
-    m_CamMat.translate_over(m_Position);
+    // Steps of the mouse are smoothed, everything else is shown at once
+    if (!m_Glide || ImGui::GetStyle().MotionSpeed <= 0.f)
+    {
+        m_ViewHPB.set(m_HPB);
+        m_ViewPosition.set(m_Position);
+        m_ViewTarget.set(m_Target);
+        m_ViewDistance = m_Position.distance_to(m_Target);
+    }
+    m_Glide = false;
+    BuildView();
+}
+
+void CUI_Camera::BuildView()
+{
+    if (m_Style == cs3DArcBall)
+    {
+        // The orbit stays an orbit while it is smoothed
+        Fvector D;
+        D.setHP(m_ViewHPB.x, m_ViewHPB.y);
+        m_ViewPosition.mad(m_ViewTarget, D, -m_ViewDistance);
+    }
+    m_CamMat.setHPB(m_ViewHPB.x, m_ViewHPB.y, m_ViewHPB.z);
+    m_CamMat.translate_over(m_ViewPosition);
     UI->OutCameraPos();
 
     EDevice.vCameraPosition.set(m_CamMat.c);
@@ -145,6 +208,44 @@ static const Fvector down_dir = {0.f, -1.f, 0.f};
 
 void CUI_Camera::Update(float dt)
 {
+    // The shown camera catches up with the mouse
+    {
+        float *view = &m_ViewHPB.x;
+        const float *goal = &m_HPB.x;
+        float left = 0.f;
+        for (int i = 0; i < 3; ++i)
+        {
+            float difference = goal[i] - view[i];
+            while (difference > PI)
+                difference -= PI_MUL_2;
+            while (difference < -PI)
+                difference += PI_MUL_2;
+            view[i] = goal[i] - difference;
+            left = _max(left, _abs(difference));
+        }
+        const float distance = m_Position.distance_to(m_Target);
+        left = _max(left, _max(m_ViewPosition.distance_to(m_Position), m_ViewTarget.distance_to(m_Target)) * 0.05f);
+        left = _max(left, _abs(m_ViewDistance - distance) * 0.05f);
+        if (left > 0.f)
+        {
+            const float k = left < 0.0002f ? 1.f : 1.f - expf(-_min(dt, 0.1f) * 30.f);
+            m_ViewHPB.lerp(Fvector(m_ViewHPB), m_HPB, k);
+            m_ViewPosition.lerp(Fvector(m_ViewPosition), m_Position, k);
+            m_ViewTarget.lerp(Fvector(m_ViewTarget), m_Target, k);
+            m_ViewDistance += (distance - m_ViewDistance) * k;
+            BuildView();
+            UI->RedrawScene();
+        }
+    }
+    if (m_FlyTime < 1.f)
+    {
+        m_FlyTime = _min(1.f, m_FlyTime + _min(dt, 0.05f) * ImGui::GetStyle().MotionSpeed / 0.38f);
+        const float t = m_FlyTime < 0.5f ? 4.f * m_FlyTime * m_FlyTime * m_FlyTime : 1.f - powf(2.f - 2.f * m_FlyTime, 3.f) * 0.5f;
+        m_HPB.lerp(m_FlyHPB[0], m_FlyHPB[1], t);
+        m_Position.lerp(m_FlyPosition[0], m_FlyPosition[1], t);
+        BuildCamera();
+        UI->RedrawScene();
+    }
     if (m_bMoving)
     {
         BOOL bLeftDn = m_Shift & ssLeft;
@@ -170,12 +271,14 @@ void CUI_Camera::Update(float dt)
 
             UI->RedrawScene();
         }
+        m_Glide = true;
         BuildCamera();
     }
 }
 
 void CUI_Camera::Pan(float dx, float dz)
 {
+    m_Glide = true;
     Fvector vmove;
     vmove.set(m_CamMat.k);
     vmove.y = 0;
@@ -194,6 +297,7 @@ void CUI_Camera::Pan(float dx, float dz)
 
 void CUI_Camera::Scale(float dy)
 {
+    m_Glide = true;
     Fvector vmove;
     vmove.set(0.f, dy, 0.f);
     vmove.y *= -m_SM;
@@ -204,6 +308,7 @@ void CUI_Camera::Scale(float dy)
 
 void CUI_Camera::Rotate(float dx, float dy)
 {
+    m_Glide = true;
     m_HPB.x -= m_SR * dx;
     m_HPB.y -= m_SR * dy * EDevice.fASPECT;
 
@@ -212,6 +317,7 @@ void CUI_Camera::Rotate(float dx, float dy)
 
 void CUI_Camera::PanScreen(float dx, float dy)
 {
+    m_Glide = true;
     Fvector movement;
     movement.mul(m_CamMat.i, -dx * m_SM);
     movement.mad(movement, m_CamMat.j, dy * m_SM);
@@ -224,6 +330,7 @@ void CUI_Camera::Zoom(float steps)
 {
     if (steps == 0.f)
         return;
+    StopFly();
 
     if (m_Style == cs3DArcBall)
     {
@@ -236,6 +343,7 @@ void CUI_Camera::Zoom(float steps)
     {
         m_Position.mad(m_Position, m_CamMat.k, steps * m_SM * 10.f);
     }
+    m_Glide = true;
     BuildCamera();
     UI->RedrawScene();
 }
@@ -246,6 +354,7 @@ bool CUI_Camera::MoveStart(TShiftState Shift)
     {
         if (!m_bMoving)
         {
+            StopFly();
             ShowCursor(FALSE);
             UI->IR_GetMousePosScreen(m_StartPos);
             m_bMoving = true;
@@ -370,7 +479,7 @@ void CUI_Camera::MouseRayFromPoint(Fvector &start, Fvector &direction, const Ive
     Ivector2 point2;
     point2.set(point.x - halfwidth, halfheight - point.y);
 
-    start.set(m_Position);
+    start.set(m_CamMat.c);
 
     float size_y = m_Znear * tan(deg2rad(EDevice.fFOV) * 0.5f);
     float size_x = size_y / EDevice.fASPECT;
@@ -386,6 +495,7 @@ void CUI_Camera::MouseRayFromPoint(Fvector &start, Fvector &direction, const Ive
 
 void CUI_Camera::ZoomExtents(const Fbox &bb)
 {
+    const Fvector start = m_Position;
     Fvector C, D;
     float R, H1, H2;
     bb.getsphere(C, R);
@@ -396,6 +506,9 @@ void CUI_Camera::ZoomExtents(const Fbox &bb)
     m_Target.set(C);
 
     BuildCamera();
+    const Fvector end = m_Position;
+    m_Position.set(start);
+    FlyTo(m_HPB, end);
     /*
         eye_k - фокусное расстояние, eye_k=eye_width/2
         camera.alfa:=0;
@@ -410,6 +523,7 @@ void CUI_Camera::ZoomExtents(const Fbox &bb)
 
 void CUI_Camera::ArcBall(TShiftState Shift, float dx, float dy)
 {
+    m_Glide = true;
     float dist = m_Position.distance_to(m_Target);
     if (Shift & ssAlt)
     {

@@ -175,6 +175,8 @@ ref_shader ESceneSpawnTool::CreateIcon(shared_str name)
     {
         S = 0;
     }
+    // Absence is remembered too
+    m_Icons[name] = S;
     return S;
 }
 

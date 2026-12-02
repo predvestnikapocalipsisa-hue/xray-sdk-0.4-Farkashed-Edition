@@ -36,6 +36,8 @@ public:
     bool FrustumSelect(int flag, const CFrustum& frustum);
     void Select(int flag);
     void MoveTo(const Fvector& pos) { m_vPosition.set(pos); }
+    const Fvector& GetPosition() const { return m_vPosition; }
+    BOOL IsSelected() const { return m_bSelected; }
     void SetFlag(int mask, BOOL val = TRUE) { m_Flags.set(mask, val); }
     bool AddSingleLink(CWayPoint* P);
     bool AddDoubleLink(CWayPoint* P);
@@ -87,6 +89,7 @@ public:
     virtual bool FrustumSelect(int flag, const CFrustum& frustum);
 
     WPVec& GetWayPoints() { return m_WayPoints; }
+    void OnPointsMoved() { InvalidateBox(); }
     CWayPoint* AppendWayPoint();
     CWayPoint* GetFirstSelected();
     int GetSelectedPoints(WPVec& lst);

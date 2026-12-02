@@ -60,4 +60,14 @@ private:
 	}
 
 	UIPropertiesItem m_Root;
+
+public:
+	// Rows whose names do not contain the text are hidden
+	void SetFilter(LPCSTR text) { m_Filter = text ? text : ""; }
+	bool PassFilter(LPCSTR name) const;
+	bool HasItems() const { return !m_Items.empty(); }
+	bool HasFilter() const { return !m_Filter.empty(); }
+
+private:
+	xr_string m_Filter;
 };

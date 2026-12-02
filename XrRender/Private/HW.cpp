@@ -9,7 +9,7 @@
 #pragma warning(default : 4995)
 #include "HW.h"
 #ifdef _EDITOR
-#include "../../SDKRuntime/HighPerformanceGpu.h"
+#include "../../External/DXVK/xray/XRayDxvk.h"
 #endif
 
 #ifndef _EDITOR
@@ -125,6 +125,23 @@ HRESULT CHW::Reset(HWND hwnd)
 
 void CHW::CreateD3D()
 {
+#ifdef _EDITOR
+	// The editor renders through DXVK (Vulkan) linked into SDKRuntime, not through a system d3d9.dll.
+	string_path logs = "";
+	if (FS.path_exist("$logs$"))
+		FS.update_path(logs, "$logs$", "");
+	pD3D = XRayDxvk::CreateD3D9(logs);
+	if (!pD3D)
+	{
+		Msg("! DXVK: Vulkan initialization failed, see *_dxvk.log");
+		FlushLog();
+		MessageBoxA(NULL, "Failed to initialize Vulkan. "
+			"A GPU and driver with Vulkan 1.3 support are required. Please update the graphics driver.",
+			"SDK graphics error", MB_OK | MB_ICONERROR);
+		TerminateProcess(GetCurrentProcess(), 1);
+	}
+	Msg("* Render API: Vulkan (DXVK)");
+#else
 	//#ifndef DEDICATED_SERVER
 	//	LPCSTR		_name			= "d3d9.dll";
 	//#else
@@ -145,12 +162,15 @@ void CHW::CreateD3D()
 	R_ASSERT(createD3D);
 	this->pD3D = createD3D(D3D_SDK_VERSION);
 	R_ASSERT2(this->pD3D, "Please install DirectX 9.0c");
+#endif
 }
 
 void CHW::DestroyD3D()
 {
 	_RELEASE(this->pD3D);
+#ifndef _EDITOR
 	FreeLibrary(hD3D);
+#endif
 }
 
 //////////////////////////////////////////////////////////////////////
@@ -276,11 +296,6 @@ void CHW::CreateDevice(HWND m_hWnd, bool move_window)
 
 	DevAdapter = D3DADAPTER_DEFAULT;
 	DevT = Caps.bForceGPU_REF ? D3DDEVTYPE_REF : D3DDEVTYPE_HAL;
-#ifdef _EDITOR
-	if (DevT == D3DDEVTYPE_HAL)
-		DevAdapter = SDKRuntime::SelectHighPerformanceGpu(pD3D);
-#endif
-
 #ifndef MASTER_GOLD
 	// Look for 'NVIDIA NVPerfHUD' adapter
 	// If it is present, override default settings

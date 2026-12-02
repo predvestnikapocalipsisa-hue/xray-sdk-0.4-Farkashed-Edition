@@ -1,5 +1,7 @@
 #pragma once
 #include "UITileToolHelper.h"
+#include "UI/ObjectIcons.h"
+#include "UI/UIBigPreview.h"
 
 // Forward declarations
 class UIObjectTool;
@@ -35,6 +37,9 @@ public:
 
 private:
     void OnItemFocused(ListItem* item);
+    void DrawBrowser();
+    void DrawSidePreview(float size);
+    void ReleaseObjects();
     void DrawBreadcrumb();
     void DrawTileGridCustom();
     void LoadUserState();
@@ -70,6 +75,26 @@ private:
     xr_vector<CachedItem> m_CachedItems;
     bool m_ViewDirty;
     bool m_CacheNeedsAssign;
+
+    // Items passing the folder/search/view filters, rebuilt only when one of them changes.
+    void UpdateGridItems(const char* filter);
+    xr_vector<ListItem*> m_GridItems;
+    xr_string m_GridFilter;
+    xr_string m_GridSearch;
+    bool m_GridDirty;
+
+    CObjectIcons m_Icons;
+    UIBigPreview m_BigPreview;
+    // The icon under the cursor is alive
+    CPreviewObject m_HoverObject;
+    CObjectPreview m_HoverPreview;
+    xr_string m_HoverKey;
+    float m_HoverTime;
+    // The panel of the selected object
+    CPreviewObject m_SideObject;
+    CObjectPreview m_SidePreview;
+    SOrbit m_SideOrbit;
+    float m_SideTime;
     xr_vector<xr_string> m_RecentItems;
     xr_vector<xr_string> m_FavoriteItems;
 };

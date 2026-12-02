@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../UI/UIGizmo.h"
 
 #ifdef _LEVEL_EDITOR
 //.    if (m_Cursor->GetVisible()) RedrawScene();
@@ -236,6 +237,10 @@ CCommandVar CommandLoad(CCommandVar p1, CCommandVar p2)
                 ExecCommand(COMMAND_UPDATE_CAPTION);
                 ExecCommand(COMMAND_CHANGE_ACTION, etaSelect);
                 EPrefs->AppendRecentFile(temp_fn.c_str());
+                string64 loaded;
+                xr_sprintf(loaded, "%d objects", Scene->ObjCount());
+                const size_t slash = temp_fn.find_last_of("\\/");
+                XrUIManager::Toast(EUIToast::Success, XrUIManager::ConvertCP1251ToUTF8(temp_fn.c_str() + (slash == xr_string::npos ? 0 : slash + 1)).c_str(), loaded, "level");
             }
             else
             {
@@ -301,6 +306,7 @@ CCommandVar CommandSave(CCommandVar p1, CCommandVar p2)
 
     ExecCommand(COMMAND_UPDATE_CAPTION);
     EPrefs->AppendRecentFile(temp_fn.c_str());
+    XrUIManager::Toast(EUIToast::Success, "Level is saved", XrUIManager::ConvertCP1251ToUTF8(temp_fn.c_str()).c_str(), "level");
     return TRUE;
 }
 
@@ -985,6 +991,20 @@ CCommandVar CommandCreateSoundLib(CCommandVar p1, CCommandVar p2)
 }
 
 extern BOOL ai_map_shown;
+CCommandVar CommandToggleGizmo(CCommandVar p1, CCommandVar p2)
+{
+    Tools->GizmoEnable(!Tools->GizmoEnabled());
+    return TRUE;
+}
+
+CCommandVar CommandGizmoTransform(CCommandVar p1, CCommandVar p2)
+{
+    if (!Gizmo.Active())
+        return FALSE;
+    Gizmo.SetMode(CGizmo::gmTransform);
+    return TRUE;
+}
+
 CCommandVar CommandToggleAiMapVisibility(CCommandVar p1, CCommandVar p2)
 {
     ai_map_shown = !ai_map_shown;
@@ -1085,6 +1105,11 @@ void CLevelMain::RegisterCommands()
     REGISTER_CMD_S(COMMAND_CREATE_SOUND_LIB, CommandCreateSoundLib);
     REGISTER_CMD_SE(COMMAND_TOGGLE_AIMAP_VISIBILITY, "Visibility\\Toggle AIMap", CommandToggleAiMapVisibility, true);
     REGISTER_CMD_S(COMMAND_SHOW_CLIP_EDITOR, CommandShowClipEditor);
+    REGISTER_CMD_SE(COMMAND_TOGGLE_GIZMO, "Gizmo\\Toggle", CommandToggleGizmo, false);
+    REGISTER_CMD_SE(COMMAND_GIZMO_TRANSFORM, "Gizmo\\Transform", CommandGizmoTransform, false);
+    // Default keys, the settings may change them
+    GetEditorCommands()[COMMAND_TOGGLE_GIZMO]->sub_commands[0]->shortcut.key = 'G';
+    GetEditorCommands()[COMMAND_GIZMO_TRANSFORM]->sub_commands[0]->shortcut.key = 'U';
 }
 
 char *CLevelMain::GetCaption()
@@ -1095,6 +1120,21 @@ char *CLevelMain::GetCaption()
 bool CLevelMain::ApplyShortCut(DWORD Key, TShiftState Shift)
 {
     if (IsInGame()) return true;
+    // Keys belong to the dragged gizmo
+    if (Gizmo.Dragging()) return true;
+    if (Gizmo.Active() && Tools->GetAction() == etaSelect)
+    {
+        // Select, pressed while it is the current tool, takes handles away
+        xr_shortcut SC;
+        SC.key = Key;
+        SC.ext.assign(u8((Shift & ssShift ? xr_shortcut::flShift : 0) | (Shift & ssCtrl ? xr_shortcut::flCtrl : 0) | (Shift & ssAlt ? xr_shortcut::flAlt : 0)));
+        SESubCommand *SUB = FindCommandByShortcut(SC);
+        if (SUB && SUB->parent->idx == COMMAND_CHANGE_ACTION && SUB->p0.IsInteger() && u32(SUB->p0) == etaSelect)
+        {
+            Gizmo.SetMode(CGizmo::gmSelect);
+            return true;
+        }
+    }
     return inherited::ApplyShortCut(Key, Shift);
 }
 //---------------------------------------------------------------------------

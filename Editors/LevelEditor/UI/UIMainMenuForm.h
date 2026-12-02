@@ -11,6 +11,7 @@ public:
     UIMainMenuForm();
     virtual ~UIMainMenuForm();
     virtual void Draw();
+    void ShowAppearance();
 
     UIContentBrowser* GetContentBrowser() { return m_ContentBrowser; }
 };

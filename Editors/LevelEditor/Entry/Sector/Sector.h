@@ -91,6 +91,10 @@ public:
 
     // file system function
     virtual bool LoadStream(IReader &);
+	virtual bool CanReloadStream() { return !HasMotion(); }
+	virtual bool ReloadStream(IReader &F);
+	// ReloadStream() appends, meshes may move between several reloaded sectors
+	void ClearItems() { sector_items.clear(); }
     virtual bool LoadLTX(CInifile &ini, LPCSTR sect_name);
     virtual void SaveStream(IWriter &);
     virtual void SaveLTX(CInifile &ini, LPCSTR sect_name);

@@ -1,6 +1,9 @@
 //---------------------------------------------------------------------------
 #include "stdafx.h"
 #pragma hdrstop
+#include "ViewportEffects.h"
+#include "EditorMarkers.h"
+#include "ObjectPreview.h"
 #include "gamefont.h"
 #include <sal.h>
 #include "ui_main.h"
@@ -218,7 +221,7 @@ void CEditorRenderDevice::_SetupStates()
 	HW.Caps.Update();
 	for (u32 i = 0; i < HW.Caps.raster.dwStages; i++)
 	{
-		float fBias = -1.f;
+		float fBias = -0.5f; // anisotropic filtering is sharp enough, a bigger bias shimmers
 		CHK_DX(HW.pDevice->SetSamplerState(i, D3DSAMP_MIPMAPLODBIAS, *((LPDWORD)(&fBias))));
 	}
 	EDevice.SetRS(D3DRS_DITHERENABLE, TRUE);
@@ -310,6 +313,9 @@ bool CEditorRenderDevice::Reset()
 		m_ResetPending = true;
 		Resources->reset_begin();
 		UI->ResetBegin();
+		ViewportEffects.DestroyDevice();
+    Markers.DestroyDevice();
+		CObjectPreview::DestroyDeviceObjects();
 		Memory.mem_compact();
 	}
 	HW.DevPP.BackBufferWidth = dwWidth;

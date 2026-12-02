@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../../../XrECore/Editor/EditorMarkers.h"
 #include "../../Recovery/LevelRecovery.h"
 #include "../../Entry/CustomObject.h"
 #define WAYPOINT_SIZE 1.5f
@@ -40,7 +41,10 @@ void CWayPoint::Render(LPCSTR parent_name, bool bParentSelect)
 {
     Fvector pos;
     pos.set(m_vPosition.x, m_vPosition.y + WAYPOINT_SIZE * 0.85f, m_vPosition.z);
-    DU_impl.DrawCross(pos, WAYPOINT_RADIUS, WAYPOINT_SIZE * 0.85f, WAYPOINT_RADIUS, WAYPOINT_RADIUS, WAYPOINT_SIZE * 0.15f, WAYPOINT_RADIUS, 0x0000ff00);
+    if (Markers.IsActive())
+        Markers.Icon(m_vPosition, CEditorMarkers::icWay, bParentSelect ? Markers.Accent() : 0xFFE8C547, bParentSelect && m_bSelected, WAYPOINT_SIZE * 0.85f, 0.8f);
+    else
+        DU_impl.DrawCross(pos, WAYPOINT_RADIUS, WAYPOINT_SIZE * 0.85f, WAYPOINT_RADIUS, WAYPOINT_RADIUS, WAYPOINT_SIZE * 0.15f, WAYPOINT_RADIUS, 0x0000ff00);
     // draw links
     Fvector p1;
     p1.set(m_vPosition.x, m_vPosition.y + WAYPOINT_SIZE * 0.85f, m_vPosition.z);
@@ -75,6 +79,8 @@ void CWayPoint::Render(LPCSTR parent_name, bool bParentSelect)
     u32 l = 0xff606000;
     if (bParentSelect)
         l = m_bSelected ? 0xffffff00 : 0xff909000;
+    if (Markers.IsActive())
+        l = bParentSelect ? (m_bSelected ? 0xFFFFFFFF : Markers.Accent()) : 0x58E8C547;
     for (WPLIt it = m_Links.begin(); it != m_Links.end(); it++)
     {
         SWPLink *O = (SWPLink *)(*it);

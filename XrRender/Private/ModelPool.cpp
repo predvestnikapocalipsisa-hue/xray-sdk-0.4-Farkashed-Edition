@@ -574,6 +574,31 @@ IC bool _IsValidShaderSkeleton(dxRender_Visual *visual, u32 priority, bool stric
 	return false;
 }
 
+u8 CModelPool::Passes(dxRender_Visual *visual)
+{
+	const auto bit = [](const ref_selement &element) { return element ? u8(1 << (element->flags.iPriority * 2 + (element->flags.bStrictB2F ? 1 : 0))) : u8(0); };
+	u8 result = 0;
+	switch (visual->Type)
+	{
+	case MT_SKELETON_ANIM:
+	case MT_SKELETON_RIGID:
+		for (dxRender_Visual *child : dynamic_cast<CKinematics *>(visual)->children)
+			if (child->shader)
+				result |= bit(child->shader->E[1] ? child->shader->E[1] : child->shader->E[0]);
+		return result;
+	case MT_HIERRARHY:
+		for (dxRender_Visual *child : dynamic_cast<FHierrarhyVisual *>(visual)->children)
+			if (child->shader)
+				result |= bit(child->shader->E[0]);
+		return result;
+	case MT_PARTICLE_GROUP:
+	case MT_PARTICLE_EFFECT:
+		return 0xFF;
+	default:
+		return visual->shader ? bit(visual->shader->E[0]) : 0xFF;
+	}
+}
+
 void CModelPool::Render(dxRender_Visual *m_pVisual, const Fmatrix &mTransform, int priority, bool strictB2F, float m_fLOD)
 {
 	// render visual

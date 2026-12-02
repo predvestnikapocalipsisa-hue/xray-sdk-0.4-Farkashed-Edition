@@ -10,6 +10,9 @@ class CEditableObject;
 class PropValue;
 class TfrmKeyBar;
 class CBlend;
+struct ImVec2;
+struct ImDrawList;
+struct SViewportHud;
 
 enum ETAction
 {
@@ -71,15 +74,6 @@ protected:
     Fvector m_RotateVector;
     float m_fRotateSnapValue;
     float m_RotateAmount;
-
-    struct SPlaneQuad
-    {
-        Fvector origin;
-        Fvector u;
-        Fvector v;
-    };
-
-    SPlaneQuad GetPlaneQuad(ETAxis axis, const Fvector& center, float scale) const;
 
 public:
     float m_MoveSnap;
@@ -209,6 +203,9 @@ public:
 
     virtual void Render() = 0;
     virtual void RenderEnvironment() = 0;
+    // Lit viewport: tools supporting it call UI->ApplyViewportEffects() after the scene geometry.
+    virtual bool SupportsViewportEffects() { return false; }
+    virtual void RenderShadowCasters() {}
     virtual void OnFrame() = 0;
 
     virtual bool OnCreate() = 0;
@@ -257,17 +254,16 @@ public:
         return extension == xr_string::npos ? name : name.substr(0, extension);
     }
 
-    CEditableObject *m_pAxisMoveObject;
-    CEditableObject *m_pRotationGizmo;
-    Fmatrix m_axis_xform;
-    ETAxis m_HoverAxis;
-    float m_GizmoScale;
-
-    float CalculateGizmoScale(const Fvector &pivot);
-    void RenderGizmo();
-    ETAxis PickGizmo(const Fvector &start, const Fvector &dir);
-
-    virtual bool GetSelectionPosition(Fmatrix &result) = 0;
+    // Gizmo of the viewport, tools which have none use the defaults
+    virtual bool GizmoSupported() { return false; }
+    virtual bool GizmoEnabled() { return false; }
+    virtual void GizmoEnable(bool) {}
+    // Returns true when the mouse belongs to the gizmo
+    virtual bool GizmoUpdate(const ImVec2 &min, const ImVec2 &max, bool hovered) { return false; }
+    virtual bool GizmoDragging() { return false; }
+    virtual void GizmoDraw(ImDrawList *draw) {}
+    // Floating controls over the scene
+    virtual void DrawViewportControls(SViewportHud &hud, const ImVec2 &min, const ImVec2 &max, bool busy) {}
 };
 extern ECORE_API CToolCustom *Tools;
 

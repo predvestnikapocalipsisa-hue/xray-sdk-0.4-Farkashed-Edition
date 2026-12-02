@@ -91,9 +91,9 @@ bool ESceneCustomOTool::LoadStream(IReader &F)
     int count = 0;
     F.r_chunk(CHUNK_OBJECT_COUNT, &count);
 
-    SPBItem *pb = UI->ProgressStart(count, xr_string().sprintf("Loading %s...", ClassDesc()).c_str());
+    SPBItem *pb = Scene->m_QuietLoad ? nullptr : UI->ProgressStart(count, xr_string().sprintf("Loading %s...", ClassDesc()).c_str());
     Scene->ReadObjectsStream(F, CHUNK_OBJECTS, EScene::TAppendObject(this, &ESceneCustomOTool::OnLoadAppendObject), pb);
-    UI->ProgressEnd(pb);
+    if (pb) UI->ProgressEnd(pb);
 
     return true;
 }

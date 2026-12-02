@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../UI/UIGizmo.h"
 
 extern bool IsTransformInProgress();
 
@@ -145,6 +146,12 @@ bool CLevelTool::KeyPress(WORD Key, TShiftState Shift)
 
 void CLevelTool::RealSetAction(ETAction act)
 {
+    // Commands of the old tools switch handles of the gizmo
+    if (act >= etaMove && Gizmo.Active())
+    {
+        Gizmo.SetMode(act == etaMove ? CGizmo::gmMove : act == etaRotate ? CGizmo::gmRotate : CGizmo::gmScale);
+        act = etaSelect;
+    }
     inherited::SetAction(act);
     if (pCurTool)
         pCurTool->SetAction(act);
@@ -358,6 +365,19 @@ void CLevelTool::RenderEnvironment()
     }
 }
 
+bool CLevelTool::SupportsViewportEffects()
+{
+    const EEditorState state = UI->GetEState();
+    // Scene lighting and wireframe have their own look.
+    return (state == esEditScene || state == esEditLightAnim) && Scene->valid() &&
+        EDevice.dwFillMode == D3DFILL_SOLID && !psDeviceFlags.is(rsLighting);
+}
+
+void CLevelTool::RenderShadowCasters()
+{
+    Scene->RenderShadowCasters();
+}
+
 void CLevelTool::Render()
 {
     // Render update
@@ -464,50 +484,6 @@ bool CLevelTool::RayPick(const Fvector &start, const Fvector &dir, float &dist, 
         return false;
 }
 
-bool CLevelTool::GetSelectionPosition(Fmatrix &result)
-{
-    if (pCurTool)
-    {
-        Fvector center;
-        Fbox BB;
-        BB.invalidate();
-        //    	pCurTool->GetBBox	(BB, true);
-
-        const CCustomObject *object = pCurTool->LastSelected();
-        if (!object)
-            return false;
-
-        const_cast<CCustomObject *>(object)->GetBox(BB);
-
-        BB.getcenter(center);
-        center.y = BB.max.y;
-
-        Fvector2 pt_ss;
-        pt_ss.set(10000, -10000);
-        Fvector pt_ss_3d;
-        BB.setb(center, Fvector().set(1.0f, 1.0f, 1.0f));
-        for (int k = 0; k < 8; ++k)
-        {
-            Fvector pt;
-            BB.getpoint(k, pt);
-            EDevice.mFullTransform.transform(pt_ss_3d, pt);
-
-            pt_ss.x = _min(pt_ss.x, pt_ss_3d.y);
-            pt_ss.y = _max(pt_ss.y, pt_ss_3d.y);
-        }
-
-        float r_bb_ss = pt_ss.y - pt_ss.x;
-        clamp(r_bb_ss, 0.0f, 0.10f);
-        float des_radius = 0.2f;
-        float csale = des_radius / r_bb_ss;
-
-        result.scale(csale, csale, csale);
-        result.c = center;
-        return true;
-    }
-    else
-        return false;
-}
 void CLevelTool::Simulate()
 {
     if (!g_scene_physics.Simulating())
@@ -520,4 +496,24 @@ void CLevelTool::Simulate()
 void CLevelTool::UseSimulatePositions()
 {
     g_scene_physics.UseSimulatePoses();
+}
+
+bool CLevelTool::GizmoEnabled() { return Gizmo.Enabled(); }
+bool CLevelTool::GizmoUpdate(const ImVec2 &min, const ImVec2 &max, bool hovered) { return Gizmo.Update(min, max, hovered); }
+bool CLevelTool::GizmoDragging() { return Gizmo.Dragging(); }
+void CLevelTool::GizmoDraw(ImDrawList *draw) { Gizmo.Draw(draw); }
+
+void CLevelTool::GizmoEnable(bool on)
+{
+    // Without the gizmo its mode continues in the old tools
+    const bool was = Gizmo.Active();
+    Gizmo.Enable(on);
+    if (was && !on && GetAction() == etaSelect && Gizmo.Mode() >= CGizmo::gmMove && Gizmo.Mode() <= CGizmo::gmScale)
+        SetAction(ETAction(etaMove + Gizmo.Mode() - CGizmo::gmMove));
+}
+
+void CLevelTool::DrawViewportControls(SViewportHud &hud, const ImVec2 &min, const ImVec2 &max, bool busy)
+{
+    if (!LUI->IsInGame())
+        Gizmo.DrawShelf(hud, min, max, busy);
 }

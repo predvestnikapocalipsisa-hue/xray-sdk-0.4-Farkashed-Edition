@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../../../XrECore/Editor/EditorMarkers.h"
 
 static const u32 LIGHT_VERSION = 0x0011;
 
@@ -92,13 +93,30 @@ void CLight::Render(int priority, bool strictB2F)
         EDevice.SetShader(EDevice.m_WireShader);
         RCache.set_xform_world(Fidentity);
         u32 clr = Selected() ? SEL_COLOR : (m_Flags.is(ELight::flAffectDynamic) ? NORM_DYN_COLOR : NORM_COLOR);
+        // The icon has the color of the light itself
+        u32 tint = clr;
+        if (Markers.IsActive())
+        {
+            Fcolor color = m_Color;
+            const float peak = _max(0.01f, _max(color.r, _max(color.g, color.b)));
+            color.mul_rgb(1.f / peak);
+            color.r = color.r * 0.75f + 0.25f;
+            color.g = color.g * 0.75f + 0.25f;
+            color.b = color.b * 0.75f + 0.25f;
+            color.a = 1.f;
+            tint = color.get();
+            clr = Selected() ? Markers.Accent() : tint;
+        }
         switch (m_Type)
         {
         case ELight::ltPoint:
             if (Selected())
                 DU_impl.DrawLineSphere(GetPosition(), m_Range, clr, true);
 
-            DU_impl.DrawPointLight(GetPosition(), VIS_RADIUS, clr);
+            if (Markers.IsActive())
+                Markers.Icon(GetPosition(), CEditorMarkers::icLight, tint, !!Selected());
+            else
+                DU_impl.DrawPointLight(GetPosition(), VIS_RADIUS, clr);
             if (m_Flags.is(ELight::flPointFuzzy))
             {
                 VERIFY(m_FuzzyData);
@@ -112,6 +130,8 @@ void CLight::Render(int priority, bool strictB2F)
             break;
         case ELight::ltSpot:
         {
+            if (Markers.IsActive())
+                Markers.Icon(GetPosition(), CEditorMarkers::icLight, tint, !!Selected());
             //			Fvector dir;
             //			dir.setHP		(GetRotation().y,GetRotation().x);
             //			DU.DrawCone		(Fidentity, GetPosition(), dir, Selected()?m_Range:VIS_RADIUS, radius2, clr, true, false);

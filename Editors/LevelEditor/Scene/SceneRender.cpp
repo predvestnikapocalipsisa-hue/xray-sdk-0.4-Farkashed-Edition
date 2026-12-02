@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../../XrECore/Editor/EditorMarkers.h"
 
 #ifdef USE_ARENA_ALLOCATOR
 static const u32 s_arena_size = 32 * 1024 * 1024;
@@ -8,30 +9,69 @@ doug_lea_allocator g_render_lua_allocator(s_fake_array, s_arena_size, "render:lu
 doug_lea_allocator g_render_lua_allocator(0, 0, "render:lua");
 #endif // #ifdef USE_ARENA_ALLOCATOR
 
-#define RENDER_OBJECT(P, B)                                                                                                                                                                                \
-    {                                                                                                                                                                                                      \
-        try                                                                                                                                                                                                \
-        {                                                                                                                                                                                                  \
-            (N->val)->RenderRoot(P, B);                                                                                                                                                                    \
-        }                                                                                                                                                                                                  \
-        catch (...)                                                                                                                                                                                        \
-        {                                                                                                                                                                                                  \
-            ELog.DlgMsg(mtError, "Please notify AlexMX!!! Critical error has occured in render routine!!! [Type B] - Tools: '%s' Object: '%s'", (N->val)->FParentTools->ClassName(), (N->val)->GetName()); \
-        }                                                                                                                                                                                                  \
-    }
-
-void object_Normal_0(EScene::mapObject_Node *N)
+namespace
 {
-    RENDER_OBJECT(0, false);
+// Geometry is lit, everything else is drawn over the result.
+bool IsLitClass(ObjClassID cls)
+{
+    return cls == OBJCLASS_GROUP || cls == OBJCLASS_SCENEOBJECT || cls == OBJCLASS_DO || cls == OBJCLASS_WM;
 }
-void object_Normal_1(EScene::mapObject_Node *N) { RENDER_OBJECT(1, false); }
-void object_Normal_2(EScene::mapObject_Node *N) { RENDER_OBJECT(2, false); }
-void object_Normal_3(EScene::mapObject_Node *N) { RENDER_OBJECT(3, false); }
-//------------------------------------------------------------------------------
-void object_StrictB2F_0(EScene::mapObject_Node *N) { RENDER_OBJECT(0, true); }
-void object_StrictB2F_1(EScene::mapObject_Node *N) { RENDER_OBJECT(1, true); }
-void object_StrictB2F_2(EScene::mapObject_Node *N) { RENDER_OBJECT(2, true); }
-void object_StrictB2F_3(EScene::mapObject_Node *N) { RENDER_OBJECT(3, true); }
+
+bool IsToolInPhase(ObjClassID cls, EScene::ERenderPhase phase)
+{
+    return phase == EScene::rpAll || (IsLitClass(cls) == (phase == EScene::rpGeometry));
+}
+
+bool IsObjectInPhase(CCustomObject *object, EScene::ERenderPhase phase)
+{
+    if (IsToolInPhase(object->FClassID, phase))
+        return true;
+    // Models of spawn elements are lit, their marks are not
+    if (phase == EScene::rpGeometry && object->FClassID == OBJCLASS_SPAWNPOINT)
+        return true;
+    // Selection of lit objects
+    return phase == EScene::rpMarkers && object->Selected();
+}
+
+struct SRenderItem
+{
+    float distance;
+    u32 passes;
+    CCustomObject *object;
+};
+
+void RenderObject(CCustomObject *object, int priority, bool strictB2F)
+{
+    try
+    {
+        object->RenderRoot(priority, strictB2F);
+    }
+    catch (...)
+    {
+        RCache.editor_fade = 1.f;
+        Markers.SetAlpha(1.f);
+        Markers.SetOwner(nullptr);
+        ELog.DlgMsg(mtError, "Please notify AlexMX!!! Critical error has occured in render routine!!! [Type B] - Tools: '%s' Object: '%s'", object->FParentTools->ClassName(), object->GetName());
+    }
+}
+
+// opaque: front to back, blended: back to front
+void RenderObjects(const xr_vector<SRenderItem> &items, int priority, EScene::ERenderPhase phase)
+{
+    const u32 normal = 1 << CEditableObject::RenderPass(priority, false);
+    for (auto it = items.begin(); it != items.end(); ++it)
+        if ((it->passes & normal) && IsObjectInPhase(it->object, phase))
+            RenderObject(it->object, priority, false);
+}
+
+void RenderObjectsB2F(const xr_vector<SRenderItem> &items, int priority, EScene::ERenderPhase phase)
+{
+    const u32 strict = 1 << CEditableObject::RenderPass(priority, true);
+    for (auto it = items.rbegin(); it != items.rend(); ++it)
+        if ((it->passes & strict) && IsObjectInPhase(it->object, phase))
+            RenderObject(it->object, priority, true);
+}
+}
 //------------------------------------------------------------------------------
 
 #define RENDER_SCENE_TOOLS(P, B)                                                                                                                              \
@@ -44,7 +84,7 @@ void object_StrictB2F_3(EScene::mapObject_Node *N) { RENDER_OBJECT(3, true); }
             RCache.set_xform_world(Fidentity);                                                                                                                \
             try                                                                                                                                               \
             {                                                                                                                                                 \
-                if (!LUI->IsInGame() || IsInGameVisual((*s_it)->FClassID)) (*s_it)->OnRenderRoot(P, B);                                                         \
+                if (!LUI->IsInGame() || IsInGameVisual((*s_it)->FClassID)) if (IsToolInPhase((*s_it)->FClassID, m_RenderPhase)) (*s_it)->OnRenderRoot(P, B);                                                         \
             }                                                                                                                                                 \
             catch (...)                                                                                                                                       \
             {                                                                                                                                                 \
@@ -57,6 +97,20 @@ static bool IsInGameVisual(ObjClassID cls)
 {
     return cls == OBJCLASS_GROUP || cls == OBJCLASS_SCENEOBJECT || cls == OBJCLASS_DO || cls == OBJCLASS_PS ||
         cls == OBJCLASS_GLOW || cls == OBJCLASS_WM;
+}
+
+void EScene::RenderShadowCasters()
+{
+    if (!valid())
+        return;
+    ESceneToolBase *tool = GetTool(OBJCLASS_SCENEOBJECT);
+    ESceneCustomOTool *objects = dynamic_cast<ESceneCustomOTool *>(tool);
+    if (!objects || !objects->IsVisible())
+        return;
+    ObjectList &list = objects->GetObjects();
+    for (ObjectIt it = list.begin(); it != list.end(); ++it)
+        if ((*it)->Visible() && (*it)->IsRender())
+            static_cast<CSceneObject *>(*it)->RenderShadow();
 }
 
 void EScene::RenderSky(const Fmatrix &camera)
@@ -110,6 +164,16 @@ void EScene::Render(const Fmatrix &camera)
         for (; t_it != t_end; t_it++)
             if (t_it->second)
             {
+                // Classes are shown and hidden smoothly
+                float &appear = t_it->second->m_Appear;
+                const float wanted = t_it->second->IsVisible() ? 1.f : 0.f;
+                const float motion = ImGui::GetCurrentContext() ? ImGui::GetStyle().MotionSpeed : 0.f;
+                if (appear != wanted)
+                {
+                    const float step = motion > 0.f ? _min(EDevice.fTimeDelta, 0.05f) * 4.f * motion : 1.f;
+                    appear = wanted > appear ? _min(wanted, appear + step) : _max(wanted, appear - step);
+                    UI->RedrawScene();
+                }
                 // before render
                 t_it->second->BeforeRender();
                 // sort tools
@@ -122,6 +186,8 @@ void EScene::Render(const Fmatrix &camera)
     }
 
     // insert objects
+    static xr_vector<SRenderItem> items;
+    items.clear();
     {
         SceneOToolsIt t_it = object_tools.begin();
         SceneOToolsIt t_end = object_tools.end();
@@ -135,47 +201,41 @@ void EScene::Render(const Fmatrix &camera)
                 if ((*o_it)->Visible() && (*o_it)->IsRender())
                 {
                     float distSQ = EDevice.vCameraPosition.distance_to_sqr((*o_it)->FPosition);
-                    mapRenderObjects.insertInAnyWay(distSQ, *o_it);
+                    items.push_back({ distSQ, (*o_it)->RenderPasses(), *o_it });
                 }
             }
         }
     }
 
-    // priority #0
-    // normal
-    mapRenderObjects.traverseLR(object_Normal_0);
-    RENDER_SCENE_TOOLS(0, false);
-    // alpha
-    mapRenderObjects.traverseRL(object_StrictB2F_0);
-    RENDER_SCENE_TOOLS(0, true);
+    std::stable_sort(items.begin(), items.end(), [](const SRenderItem &a, const SRenderItem &b) { return a.distance < b.distance; });
 
-    // priority #1
-    // normal
-    mapRenderObjects.traverseLR(object_Normal_1);
-    RENDER_SCENE_TOOLS(1, false);
-    // alpha
-    mapRenderObjects.traverseRL(object_StrictB2F_1);
-    RENDER_SCENE_TOOLS(1, true);
-    // priority #2
-    // normal
-    mapRenderObjects.traverseLR(object_Normal_2);
-    RENDER_SCENE_TOOLS(2, false);
-    // alpha
-    mapRenderObjects.traverseRL(object_StrictB2F_2);
-    RENDER_SCENE_TOOLS(2, true);
-    // priority #3
-    // normal
-    mapRenderObjects.traverseLR(object_Normal_3);
-    RENDER_SCENE_TOOLS(3, false);
-    // alpha
-    mapRenderObjects.traverseRL(object_StrictB2F_3);
-    RENDER_SCENE_TOOLS(3, true);
+    const bool effects = UI->IsViewportEffectsPending();
+    UI->BeginMarkers();
+    const ERenderPhase phases[] = { effects ? rpGeometry : rpAll, rpMarkers };
+    for (int phase = 0; phase < (effects ? 2 : 1); ++phase)
+    {
+        m_RenderPhase = phases[phase];
+        for (int priority = 0; priority < 4; ++priority)
+        {
+            // normal
+            RenderObjects(items, priority, m_RenderPhase);
+            RENDER_SCENE_TOOLS(priority, false);
+            // alpha
+            RenderObjectsB2F(items, priority, m_RenderPhase);
+            RENDER_SCENE_TOOLS(priority, true);
+        }
+        if (m_RenderPhase == rpGeometry)
+            UI->ApplyViewportEffects();
+    }
+    m_RenderPhase = rpAll;
+
+    Markers.Flush();
 
     // render snap
     if (!LUI->IsInGame()) RenderSnapList();
 
     // clear
-    mapRenderObjects.clear();
+    items.clear();
 
     SceneMToolsIt s_it = scene_tools.begin();
     SceneMToolsIt s_end = scene_tools.end();

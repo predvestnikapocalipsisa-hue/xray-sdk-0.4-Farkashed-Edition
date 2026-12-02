@@ -5,8 +5,21 @@ UIPropertiesItem::UIPropertiesItem(shared_str Name, UIPropertiesForm* properties
 	PItem = nullptr;
 }
 
+bool UIPropertiesItem::PassFilter() const
+{
+	if (PropertiesFrom->PassFilter(DX2U(Name.c_str())))
+		return true;
+	for (UITreeItem* Item : Items)
+		if (static_cast<UIPropertiesItem*>(Item)->PassFilter())
+			return true;
+	return false;
+}
+
 void UIPropertiesItem::Draw()
 {
+	if (PropertiesFrom->HasFilter() && !PassFilter())
+		return;
+
 	if (PItem && PItem->Type() == PROP_BUTTON && Owner)
 	{
 		const xr_string name = Name.c_str();
@@ -60,6 +73,11 @@ void UIPropertiesItem::Draw()
 
 	if (Items.size())
 	{
+		// Groups look like headers
+		if (!PItem)
+			ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg0, ImGui::GetColorU32(ImGuiCol_TableHeaderBg));
+		if (PropertiesFrom->HasFilter())
+			ImGui::SetNextItemOpen(true);
 		ImGuiTreeNodeFlags FloderFlags = ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_DefaultOpen;
 		bool open = ImGui::TreeNodeEx(DX2U(Name.c_str()), FloderFlags);
 		ImGui::TableNextColumn();

@@ -159,6 +159,13 @@
     <ClCompile Include="Tools\WayPoint\ESceneWayTools.cpp" />
     <ClCompile Include="Tools\WayPoint\ESceneWayToolsIO.cpp" />
     <ClCompile Include="UIContentBrowser.cpp" />
+    <ClCompile Include="UI\ObjectIcons.cpp" />
+    <ClCompile Include="UI\UIBigPreview.cpp" />
+    <ClCompile Include="UI\UICommandPalette.cpp" />
+    <ClCompile Include="UI\UIStatusBar.cpp" />
+    <ClCompile Include="UI\UIMarkerInfo.cpp" />
+    <ClCompile Include="UI\UIGizmo.cpp" />
+    <ClCompile Include="UI\UIWelcome.cpp" />
     <ClCompile Include="UI\Tools\UIAIMapTool.cpp" />
     <ClCompile Include="UI\Tools\UIDOTool.cpp" />
     <ClCompile Include="UI\Tools\UIFogVolTool.cpp" />
@@ -252,6 +259,13 @@
     <ClInclude Include="Tools\WayPoint\ESceneWayControls.h" />
     <ClInclude Include="Tools\WayPoint\ESceneWayTools.h" />
     <ClInclude Include="UIContentBrowser.h" />
+    <ClInclude Include="UI\ObjectIcons.h" />
+    <ClInclude Include="UI\UIBigPreview.h" />
+    <ClInclude Include="UI\UICommandPalette.h" />
+    <ClInclude Include="UI\UIStatusBar.h" />
+    <ClInclude Include="UI\UIMarkerInfo.h" />
+    <ClInclude Include="UI\UIGizmo.h" />
+    <ClInclude Include="UI\UIWelcome.h" />
     <ClInclude Include="Uitiletoolhelper.h" />
     <ClInclude Include="UI\converter_menu.h" />
     <ClInclude Include="UI\Tools\UIAIMapTool.h" />

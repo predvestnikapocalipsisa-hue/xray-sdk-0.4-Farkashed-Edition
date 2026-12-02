@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "UISceneTabBar.h"
-#include "../color_editor.h"
+#include "../../XrEUI/ModernUI.h"
+
 #include "../Kernel/UI_LevelMain.h"
 
 xr_vector<SceneTab> UISceneTabBar::s_tabs;
@@ -193,20 +194,13 @@ bool UISceneTabBar::Draw()
     if (s_activeIdx >= 0 && s_activeIdx < (int)s_tabs.size())
         s_tabs[s_activeIdx].isModified = Scene->IsUnsaved();
 
-    const ImVec4 accent = ImGui::GetStyle().Colors[ImGuiCol_TabActive];
-    const ImVec4 accentHov = ImGui::GetStyle().Colors[ImGuiCol_TabHovered];
-    const float  rounding = Colors::s_rounding;
-
-    ImGui::PushStyleVar(ImGuiStyleVar_TabRounding, rounding - 2.f > 0.f ? rounding - 2.f : 2.f);
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(12.f, 5.f));
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(4.f, 0.f));
+    const float dpi = XrUIManager::GetUIScale();
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(10.f * dpi, 5.f * dpi));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(4.f * dpi, 0.f));
 
     float barStartY = ImGui::GetCursorScreenPos().y;
 
-    ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyle().Colors[ImGuiCol_Tab]);
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, accentHov);
-    ImGui::PushStyleColor(ImGuiCol_ButtonActive, accent);
-    if (ImGui::SmallButton("  +  "))
+    if (ModernUI::IconButton("new scene", "Plus", ImGui::GetFrameHeight(), "New scene"))
     {
         if (Scene->IfModified())
         {
@@ -220,9 +214,6 @@ bool UISceneTabBar::Draw()
             switched = true;
         }
     }
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("New Scene");
-    ImGui::PopStyleColor(3);
 
     ImGui::SameLine(0.f, 8.f);
 
@@ -239,12 +230,11 @@ bool UISceneTabBar::Draw()
             const xr_string utf8DisplayName = XrUIManager::ConvertCP1251ToUTF8(tab.displayName.c_str());
             const xr_string utf8FilePath = XrUIManager::ConvertCP1251ToUTF8(tab.filePath.c_str());
             char label[512];
-            if (tab.isModified)
-                _snprintf(label, sizeof(label), "\xE2\x97\x8F %s##stab%u", utf8DisplayName.c_str(), tab.id);
-            else
-                _snprintf(label, sizeof(label), "%s##stab%u", utf8DisplayName.c_str(), tab.id);
+            _snprintf(label, sizeof(label), "%s##stab%u", utf8DisplayName.c_str(), tab.id);
 
             ImGuiTabItemFlags itemFlags = ImGuiTabItemFlags_None;
+            if (tab.isModified)
+                itemFlags |= ImGuiTabItemFlags_UnsavedDocument;
             if (i == s_activeIdx)
                 itemFlags |= ImGuiTabItemFlags_SetSelected;
 
@@ -282,7 +272,7 @@ bool UISceneTabBar::Draw()
 
     s_tabBarHeight = ImGui::GetCursorScreenPos().y - barStartY + ImGui::GetStyle().ItemSpacing.y;
 
-    ImGui::PopStyleVar(3);
+    ImGui::PopStyleVar(2);
 
     return switched;
 }

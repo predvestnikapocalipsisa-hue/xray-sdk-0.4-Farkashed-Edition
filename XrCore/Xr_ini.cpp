@@ -232,6 +232,18 @@ void CInifile::Load(IReader *F, LPCSTR path
 
 	BOOL bInsideSTR = FALSE;
 
+	bool stored = false;
+	auto store_current = [&]()
+	{
+		if (!Current || stored)
+			return;
+		RootIt I = std::lower_bound(DATA.begin(), DATA.end(), *Current->Name, sect_pred);
+		if ((I != DATA.end()) && ((*I)->Name == Current->Name))
+			Debug.fatal(DEBUG_INFO, "Duplicate section '%s' found.", *Current->Name);
+		DATA.insert(I, Current);
+		stored = true;
+	};
+
 	while (!F->eof())
 	{
 		F->r_string(str, sizeof(str));
@@ -284,6 +296,8 @@ void CInifile::Load(IReader *F, LPCSTR path
 				if (!allow_include_func || allow_include_func(fn))
 #endif
 				{
+					// the included file may inherit from the section preceding #include
+					store_current();
 					IReader *I = FS.r_open(fn);
                     if (!I && Core.DebugMode)
                     {
@@ -309,15 +323,9 @@ void CInifile::Load(IReader *F, LPCSTR path
                 continue;
             }
 			// insert previous filled section
-			if (Current)
-			{
-				// store previous section
-				RootIt I = std::lower_bound(DATA.begin(), DATA.end(), *Current->Name, sect_pred);
-				if ((I != DATA.end()) && ((*I)->Name == Current->Name))
-					Debug.fatal(DEBUG_INFO, "Duplicate section '%s' found.", *Current->Name);
-				DATA.insert(I, Current);
-			}
+			store_current();
 			Current = xr_new<Sect>();
+			stored = false;
 			Current->Name = 0;
 			// start new section
 			R_ASSERT3(strchr(str, ']'), "Bad ini section found: ", str);
@@ -425,13 +433,7 @@ void CInifile::Load(IReader *F, LPCSTR path
 			}
 		}
 	}
-	if (Current)
-	{
-		RootIt I = std::lower_bound(DATA.begin(), DATA.end(), *Current->Name, sect_pred);
-		if ((I != DATA.end()) && ((*I)->Name == Current->Name))
-			Debug.fatal(DEBUG_INFO, "Duplicate section '%s' found.", *Current->Name);
-		DATA.insert(I, Current);
-	}
+	store_current();
 }
 
 void CInifile::save_as(IWriter &writer, bool bcheck) const

@@ -267,6 +267,9 @@ public:
 	IC void set_xform_world(const Fmatrix &M);
 	IC void set_xform_view(const Fmatrix &M);
 	IC void set_xform_project(const Fmatrix &M);
+#ifdef _EDITOR
+	float editor_fade = 1.f; // visibility of the model being drawn
+#endif
 	IC const Fmatrix &get_xform_world();
 	IC const Fmatrix &get_xform_view();
 	IC const Fmatrix &get_xform_project();

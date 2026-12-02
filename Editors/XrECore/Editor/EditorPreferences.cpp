@@ -1,6 +1,7 @@
 //---------------------------------------------------------------------------
 #include "stdafx.h"
 #pragma hdrstop
+#include "ViewportEffects.h"
 
 #include "ui_main.h"
 #include "ui_toolscustom.h"
@@ -42,7 +43,6 @@ CCustomPreferences::CCustomPreferences()
     tools_sens_move = 0.3f;
     tools_sens_rot = 0.3f;
     tools_sens_scale = 0.3f;
-    tools_show_move_axis = false;
     // box pick
     bp_lim_depth = TRUE;
     bp_cull = TRUE;
@@ -192,7 +192,6 @@ void CCustomPreferences::FillProp(PropItemVec &props)
     PHelper().CreateBOOL(props, "Tools\\Box Pick\\Back Face Culling", &bp_cull);
     PHelper().CreateFloat(props, "Tools\\Box Pick\\Depth Tolerance", &bp_depth_tolerance, 0.f, 10000.f);
     PHelper().CreateFloat(props, "Tools\\Sens\\Move", &tools_sens_move);
-    PHelper().CreateBOOL(props, "Tools\\Sens\\ShowMoveAxis", &tools_show_move_axis);
 
     PHelper().CreateFloat(props, "Tools\\Sens\\Rotate", &tools_sens_rot);
     PHelper().CreateFloat(props, "Tools\\Sens\\Scale", &tools_sens_scale);
@@ -274,7 +273,6 @@ void CCustomPreferences::Load(CInifile *I)
     tools_sens_move = R_FLOAT_SAFE("editor_prefs", "tools_sens_move", tools_sens_move);
     tools_sens_rot = R_FLOAT_SAFE("editor_prefs", "tools_sens_rot", tools_sens_rot);
     tools_sens_scale = R_FLOAT_SAFE("editor_prefs", "tools_sens_scale", tools_sens_scale);
-    tools_show_move_axis = R_BOOL_SAFE("editor_prefs", "tools_show_move_axis", tools_show_move_axis);
 
     bp_lim_depth = R_BOOL_SAFE("editor_prefs", "bp_lim_depth", bp_lim_depth);
     bp_cull = R_BOOL_SAFE("editor_prefs", "bp_lim_depth", bp_cull);
@@ -299,6 +297,7 @@ void CCustomPreferences::Load(CInifile *I)
     object_flags.flags = R_U32_SAFE("editor_prefs", "object_flags", object_flags.flags);
     EDevice.RadiusRender = R_FLOAT_SAFE("render", "render_radius", EDevice.RadiusRender);
 
+    ViewportEffects.Load(I);
     start_w = R_U32_SAFE("render", "w", 1280);
     start_h = R_U32_SAFE("render", "h", 800);
     start_maximized = R_BOOL_SAFE("render", "maximized", false);
@@ -352,7 +351,6 @@ void CCustomPreferences::Save(CInifile *I)
     I->w_float("editor_prefs", "tools_sens_rot", tools_sens_rot);
     I->w_float("editor_prefs", "tools_sens_move", tools_sens_move);
     I->w_float("editor_prefs", "tools_sens_scale", tools_sens_scale);
-    I->w_bool("editor_prefs", "tools_show_move_axis", tools_show_move_axis);
 
     I->w_bool("editor_prefs", "bp_lim_depth", bp_lim_depth);
     I->w_bool("editor_prefs", "bp_lim_depth", bp_cull);
@@ -389,6 +387,7 @@ void CCustomPreferences::Save(CInifile *I)
     I->w_u32("render", "h", EDevice.dwHeight);
     I->w_bool("windows", "log", bAllowLogCommands);
     I->w_float("render", "render_radius", EDevice.RadiusRender);
+    ViewportEffects.Save(I);
 
     // load shortcuts
     SaveShortcuts(I);

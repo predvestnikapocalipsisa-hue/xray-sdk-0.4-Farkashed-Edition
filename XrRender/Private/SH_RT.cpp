@@ -70,12 +70,14 @@ void CRT::create(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount)
 		usage = D3DUSAGE_DEPTHSTENCIL;
 	else if ((D3DFORMAT)MAKEFOURCC('D', 'F', '2', '4') == fmt)
 		usage = D3DUSAGE_DEPTHSTENCIL;
+	else if ((D3DFORMAT)MAKEFOURCC('I', 'N', 'T', 'Z') == fmt)
+		usage = D3DUSAGE_DEPTHSTENCIL;
 	else
 		usage = D3DUSAGE_RENDERTARGET;
 
 #ifdef _EDITOR
-    // Editor depth buffers are never sampled; use the surface format selected by HW.
-    if (usage == D3DUSAGE_DEPTHSTENCIL)
+    // Editor depth buffers are not sampled, except of INTZ; use the surface format selected by HW.
+    if (usage == D3DUSAGE_DEPTHSTENCIL && fmt != (D3DFORMAT)MAKEFOURCC('I', 'N', 'T', 'Z'))
     {
         if (!HW.support(f, D3DRTYPE_SURFACE, usage)) return;
         _hr = HW.pDevice->CreateDepthStencilSurface(w, h, f, D3DMULTISAMPLE_NONE, 0, TRUE, &pRT, NULL);

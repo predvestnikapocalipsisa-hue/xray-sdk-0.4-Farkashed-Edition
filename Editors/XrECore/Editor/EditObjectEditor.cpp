@@ -88,17 +88,32 @@ bool CEditableObject::BoxPick(CCustomObject *obj, const Fbox &box, const Fmatrix
 extern float ssaLIMIT;
 extern float g_fSCREEN;
 static const float ssaLim = 64.f * 64.f / (640 * 480);
+u8 CEditableObject::RenderPasses()
+{
+    if (!m_LoadState.is(LS_RBUFFERS) || m_objectFlags.is_any(eoHOM | eoSoundOccluder) || psDeviceFlags.is(rsEdgedFaces))
+        return 0xFF;
+    u8 passes = m_objectFlags.is(eoUsingLOD) ? u8(1 << RenderPass(1, true)) : u8(0);
+    for (CSurface *surface : m_Surfaces)
+        passes |= 1 << RenderPass(surface->_Priority(), surface->_StrictB2F());
+    return passes;
+}
+
 void CEditableObject::Render(const Fmatrix &parent, int priority, bool strictB2F, SurfaceVec *surfaces)
 {
     if (!(m_LoadState.is(LS_RBUFFERS)))
         DefferedLoadRP();
-    Fvector v;
-    float r;
-    Fbox bb;
-    bb.xform(m_BBox, parent);
-    bb.getsphere(v, r);
+    bool lod = false;
+    if (m_objectFlags.is(eoUsingLOD) && EPrefs->object_flags.is(epoDrawLOD))
+    {
+        Fvector v;
+        float r;
+        Fbox bb;
+        bb.xform(m_BBox, parent);
+        bb.getsphere(v, r);
+        lod = CalcSSA(v, r) < ssaLim;
+    }
 
-    if (EPrefs->object_flags.is(epoDrawLOD) && (m_objectFlags.is(eoUsingLOD) && (CalcSSA(v, r) < ssaLim)))
+    if (lod)
     {
         if ((1 == priority) && (true == strictB2F))
             RenderLOD(parent);
@@ -147,7 +162,7 @@ void CEditableObject::Render(const Fmatrix &parent, int priority, bool strictB2F
                         if (IsSkeleton())
                             (*_M)->RenderSkeleton(parent, *s_it);
                         else
-                            (*_M)->Render(parent, *s_it);
+                            (*_M)->Render(parent, *s_it, m_Meshes.size() > 1);
                 }
                 s_id++;
             }

@@ -20,6 +20,9 @@ public:
 	u8 m_shape_type;
 	u32 m_DrawTranspColor;
 	u32 m_DrawEdgeColor;
+	// Set by the spawn element the shape belongs to
+	u32 m_MarkColor = 0;
+	bool m_MarkSelected = false;
 
 	void SetDrawColor(u32 transp, u32 edge)
 	{

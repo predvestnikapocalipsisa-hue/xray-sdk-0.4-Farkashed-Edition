@@ -97,7 +97,6 @@ public:
         if (bForced)
             RealUpdateList();
     }
-    virtual bool GetSelectionPosition(Fmatrix &result);
 
     xr_string DiscordDocument() override;
     LPCSTR CurrentToolsName();

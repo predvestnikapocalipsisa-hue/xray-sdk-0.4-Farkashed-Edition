@@ -26,8 +26,8 @@ extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM,
 namespace
 {
     constexpr wchar_t WindowClass[] = L"FarkashedSDK.Launcher";
-    constexpr float WindowWidth = 576.f;
-    constexpr float WindowHeight = 437.f;
+    constexpr float WindowWidth = 900.f;
+    constexpr float WindowHeight = 560.f;
 
     template<class T> void Release(T*& object)
     {
@@ -543,7 +543,7 @@ LRESULT CALLBACK LauncherPlatform::WindowProc(HWND window, UINT message, WPARAM 
             RECT client;
             GetClientRect(window, &client);
             if (point.y >= 0 && point.y < int(40.f * app->dpiScale) && point.x > int(14.f * app->dpiScale) &&
-                point.x < client.right - int(82.f * app->dpiScale))
+                point.x < client.right - int(80.f * app->dpiScale))
                 return HTCAPTION;
             return HTCLIENT;
         }

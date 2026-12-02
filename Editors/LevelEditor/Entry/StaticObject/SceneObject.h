@@ -75,6 +75,10 @@ public:
 	// render methods
 	virtual bool IsRender();
 	virtual void Render(int priority, bool strictB2F);
+	virtual u8 RenderPasses();
+	void RenderShadow();
+	virtual bool CanReloadStream();
+	virtual bool ReloadStream(IReader &F);
 	void RenderSelection(u32 color = 0x80E64646);
 	void RenderEdge(CEditableMesh *m = 0, u32 color = 0xFFC0C0C0);
 	void RenderBones();

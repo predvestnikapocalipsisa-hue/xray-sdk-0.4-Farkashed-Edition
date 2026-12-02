@@ -9,6 +9,9 @@ public:
 	IC bool IsSnapListMode() const { return m_SnapListMode; }
 
 private:
+	void DrawTools(LPCSTR filter);
+	void DrawSnapList();
+
 	bool m_UseSnapList;
 	bool m_SnapListMode;
 	int m_SnapItem_Current;

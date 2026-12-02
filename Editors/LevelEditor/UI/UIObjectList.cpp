@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../../XrEUI/ModernUI.h"
 
 UIObjectList *UIObjectList::Form = nullptr;
 
@@ -35,7 +36,7 @@ void UIObjectList::Draw()
     const float maxRightPanelWidth = (std::max)(140.0f, available.x - 186.0f - splitterWidth);
     rightPanelWidth = (std::max)(140.0f, (std::min)(rightPanelWidth, maxRightPanelWidth));
     const float leftPanelWidth = available.x - rightPanelWidth - splitterWidth;
-    const float leftListHeight = (std::max)(1.0f, available.y - ImGui::GetFrameHeight() - 4.0f);
+    const float leftListHeight = (std::max)(1.0f, available.y - ImGui::GetFrameHeight() - 10.0f);
 
     {
         ImGui::BeginGroup();
@@ -45,8 +46,7 @@ void UIObjectList::Draw()
         }
         ImGui::EndChild();
 
-        ImGui::SetNextItemWidth(leftPanelWidth);
-        ImGui::InputText("##value", m_Filter, sizeof(m_Filter));
+        ModernUI::SearchField("##value", "Find an object", m_Filter, sizeof(m_Filter), leftPanelWidth);
         ImGui::EndGroup();
     }
     ImGui::SameLine(0.0f, 0.0f);

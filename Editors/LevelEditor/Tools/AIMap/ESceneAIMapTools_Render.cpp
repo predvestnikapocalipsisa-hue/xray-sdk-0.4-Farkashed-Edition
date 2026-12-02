@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../../../XrECore/Editor/EditorMarkers.h"
 
 typedef Fvector2 t_node_tc[4];
 static const float dtc = 0.25f;
@@ -39,6 +40,47 @@ void ESceneAIMapTool::OnDeviceDestroy()
 }
 
 BOOL ai_map_shown = TRUE;
+
+void ESceneAIMapTool::RenderCells()
+{
+    const Fvector eye = EDevice.m_Camera.GetPosition(), DUP = {0, 1, 0};
+    const float st = m_Params.fPatchSize * 0.5f;
+    const bool current = OBJCLASS_AIMAP == LTools->CurrentClassID();
+    Irect rect;
+    HashRect(eye, m_VisRadius, rect);
+    for (int x = rect.x1; x <= rect.x2; x++)
+        for (int z = rect.y1; z <= rect.y2; z++)
+        {
+            AINodeVec *nodes = HashMap(x, z);
+            if (!nodes)
+                continue;
+            for (AINodeIt it = nodes->begin(); it != nodes->end(); it++)
+            {
+                SAINode &N = **it;
+                const float distance = eye.distance_to(N.Pos);
+                // The map dissolves at the border of the visible radius
+                float fade = (m_VisRadius - distance) / (m_VisRadius * 0.3f);
+                if (fade <= 0.f || !Render->ViewBase.testSphere_dirty(N.Pos, m_Params.fPatchSize * 1.5f))
+                    continue;
+                clamp(fade, 0.f, 1.f);
+                Fvector corners[4] = {{N.Pos.x - st, N.Pos.y, N.Pos.z - st}, {N.Pos.x + st, N.Pos.y, N.Pos.z - st}, {N.Pos.x + st, N.Pos.y, N.Pos.z + st}, {N.Pos.x - st, N.Pos.y, N.Pos.z + st}};
+                for (Fvector &corner : corners)
+                {
+                    Fvector p;
+                    if (N.Plane.intersectRayPoint(corner, DUP, p))
+                        corner = p;
+                    corner.mad(N.Plane.n, 0.02f);
+                }
+                const u32 links = (N.n1 ? 1 : 0) | (N.n2 ? 2 : 0) | (N.n3 ? 4 : 0) | (N.n4 ? 8 : 0);
+                u32 color = current ? color_rgba(66, 190, 214, 70) : color_rgba(120, 150, 168, 40);
+                if (N.flags.is(SAINode::flSelected))
+                    color = subst_alpha(Markers.Accent(), 255);
+                else if (N.flags.is(SAINode::flHLSelected))
+                    color = color_rgba(255, 225, 130, 170);
+                Markers.Cell(corners[0], corners[1], corners[2], corners[3], links, color, fade);
+            }
+        }
+}
 static const u32 block_size = 0x2000;
 
 void ESceneAIMapTool::OnRender(int priority, bool strictB2F)
@@ -58,6 +100,11 @@ void ESceneAIMapTool::OnRender(int priority, bool strictB2F)
             }
             if (Valid())
             {
+                if (Markers.IsActive())
+                {
+                    RenderCells();
+                    return;
+                }
                 // render nodes
                 EDevice.SetShader(m_Shader);
                 EDevice.SetRS(D3DRS_CULLMODE, D3DCULL_NONE);
