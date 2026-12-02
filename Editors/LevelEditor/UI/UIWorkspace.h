@@ -1,4 +1,5 @@
 #pragma once
+#include "../../XrEUI/imgui_internal.h"
 #include "UIDrawers.h"
 
 // The scene takes the whole workspace, panels are in drawers at its edges (UIDrawers).
@@ -7,7 +8,7 @@ namespace UIWorkspace
 {
 enum
 {
-	LayoutVersion = 2
+	LayoutVersion = 3
 };
 
 inline bool &ResetRequested()

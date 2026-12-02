@@ -78,10 +78,54 @@ void SOrbit::Update(float dt)
 }
 
 UIBigPreview::UIBigPreview()
-    : m_Open(false), m_Focus(false), m_AutoRotate(false), m_Failed(false), m_Position(0.f), m_Velocity(0.f), m_Switch(1.f)
+    : m_Texture(nullptr), m_Kind(0), m_Open(false), m_Focus(false), m_AutoRotate(false), m_Failed(false), m_Position(0.f), m_Velocity(0.f), m_Switch(1.f)
 {
     m_Options.transparent = true;
     m_Options.background = 0x00202020;
+}
+
+void UIBigPreview::Release()
+{
+    m_Object.Clear();
+    m_Visual.Clear();
+    m_Group.Clear();
+    _RELEASE(m_Texture);
+    m_Key.clear();
+    m_Motions.clear();
+}
+
+void UIBigPreview::DrawMotions(const ImVec2 &min, const ImVec2 &max, float alpha)
+{
+    ImGui::GetWindowDrawList()->AddLine(min, ImVec2(min.x, max.y), Fade(ImGuiCol_Border, alpha));
+    ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * alpha);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(12, 10));
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0, 0, 0, 0));
+    ImGui::SetCursorScreenPos(ImVec2(min.x + 1, min.y + 1));
+    if (ImGui::BeginChild("##motions", ImVec2(max.x - min.x - 2, max.y - min.y - 2), false, ImGuiWindowFlags_AlwaysUseWindowPadding))
+    {
+        ImGui::TextDisabled("Animations (%d)", int(m_Motions.size()));
+        ImGui::Separator();
+        const LPCSTR current = m_Visual.Motion();
+        if (ImGui::Selectable("Static pose", !current[0]))
+            m_Visual.PlayMotion(nullptr);
+        for (const shared_str &motion : m_Motions)
+            if (ImGui::Selectable(*motion, !xr_strcmp(current, *motion)))
+                m_Visual.PlayMotion(*motion);
+    }
+    ImGui::EndChild();
+    ImGui::PopStyleColor();
+    ImGui::PopStyleVar(2);
+}
+
+CPreviewDrawable *UIBigPreview::Drawable()
+{
+    switch (m_Kind)
+    {
+    case ikModel:
+    case ikParticles: return m_Visual.Get() ? &m_Visual : nullptr;
+    case ikGroup: return m_Group.Count() ? &m_Group : nullptr;
+    default: return nullptr;
+    }
 }
 
 void UIBigPreview::Open(LPCSTR key, const ImVec2 &min, const ImVec2 &max)
@@ -90,9 +134,38 @@ void UIBigPreview::Open(LPCSTR key, const ImVec2 &min, const ImVec2 &max)
         return;
     m_SourceMin = min;
     m_SourceMax = max;
-    if (!m_Object.Is(key))
+    if (m_Key != key)
     {
-        m_Failed = !m_Object.Set(key);
+        Release();
+        m_Key = key;
+        LPCSTR name = key;
+        if (!strncmp(key, "tex:", 4))
+        {
+            name = key + 4;
+            m_Kind = 4;
+            string_path path;
+            FS.update_path(path, _game_textures_, name);
+            xr_strcat(path, ".dds");
+            u32 w = 0, h = 0;
+            m_Texture = CObjectPreview::LoadImage(path, w, h);
+            m_TextureSize = ImVec2(float(w), float(h));
+            m_Failed = !m_Texture;
+        }
+        else
+        {
+            const EIconKind kind = IconKind(key, name);
+            m_Kind = kind;
+            if (kind == ikModel || kind == ikParticles)
+            {
+                m_Failed = !m_Visual.Set(kind == ikModel ? CPreviewVisual::vkModel : CPreviewVisual::vkParticles, name);
+                m_Visual.Motions(m_Motions);
+            }
+            else if (kind == ikGroup)
+                m_Failed = !m_Group.Set(name);
+            else
+                m_Failed = !m_Object.Set(name);
+        }
+        m_Name = name;
         m_Switch = 0.f;
     }
     m_Open = true;
@@ -117,7 +190,7 @@ void UIBigPreview::CloseImmediately()
         return;
     m_Open = false;
     m_Position = m_Velocity = 0.f;
-    m_Object.Clear();
+    Release();
     XrUIManager::BlockShortcuts(false);
 }
 
@@ -143,8 +216,11 @@ void UIBigPreview::Animate(float dt)
     if (!m_Open && m_Position < 0.004f)
     {
         m_Position = m_Velocity = 0.f;
-        m_Object.Clear();
+        Release();
     }
+    // Particles and animations live in the window
+    if (m_Kind == ikParticles || m_Kind == ikModel)
+        m_Visual.Update(dt);
     m_Switch = Saturate(m_Switch + dt / 0.35f);
     m_Orbit.Update(dt);
     if (m_AutoRotate && m_Open)
@@ -255,10 +331,37 @@ void UIBigPreview::DrawContent(ImDrawList *list, const ImVec2 &min, const ImVec2
     const u32 step = m_Position == 1.f ? 2 : 128;
     const u32 width = (u32(imageSize.x * quality) + step - 1) / step * step;
     const u32 height = (u32(imageSize.y * quality) + step - 1) / step * step;
-    const bool rendered = !m_Failed && m_Preview.Render(m_Object.Get(), width, height, m_Orbit.current, m_Options);
+    bool rendered = false;
+    if (!m_Failed && m_Kind == 4)
+    {
+        // A texture: as large as it fits, on a checker so its alpha is visible
+        list->PushClipRect(imageMin, imageMax, true);
+        const float fit = _min((imageMax.x - imageMin.x - 40.f) / m_TextureSize.x, (imageMax.y - imageMin.y - 40.f) / m_TextureSize.y);
+        const float scale = _min(fit, 4.f) / _max(0.05f, m_Orbit.current.zoom); // the wheel zooms the picture
+        const ImVec2 size(m_TextureSize.x * scale, m_TextureSize.y * scale);
+        const ImVec2 c((imageMin.x + imageMax.x) * 0.5f, (imageMin.y + imageMax.y) * 0.5f);
+        const ImVec2 a(c.x - size.x * 0.5f, c.y - size.y * 0.5f), b(c.x + size.x * 0.5f, c.y + size.y * 0.5f);
+        const float cell = 12.f;
+        for (float y = a.y; y < b.y; y += cell)
+            for (float x = a.x; x < b.x; x += cell)
+                list->AddRectFilled(ImVec2(x, y), ImVec2(_min(x + cell, b.x), _min(y + cell, b.y)),
+                    (int((x - a.x) / cell) + int((y - a.y) / cell)) & 1 ? IM_COL32(70, 70, 70, int(255 * alpha)) : IM_COL32(50, 50, 50, int(255 * alpha)));
+        list->AddImage(m_Texture, a, b, ImVec2(0, 0), ImVec2(1, 1), IM_COL32(255, 255, 255, int(255 * m_Switch * alpha)));
+        list->PopClipRect();
+        rendered = true;
+    }
+    else if (!m_Failed)
+    {
+        CPreviewDrawable *drawable = Drawable();
+        rendered = drawable ? m_Preview.Render(drawable, width, height, m_Orbit.current, m_Options)
+                            : m_Preview.Render(m_Object.Get(), width, height, m_Orbit.current, m_Options);
+    }
 
     list->PushClipRect(imageMin, imageMax, true);
-    if (rendered)
+    if (m_Kind == 4 && rendered)
+    {
+    }
+    else if (rendered)
         list->AddImage(m_Preview.Texture(), imageMin, imageMax, ImVec2(0, 0), ImVec2(1, 1), IM_COL32(255, 255, 255, int(255 * m_Switch)));
     else
     {
@@ -274,7 +377,7 @@ void UIBigPreview::DrawContent(ImDrawList *list, const ImVec2 &min, const ImVec2
     const float pad = 14.f;
     list->AddLine(ImVec2(min.x, min.y + header), ImVec2(max.x, min.y + header), Fade(ImGuiCol_Border, alpha));
     list->PushClipRect(min, ImVec2(max.x, min.y + header), true);
-    const xr_string name = XrUIManager::ConvertCP1251ToUTF8(m_Object.Name());
+    const xr_string name = XrUIManager::ConvertCP1251ToUTF8(Name());
     const size_t slash = name.rfind('\\');
     const xr_string title = slash == xr_string::npos ? name : name.substr(slash + 1);
     const xr_string folder = slash == xr_string::npos ? xr_string() : name.substr(0, slash);
@@ -327,13 +430,18 @@ void UIBigPreview::DrawContent(ImDrawList *list, const ImVec2 &min, const ImVec2
         ImGui::PopStyleVar();
     }
     if (info > 1.f)
-        DrawInfo(ImVec2(imageMax.x, imageMin.y), ImVec2(max.x, imageMax.y), alpha);
+    {
+        if (m_Kind == ikModel && !m_Motions.empty())
+            DrawMotions(ImVec2(imageMax.x, imageMin.y), ImVec2(max.x, imageMax.y), alpha);
+        else
+            DrawInfo(ImVec2(imageMax.x, imageMin.y), ImVec2(max.x, imageMax.y), alpha);
+    }
 }
 
 void UIBigPreview::DrawInfo(const ImVec2 &min, const ImVec2 &max, float alpha)
 {
     ImGui::GetWindowDrawList()->AddLine(min, ImVec2(min.x, max.y), Fade(ImGuiCol_Border, alpha));
-    CEditableObject *object = m_Object.Get();
+    CEditableObject *object = m_Kind == ikObject ? m_Object.Get() : nullptr;
     if (!object)
         return;
     ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * alpha);

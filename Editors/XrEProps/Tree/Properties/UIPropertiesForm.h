@@ -69,5 +69,9 @@ public:
 	bool HasFilter() const { return !m_Filter.empty(); }
 
 private:
+	friend class UIPropertiesItem;
+	float m_ValueX = 0.f; // screen x of the column of values, the same for every row
+
+private:
 	xr_string m_Filter;
 };

@@ -38,6 +38,8 @@ UIMainForm::UIMainForm()
     // The scene is the main window: it takes the whole workspace, the panels are drawers over it
     m_Render->SetFillWorkspace(true);
     XrUIManager::SetDockSpaceEnabled(false);
+    // One window: panels stay in the editor window and never become windows of their own
+    ImGui::GetIO().ConfigFlags &= ~ImGuiConfigFlags_ViewportsEnable;
 
     if (dynamic_cast<CLevelPreferences*>(EPrefs)->OpenObjectList)
         UIObjectList::Show();
@@ -74,6 +76,8 @@ void UIMainForm::Draw()
         return;
     }
     UIWorkspace::ApplyLayout();
+    // The drawers before any panel: a panel submitted before its drawer is undocked by ImGui
+    UIDrawers::Draw();
     m_MainMenu->Draw(); 
 
     m_TopBar->Draw();
@@ -82,15 +86,26 @@ void UIMainForm::Draw()
     // The scene first: everything else floats over it
     if (!DrawOGSRPreviewViewport())
     {
+        float left, right, bottom;
+        UIDrawers::GetCovered(left, right, bottom);
+        m_Render->SetSafeInsets(left, 0.f, right, bottom);
         m_Render->Draw();
         m_MarkerInfo->Draw();
         m_Welcome->Draw();
     }
-    UIDrawers::Draw();
     m_LeftBar->Draw();
     m_Properties->Draw();
     m_StatusBar->Draw();
+    UIDrawers::DrawTabs();
     UICommandPalette::Draw();
+
+    // Ctrl+Shift+F12: ImGui metrics, they show which window takes the mouse
+    static bool metrics = false;
+    const ImGuiIO &io = ImGui::GetIO();
+    if (io.KeyCtrl && io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_F12, false))
+        metrics = !metrics;
+    if (metrics)
+        ImGui::ShowMetricsWindow(&metrics);
 }
 
 bool UIMainForm::Frame()

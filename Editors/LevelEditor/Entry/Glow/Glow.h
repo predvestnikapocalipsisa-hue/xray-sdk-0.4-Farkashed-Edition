@@ -16,6 +16,8 @@ public:
 	ref_shader m_GShader;
 	shared_str m_ShaderName;
 	shared_str m_TexName;
+	// Texture of new glows, chosen in the Content Browser
+	static shared_str DefaultTexture;
 	float m_fRadius;
 	Flags8 m_Flags;
 

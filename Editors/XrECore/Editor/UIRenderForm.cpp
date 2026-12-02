@@ -354,6 +354,9 @@ void UIRenderForm::Draw()
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, m_FillWorkspace ? 0.f : ImGui::GetStyle().WindowBorderSize);
 	const bool visible = ImGui::Begin("Render", nullptr, flags);
 	ImGui::PopStyleVar(3);
+	// Filling the workspace, the scene is always behind every panel and drawer
+	if (m_FillWorkspace)
+		ImGui::BringWindowToDisplayBack(ImGui::GetCurrentWindow());
 	if (!visible || !UI || !UI->RT->pSurface)
 	{
 		if (UI && m_mouse_down)
@@ -503,8 +506,8 @@ void UIRenderForm::Draw()
 			const ImVec2 overlay_size = { overlay_width, overlay_height };
 			const ImVec2 overlay_pos =
 			{
-				canvas_pos.x + canvas_size.x - overlay_size.x - margin,
-				canvas_pos.y + canvas_size.y - overlay_size.y - margin
+				canvas_pos.x + canvas_size.x - m_Insets[2] - overlay_size.x - margin,
+				canvas_pos.y + canvas_size.y - m_Insets[3] - overlay_size.y - margin
 			};
 
 			draw_list->AddImage((ImTextureID)sdk_overlay_texture, overlay_pos,
@@ -513,7 +516,10 @@ void UIRenderForm::Draw()
 		}
 		DrawMarkerTexts(draw_list, canvas_pos, canvas_size);
 		Tools->GizmoDraw(draw_list);
-		m_Hud.Draw(canvas_pos, canvas_size, m_mouse_down || gizmo_dragged);
+		// The controls of the view keep out of the panels over the scene
+		const ImVec2 safe_pos(canvas_pos.x + m_Insets[0], canvas_pos.y + m_Insets[1]);
+		const ImVec2 safe_size(_max(1.f, canvas_size.x - m_Insets[0] - m_Insets[2]), _max(1.f, canvas_size.y - m_Insets[1] - m_Insets[3]));
+		m_Hud.Draw(safe_pos, safe_size, m_mouse_down || gizmo_dragged);
 	}
 	ImGui::End();
 }

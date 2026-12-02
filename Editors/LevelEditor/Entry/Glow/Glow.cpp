@@ -18,6 +18,8 @@ CGlow::CGlow(LPVOID data, LPCSTR name) : CCustomObject(data, name)
     Construct(data);
 }
 
+shared_str CGlow::DefaultTexture;
+
 void CGlow::Construct(LPVOID data)
 {
     FClassID = OBJCLASS_GLOW;
@@ -26,7 +28,7 @@ void CGlow::Construct(LPVOID data)
     m_bDefLoad = false;
     m_Flags.zero();
     m_ShaderName = "effects\\glow";
-    m_TexName = "<none>";   // чтобы кнопка отрисовывалась сразу
+    m_TexName = DefaultTexture.size() ? DefaultTexture : shared_str("<none>");   // чтобы кнопка отрисовывалась сразу
 }
 
 CGlow::~CGlow()

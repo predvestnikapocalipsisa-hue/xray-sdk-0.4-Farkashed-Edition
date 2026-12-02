@@ -5,10 +5,103 @@ namespace
 {
 const u32 IconSize = 144;
 const u32 IconSamples = 3;
-const u32 IconVersion = 3; // change when the look of icons changes
+const u32 IconVersion = 4; // change when the look of icons changes
 const size_t MaxIcons = 500;
 const float FrameBudget = 0.005f; // seconds
 }
+
+EIconKind IconKind(LPCSTR key, LPCSTR &name)
+{
+    name = key ? key : "";
+    static const struct { LPCSTR prefix; EIconKind kind; } kinds[] = {{"ogf:", ikModel}, {"ps:", ikParticles}, {"grp:", ikGroup}};
+    for (const auto &k : kinds)
+    {
+        const size_t length = xr_strlen(k.prefix);
+        if (!strncmp(name, k.prefix, length))
+        {
+            name += length;
+            return k.kind;
+        }
+    }
+    return ikObject;
+}
+
+// ---- CPreviewGroup
+
+bool CPreviewGroup::Collect(CCustomObject *object)
+{
+    object->UpdateTransform(true);
+    m_Objects.push_back(object);
+    return true;
+}
+
+bool CPreviewGroup::Set(LPCSTR name)
+{
+    if (Is(name))
+        return !m_Objects.empty();
+    Clear();
+    if (!name || !name[0])
+        return false;
+    m_Name = name;
+    xr_string file = EFS.ChangeFileExt(xr_string(name), ".group");
+    IReader *R = FS.r_open(_groups_, file.c_str());
+    if (!R)
+        return false;
+    try
+    {
+        xrEditorOperationScope recovery;
+        // The same chunks as CGroupObject::LoadStream, but the objects come to the preview, not to the scene
+        u16 version = 0;
+        if (R->r_chunk(0x0000, &version) && version >= 0x0011)
+            Scene->ReadObjectsStream(*R, 0x0001, EScene::TAppendObject(this, &CPreviewGroup::Collect), nullptr);
+    }
+    catch (const xrEditorOperationError &error)
+    {
+        Msg("! Preview: group [%s] is not loaded: %s", name, error.details);
+    }
+    FS.r_close(R);
+    return !m_Objects.empty();
+}
+
+void CPreviewGroup::Clear()
+{
+    for (CCustomObject *object : m_Objects)
+        xr_delete(object);
+    m_Objects.clear();
+    m_Name.clear();
+}
+
+bool CPreviewGroup::GetBox(Fbox &box)
+{
+    box.invalidate();
+    for (CCustomObject *object : m_Objects)
+    {
+        Fbox part;
+        if (object->GetBox(part))
+            box.merge(part);
+    }
+    return box.is_valid();
+}
+
+void CPreviewGroup::Draw(const Fmatrix &world, int priority, bool strict)
+{
+    for (CCustomObject *object : m_Objects)
+    {
+        CSceneObject *scene = dynamic_cast<CSceneObject *>(object);
+        CEditableObject *reference = scene ? scene->GetReference() : nullptr;
+        if (!reference)
+            continue;
+        Fmatrix transform;
+        transform.mul(world, scene->_Transform());
+        // Occluders are shown as ordinary geometry
+        const Flags32 flags = reference->m_objectFlags;
+        reference->m_objectFlags.set(CEditableObject::eoHOM | CEditableObject::eoSoundOccluder, FALSE);
+        reference->Render(transform, priority, strict);
+        reference->m_objectFlags = flags;
+    }
+}
+
+// ---- CObjectIcons
 
 CObjectIcons::CObjectIcons() : m_Frame(-1), m_Resume(0)
 {
@@ -34,9 +127,28 @@ void CObjectIcons::Clear()
 
 bool CObjectIcons::CacheName(LPCSTR key, string_path &path) const
 {
+    // The file the icon is made of: when it changes, the icon is made again
+    LPCSTR name;
+    const EIconKind kind = IconKind(key, name);
     string_path source;
-    FS.update_path(source, "$objects$", key);
-    xr_strcat(source, ".object");
+    switch (kind)
+    {
+    case ikModel:
+        FS.update_path(source, _game_meshes_, name);
+        xr_strcat(source, ".ogf");
+        break;
+    case ikParticles:
+        FS.update_path(source, _game_data_, "particles.xr");
+        break;
+    case ikGroup:
+        FS.update_path(source, _groups_, name);
+        xr_strcat(source, ".group");
+        break;
+    default:
+        FS.update_path(source, "$objects$", name);
+        xr_strcat(source, ".object");
+        break;
+    }
     WIN32_FILE_ATTRIBUTE_DATA data;
     if (!GetFileAttributesExA(source, GetFileExInfoStandard, &data))
         return false;
@@ -50,6 +162,7 @@ bool CObjectIcons::CacheName(LPCSTR key, string_path &path) const
     const u32 version = IconVersion * 10000 + IconSize;
     add(&version, sizeof(version));
     add(source, xr_strlen(source));
+    add(key, xr_strlen(key)); // all particle systems share one file
     add(&data.ftLastWriteTime, sizeof(data.ftLastWriteTime));
     add(&data.nFileSizeLow, sizeof(data.nFileSizeLow));
 
@@ -69,11 +182,28 @@ bool CObjectIcons::CacheName(LPCSTR key, string_path &path) const
 
 IDirect3DTexture9 *CObjectIcons::Create(LPCSTR key, LPCSTR path)
 {
-    CPreviewObject object;
+    LPCSTR name;
+    const EIconKind kind = IconKind(key, name);
+    const u32 size = IconSize * IconSamples;
     xr_vector<u32> pixels;
-    if (!object.Set(key) ||
-        !m_Preview.Render(object.Get(), IconSize * IconSamples, IconSize * IconSamples, CObjectPreview::SCamera(), CObjectPreview::SOptions()) ||
-        !m_Preview.Read(IconSize, pixels))
+    bool rendered = false;
+    if (kind == ikModel || kind == ikParticles)
+    {
+        CPreviewVisual visual;
+        rendered = visual.Set(kind == ikModel ? CPreviewVisual::vkModel : CPreviewVisual::vkParticles, name) &&
+            m_Preview.Render(&visual, size, size, CObjectPreview::SCamera(), CObjectPreview::SOptions());
+    }
+    else if (kind == ikGroup)
+    {
+        CPreviewGroup group;
+        rendered = group.Set(name) && m_Preview.Render(&group, size, size, CObjectPreview::SCamera(), CObjectPreview::SOptions());
+    }
+    else
+    {
+        CPreviewObject object;
+        rendered = object.Set(name) && m_Preview.Render(object.Get(), size, size, CObjectPreview::SCamera(), CObjectPreview::SOptions());
+    }
+    if (!rendered || !m_Preview.Read(IconSize, pixels))
         return nullptr;
 
     IDirect3DTexture9 *texture = CObjectPreview::CreatePicture(IconSize, pixels);

@@ -29,7 +29,8 @@ inline ImVector<SectionFrame>& SectionStack()
     return stack;
 }
 
-inline bool BeginSection(const char* name, const char* icon = nullptr, const char* note = nullptr, bool defaultOpen = true)
+// forceOpen: shown open without changing the state, e.g. while a search is typed
+inline bool BeginSection(const char* name, const char* icon = nullptr, const char* note = nullptr, bool defaultOpen = true, bool forceOpen = false)
 {
     const float dpi = Dpi(), height = 26.f * dpi, font = ImGui::GetFontSize();
     const ImGuiStyle& style = ImGui::GetStyle();
@@ -39,8 +40,9 @@ inline bool BeginSection(const char* name, const char* icon = nullptr, const cha
     bool open = storage->GetBool(openKey, defaultOpen);
     const ImVec2 p = ImGui::GetCursorScreenPos();
     const float width = ImGui::GetContentRegionAvail().x;
-    if (ImGui::InvisibleButton("##header", ImVec2(width > 1.f ? width : 1.f, height)))
+    if (ImGui::InvisibleButton("##header", ImVec2(width > 1.f ? width : 1.f, height)) && !forceOpen)
         storage->SetBool(openKey, open = !open);
+    open = open || forceOpen;
     const bool hovered = ImGui::IsItemHovered();
     const float over = AnimateState(storage, ImGui::GetID("##over"), hovered);
     const float phase = Animate(storage, ImGui::GetID("##phase"), open ? 1.f : 0.f, 15.f);
@@ -62,7 +64,7 @@ inline bool BeginSection(const char* name, const char* icon = nullptr, const cha
         x += size + 7.f * dpi;
     }
     const char* label_end = ImGui::FindRenderedTextEnd(name);
-    draw->AddText(ImVec2(x, y), ImGui::GetColorU32(Mix(Mix(style.Colors[ImGuiCol_Text], style.Colors[ImGuiCol_TextDisabled], .25f), style.Colors[ImGuiCol_Text], Max(over, phase))), name, label_end);
+    draw->AddText(BoldFont(), font, ImVec2(x, y), ImGui::GetColorU32(Mix(Mix(style.Colors[ImGuiCol_Text], style.Colors[ImGuiCol_TextDisabled], .25f), style.Colors[ImGuiCol_Text], Max(over, phase))), name, label_end);
     // The chevron is on the right, it turns while the section opens
     const float chevron = 3.5f * dpi;
     Chevron(draw, ImVec2(end.x - 10.f * dpi, p.y + height * .5f), chevron, 1.f - phase, ImGui::GetColorU32(Mix(style.Colors[ImGuiCol_TextDisabled], style.Colors[ImGuiCol_Text], over)));

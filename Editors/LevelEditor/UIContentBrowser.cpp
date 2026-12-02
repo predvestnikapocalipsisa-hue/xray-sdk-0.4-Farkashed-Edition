@@ -2,6 +2,8 @@
 #include "../XrEUI/ModernUI.h"
 #include "../XrEUI/imgui_internal.h"
 #include "UIContentBrowser.h"
+#include "Entry/Glow/Glow.h"
+#include "UI/Tools/UIParticlesTool.h"
 
 static const float kBaseTile = 72.f;
 static const float kBasePad = 5.f;
@@ -106,6 +108,7 @@ void UIContentBrowser::Refresh()
     m_Icons.Clear();
 
     m_CachedItems.clear();
+    m_IconKeys.clear();
     m_CacheNeedsAssign = true;
 
     if (m_Mode == CBM_OBJECTS)
@@ -133,11 +136,21 @@ void UIContentBrowser::Refresh()
             {
                 shared_str caption = pSettings->r_string_wb((*it)->Name, "$spawn");
                 if (caption.size())
+                {
                     AddCachedItem(caption.c_str(), ListItem::flDrawThumbnail, (LPVOID)*(*it)->Name);
+                    // The model of the element, when it has one
+                    if ((*it)->line_exist("visual", &val) && val && val[0])
+                    {
+                        xr_string visual = val;
+                        if (visual.size() > 4 && !_stricmp(visual.c_str() + visual.size() - 4, ".ogf"))
+                            visual.resize(visual.size() - 4);
+                        m_IconKeys[caption.c_str()] = "ogf:" + visual;
+                    }
+                }
             }
         }
     }
-    else
+    else if (m_Mode == CBM_GROUP)
     {
         FS_FileSet lst;
         FS.file_list(lst, _groups_, FS_ListFiles, "*.group");
@@ -147,7 +160,38 @@ void UIContentBrowser::Refresh()
             size_t dot = name.rfind('.');
             if (dot != xr_string::npos) name.resize(dot);
             AddCachedItem(name.c_str(), ListItem::flDrawThumbnail, 0);
+            m_IconKeys[name] = "grp:" + name;
         }
+    }
+    else if (m_Mode == CBM_PARTICLES)
+    {
+        // Effects and groups of effects of the particle library
+        for (PS::PEDIt E = ::Render->PSLibrary.FirstPED(); E != ::Render->PSLibrary.LastPED(); E++)
+        {
+            AddCachedItem(*(*E)->m_Name, ListItem::flDrawThumbnail, 0);
+            m_IconKeys[*(*E)->m_Name] = xr_string("ps:") + *(*E)->m_Name;
+        }
+        for (PS::PGDIt G = ::Render->PSLibrary.FirstPGD(); G != ::Render->PSLibrary.LastPGD(); G++)
+        {
+            AddCachedItem(*(*G)->m_Name, ListItem::flDrawThumbnail, 0);
+            m_IconKeys[*(*G)->m_Name] = xr_string("ps:") + *(*G)->m_Name;
+        }
+    }
+    else
+    {
+        // Textures of glows: the "glow" folder of the game textures, all textures when there is none
+        FS_FileSet lst;
+        FS.file_list(lst, _game_textures_, FS_ListFiles | FS_ClampExt, "*.dds");
+        bool any = false;
+        for (auto& it : lst)
+            if (!_strnicmp(it.name.c_str(), "glow", 4))
+            {
+                AddCachedItem(it.name.c_str(), ListItem::flDrawThumbnail, 0);
+                any = true;
+            }
+        if (!any)
+            for (auto& it : lst)
+                AddCachedItem(it.name.c_str(), ListItem::flDrawThumbnail, 0);
     }
 
     ApplyView();
@@ -230,6 +274,13 @@ void UIContentBrowser::OnItemFocused(ListItem* item)
     }
     else if (m_Mode == CBM_SPAWN)
     {
+        m_SideTime = 0.f;
+        m_SideOrbit = SOrbit();
+        const xr_string icon = IconKey(*m_CurrentItem);
+        if (icon.size() > 4)
+            m_SideVisual.Set(CPreviewVisual::vkModel, icon.c_str() + 4);
+        else
+            m_SideVisual.Clear();
         ExecCommand(COMMAND_CHANGE_TARGET, OBJCLASS_SPAWNPOINT);
         ExecCommand(COMMAND_CHANGE_ACTION, etaAdd);
 
@@ -240,8 +291,55 @@ void UIContentBrowser::OnItemFocused(ListItem* item)
             if (t) t->SelectRef(*m_CurrentItem);
         }
     }
+    else if (m_Mode == CBM_PARTICLES)
+    {
+        m_SideTime = 0.f;
+        m_SideOrbit = SOrbit();
+        m_SideVisual.Set(CPreviewVisual::vkParticles, *m_CurrentItem);
+        ExecCommand(COMMAND_CHANGE_TARGET, OBJCLASS_PS);
+        ExecCommand(COMMAND_CHANGE_ACTION, etaAdd);
+        ESceneToolBase* base = Scene->GetTool(OBJCLASS_PS);
+        if (base && base->pForm)
+            if (UIParticlesTool* t = dynamic_cast<UIParticlesTool*>(base->pForm))
+                t->SelectRef(*m_CurrentItem);
+    }
+    else if (m_Mode == CBM_GLOW)
+    {
+        // The texture goes to the selected glows and to the glows added next
+        CGlow::DefaultTexture = m_CurrentItem;
+        ObjectList glows;
+        if (Scene->GetQueryObjects(glows, OBJCLASS_GLOW, 1, 1, 0))
+        {
+            for (CCustomObject* object : glows)
+                if (CGlow* glow = dynamic_cast<CGlow*>(object))
+                {
+                    glow->m_TexName = m_CurrentItem;
+                    glow->OnDeviceDestroy();
+                    glow->OnDeviceCreate();
+                }
+            Scene->UndoSave();
+            ExecCommand(COMMAND_UPDATE_PROPERTIES);
+        }
+        else
+        {
+            ExecCommand(COMMAND_CHANGE_TARGET, OBJCLASS_GLOW);
+            ExecCommand(COMMAND_CHANGE_ACTION, etaAdd);
+        }
+        EImageThumbnail* thm = ImageLib.CreateThumbnail(*m_CurrentItem, ECustomThumbnail::ETTexture, true);
+        if (thm)
+        {
+            thm->Update((ImTextureID&)m_RealTexture);
+            PropItemVec info;
+            thm->FillInfo(info);
+            m_Props->AssignItems(info);
+            xr_delete(thm);
+        }
+    }
     else
     {
+        m_SideTime = 0.f;
+        m_SideOrbit = SOrbit();
+        m_SideGroup.Set(*m_CurrentItem);
         ESceneGroupTool* tool = dynamic_cast<ESceneGroupTool*>(Scene->GetTool(OBJCLASS_GROUP));
         if (tool && m_CurrentItem.size())
             tool->SetCurrentObject(*m_CurrentItem);
@@ -341,6 +439,30 @@ void UIContentBrowser::ReleaseObjects()
     m_HoverKey.clear();
     m_HoverTime = 0.f;
     m_SideObject.Clear();
+    m_SideVisual.Clear();
+    m_SideGroup.Clear();
+}
+
+xr_string UIContentBrowser::IconKey(const char* key) const
+{
+    if (!key)
+        return xr_string();
+    if (m_Mode == CBM_OBJECTS)
+        return key;
+    xr_map<xr_string, xr_string>::const_iterator it = m_IconKeys.find(key);
+    return it == m_IconKeys.end() ? xr_string() : it->second;
+}
+
+bool UIContentBrowser::HasSidePreview() const
+{
+    switch (m_Mode)
+    {
+    case CBM_OBJECTS: return !!m_SideObject.Get();
+    case CBM_GROUP: return m_SideGroup.Count() > 0;
+    case CBM_SPAWN:
+    case CBM_PARTICLES: return !!m_SideVisual.Get();
+    default: return false;
+    }
 }
 
 void UIContentBrowser::UpdateGridItems(const char* filter)
@@ -441,13 +563,15 @@ void UIContentBrowser::DrawTileGridCustom()
             ImVec2 iMax = ImVec2(iMin.x + tileSize, iMin.y + tileSize);
 
             ImTextureID thumb = nullptr;
-            if (m_Mode == CBM_OBJECTS)
+            // Objects, groups, models of spawn elements and particles have 3D icons
+            const xr_string iconKey = IconKey(key);
+            if (!iconKey.empty())
             {
                 // The picture has no background of its own, the tile is visible through it.
                 float alpha = 0.f;
-                thumb = m_Icons.Get(key, alpha);
+                thumb = m_Icons.Get(iconKey.c_str(), alpha);
                 float live = 0.f;
-                if (hovered && key)
+                if (hovered && key && m_Mode == CBM_OBJECTS)
                 {
                     anyHovered = true;
                     if (m_HoverKey != key)
@@ -475,10 +599,11 @@ void UIContentBrowser::DrawTileGridCustom()
                     dl->AddImage(m_HoverPreview.Texture(), iMin, iMax);
                 else if (thumb)
                     dl->AddImage(thumb, iMin, iMax, ImVec2(0, 0), ImVec2(1, 1), IM_COL32(255, 255, 255, int(255 * alpha)));
-                else if (!m_Icons.IsFailed(key))
+                else if (!m_Icons.IsFailed(iconKey.c_str()))
                     DrawSpinner(dl, ImVec2((iMin.x + iMax.x) * 0.5f, (iMin.y + iMax.y) * 0.5f), tileSize * 0.14f, IM_COL32(150, 150, 150, 160));
             }
-            else if (m_Mode == CBM_GROUP)
+            // Without a 3D icon: the saved picture of a group, the picture of a texture
+            if ((iconKey.empty() || m_Icons.IsFailed(iconKey.c_str())) && (m_Mode == CBM_GROUP || m_Mode == CBM_GLOW))
             {
                 thumb = m_FolderHelper.GetThumb(key);
                 if (!thumb)
@@ -486,7 +611,7 @@ void UIContentBrowser::DrawTileGridCustom()
                     // Groups store their screenshots in group thumbnails; object items
                     // use the regular object thumbnail format.
                     const ECustomThumbnail::THMType thumbType =
-                        m_Mode == CBM_GROUP ? ECustomThumbnail::ETGroup : ECustomThumbnail::ETObject;
+                        m_Mode == CBM_GROUP ? ECustomThumbnail::ETGroup : ECustomThumbnail::ETTexture;
                     EImageThumbnail* thm = m_Mode == CBM_GROUP
 						? static_cast<EImageThumbnail*>(xr_new<EGroupThumbnail>(key, true))
 						: ImageLib.CreateThumbnail(key, thumbType, true);
@@ -501,7 +626,7 @@ void UIContentBrowser::DrawTileGridCustom()
                     }
                 }
             }
-            if (m_Mode == CBM_OBJECTS && (thumb || !m_Icons.IsFailed(key)))
+            if (!iconKey.empty() && !m_Icons.IsFailed(iconKey.c_str()))
             {
             }
             else if (thumb)
@@ -544,14 +669,14 @@ void UIContentBrowser::DrawTileGridCustom()
             const ImVec2 starMin(cursor.x + cellW - button, cursor.y), starMax(cursor.x + cellW, cursor.y + button);
             const ImVec2 bigMin(starMin.x - button, starMin.y), bigMax(starMin.x, starMax.y);
             const bool starHovered = hovered && ImGui::IsMouseHoveringRect(starMin, starMax);
-            const bool bigHovered = hovered && m_Mode == CBM_OBJECTS && ImGui::IsMouseHoveringRect(bigMin, bigMax);
+            const bool bigHovered = hovered && ImGui::IsMouseHoveringRect(bigMin, bigMax);
             if (isVisible)
             {
                 const bool favorite = IsFavorite(key);
                 if (favorite || hovered)
                     DrawStar(dl, ImVec2((starMin.x + starMax.x) * 0.5f, (starMin.y + starMax.y) * 0.5f), starHovered ? 7.5f : 6.5f,
                         favorite ? IM_COL32(255, 205, 65, 255) : starHovered ? IM_COL32(255, 255, 255, 255) : IM_COL32(190, 190, 190, 190), favorite);
-                if (hovered && m_Mode == CBM_OBJECTS)
+                if (hovered)
                     DrawMagnifier(dl, ImVec2((bigMin.x + bigMax.x) * 0.5f, (bigMin.y + bigMax.y) * 0.5f), bigHovered ? 8.5f : 7.5f,
                         bigHovered ? IM_COL32(255, 255, 255, 255) : IM_COL32(190, 190, 190, 190));
             }
@@ -562,7 +687,10 @@ void UIContentBrowser::DrawTileGridCustom()
             buttonClicked = clicked && (starHovered || bigHovered);
             if (clicked && starHovered) ToggleFavorite(key);
             if (clicked && bigHovered)
-                m_BigPreview.Open(key, cursor, ImVec2(cursor.x + cellW, cursor.y + cellH));
+            {
+                const xr_string big = m_Mode == CBM_GLOW ? xr_string("tex:") + key : IconKey(key).empty() ? xr_string(key) : IconKey(key);
+                m_BigPreview.Open(big.c_str(), cursor, ImVec2(cursor.x + cellW, cursor.y + cellH));
+            }
         }
 
         if (clicked && !buttonClicked)
@@ -589,10 +717,13 @@ void UIContentBrowser::DrawSidePreview(float size)
 {
     const ImVec2 min = ImGui::GetCursorScreenPos(), max(min.x + size, min.y + size);
     ImGui::InvisibleButton("##side_preview", ImVec2(size, size));
-    if (!m_SideObject.Get())
+    if (!HasSidePreview())
         return;
     const ImGuiIO& io = ImGui::GetIO();
     m_SideTime += io.DeltaTime;
+    // Particles live in the panel
+    if (m_Mode == CBM_PARTICLES)
+        m_SideVisual.Update(io.DeltaTime);
     if (ImGui::IsItemActive())
         m_SideOrbit.Rotate(io.MouseDelta.x, io.MouseDelta.y);
     else
@@ -600,7 +731,12 @@ void UIContentBrowser::DrawSidePreview(float size)
     if (ImGui::IsItemHovered())
     {
         if (io.MouseWheel != 0.f) m_SideOrbit.Zoom(io.MouseWheel);
-        if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) m_BigPreview.Open(m_SideObject.Name(), min, max);
+        if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+        {
+            const xr_string big = m_Mode == CBM_OBJECTS ? xr_string(m_SideObject.Name()) : IconKey(*m_CurrentItem);
+            if (!big.empty())
+                m_BigPreview.Open(big.c_str(), min, max);
+        }
         else if (!ImGui::IsItemActive()) ImGui::SetTooltip("Drag to rotate, wheel to zoom, double click for Big Preview");
     }
     m_SideOrbit.Update(io.DeltaTime);
@@ -609,7 +745,10 @@ void UIContentBrowser::DrawSidePreview(float size)
     CObjectPreview::SOptions options;
     const ImVec4 back = ImGui::GetStyleColorVec4(ImGuiCol_WindowBg);
     options.background = D3DCOLOR_ARGB(0, int(back.x * 255.f), int(back.y * 255.f), int(back.z * 255.f));
-    if (m_SidePreview.Render(m_SideObject.Get(), pixels, pixels, m_SideOrbit.current, options))
+    CPreviewDrawable* drawable = m_Mode == CBM_GROUP ? static_cast<CPreviewDrawable*>(&m_SideGroup) : &m_SideVisual;
+    const bool rendered = m_Mode == CBM_OBJECTS ? m_SidePreview.Render(m_SideObject.Get(), pixels, pixels, m_SideOrbit.current, options)
+        : m_SidePreview.Render(drawable, pixels, pixels, m_SideOrbit.current, options);
+    if (rendered)
         ImGui::GetWindowDrawList()->AddImage(m_SidePreview.Texture(), min, max, ImVec2(0, 0), ImVec2(1, 1), IM_COL32(255, 255, 255, int(255 * alpha)));
 }
 
@@ -694,20 +833,24 @@ void UIContentBrowser::DrawBrowser()
         EContentBrowserMode wantedMode = CBM_OBJECTS;
         if (target == OBJCLASS_SPAWNPOINT) wantedMode = CBM_SPAWN;
         else if (target == OBJCLASS_GROUP) wantedMode = CBM_GROUP;
+        else if (target == OBJCLASS_PS) wantedMode = CBM_PARTICLES;
+        else if (target == OBJCLASS_GLOW) wantedMode = CBM_GLOW;
         if (wantedMode != m_Mode)
             SetMode(wantedMode);
     }
 
     ImGui::SetNextWindowSize(ImVec2(900, 500), ImGuiCond_FirstUseEver);
-    if (!ImGui::Begin("Content Browser", &m_bVisible,
+    // It lives in the bottom drawer of the Level Editor and is always there: no close button
+    if (!ImGui::Begin("Content Browser", nullptr,
         ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse))
     {
         ImGui::End(); return;
     }
 
-    const char* modeLabel = m_Mode == CBM_SPAWN ? "Spawn Elements" :
-        m_Mode == CBM_GROUP ? "Groups" : "Objects";
-    const char* modeIcon = m_Mode == CBM_SPAWN ? "cls_spawn" : m_Mode == CBM_GROUP ? "cls_group" : "cls_object";
+    const char* modeLabel = m_Mode == CBM_SPAWN ? "Spawn Elements" : m_Mode == CBM_GROUP ? "Groups" :
+        m_Mode == CBM_PARTICLES ? "Particles" : m_Mode == CBM_GLOW ? "Glows" : "Objects";
+    const char* modeIcon = m_Mode == CBM_SPAWN ? "cls_spawn" : m_Mode == CBM_GROUP ? "cls_group" :
+        m_Mode == CBM_PARTICLES ? "cls_ps" : m_Mode == CBM_GLOW ? "cls_glow" : "cls_object";
     const float dpi = XrUIManager::GetUIScale(), font = ImGui::GetFontSize(), button = ImGui::GetFrameHeight() + 4.f * dpi;
     {
         // What is shown, where it is and how to find it in one row
@@ -750,7 +893,7 @@ void UIContentBrowser::DrawBrowser()
     }
     ImGui::Dummy(ImVec2(0, 1.f * dpi));
 
-    const float previewW = (m_bShowPreview && (m_Mode == CBM_OBJECTS || m_Mode == CBM_GROUP)) ? 200.f : 0.f;
+    const float previewW = m_bShowPreview ? 200.f : 0.f;
     const float bodyH = ImGui::GetContentRegionAvail().y;
 
     ImGui::BeginChild("##cb_tree", ImVec2(160, bodyH), true);
@@ -774,14 +917,22 @@ void UIContentBrowser::DrawBrowser()
     {
         ImGui::SameLine(0, 3);
         ImGui::BeginChild("##cb_preview", ImVec2(previewW, bodyH), true);
-        if (m_Mode == CBM_OBJECTS)
+        if (m_Mode != CBM_GLOW)
         {
-            if (!m_SideObject.Get() && m_CurrentItem.size() && UI->GetEState() == esEditScene && !m_SideObject.Is(*m_CurrentItem))
+            if (m_Mode == CBM_OBJECTS && !m_SideObject.Get() && m_CurrentItem.size() && UI->GetEState() == esEditScene && !m_SideObject.Is(*m_CurrentItem))
                 m_SideObject.Set(*m_CurrentItem);
             DrawSidePreview(previewW - 16);
         }
         else if (m_RealTexture)
+        {
             ImGui::Image(m_RealTexture, ImVec2(previewW - 16, previewW - 16));
+            if (ImGui::IsItemHovered())
+            {
+                ImGui::SetTooltip("Double click for Big Preview");
+                if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && m_CurrentItem.size())
+                    m_BigPreview.Open((xr_string("tex:") + *m_CurrentItem).c_str(), ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+            }
+        }
         else
             ImGui::Dummy(ImVec2(previewW - 16, previewW - 16));
 

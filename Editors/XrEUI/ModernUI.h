@@ -14,6 +14,18 @@ inline ImVec4 Mix(const ImVec4& a, const ImVec4& b, float t)
         a.z + (b.z-a.z)*t, a.w + (b.w-a.w)*t);
 }
 
+// Faces of the SDK font (Roboto). They are found by the names given when the atlas is built,
+// so every module of the SDK finds the same fonts. nullptr when the face is missing.
+inline ImFont* FindFont(const char* name)
+{
+    for (ImFont* font : ImGui::GetIO().Fonts->Fonts)
+        if (font->ConfigData && !std::strcmp(font->ConfigData->Name, name))
+            return font;
+    return nullptr;
+}
+inline ImFont* BoldFont() { ImFont* font = FindFont("Roboto Bold"); return font ? font : ImGui::GetFont(); }
+inline ImFont* ThinFont() { ImFont* font = FindFont("Roboto Thin"); return font ? font : ImGui::GetFont(); }
+
 inline const char* IconPath(const char* name)
 {
     struct Icon { const char* name; const char* path; };
@@ -105,6 +117,7 @@ inline const char* IconPath(const char* name)
         {"Percent", "O 7 7 2.5 O 17 17 2.5 M 19 5 L 5 19"},
         {"Bounds", "M 3 8 L 3 3 L 8 3 M 16 3 L 21 3 L 21 8 M 21 16 L 21 21 L 16 21 M 8 21 L 3 21 L 3 16 M 8 8 L 16 8 L 16 16 L 8 16 Z"},
         {"Eraser", "M 3 15 L 12 6 L 18 12 L 11 19 L 7 19 Z M 8 10 L 14 16 M 11 19 L 21 19"},
+        {"Paste", "M 9 3 L 15 3 L 15 6 L 9 6 Z M 9 4.5 L 5 4.5 L 5 21 L 19 21 L 19 4.5 L 15 4.5 M 9 12 L 15 12 M 9 16 L 13 16"},
         {"List", "M 8 6 L 21 6 M 8 12 L 21 12 M 8 18 L 21 18 O 4 6 1 O 4 12 1 O 4 18 1"},
         // Object classes
         {"cls_object", "M 12 3 L 21 8 L 21 17 L 12 22 L 3 17 L 3 8 Z M 3 8 L 12 13 L 21 8 M 12 13 L 12 22"},
@@ -219,6 +232,11 @@ inline const char* MenuIcon(const char* label)
 {
     struct Entry { const char* word; const char* icon; };
     static const Entry entries[] = {
+        {"new level","Plus"}, {"compiled level","Download"}, {"recover sources","Refresh"}, {"frame selection","ZoomSel"}, {"frame all","Zoom"},
+        {"play in","RunInGame"}, {"compatibility","Success"}, {"statistics","Info"}, {"texture usage","Search"}, {"debug markers","Close"},
+        {"select all","Select"}, {"deselect","Close"}, {"invert selection","Swap"}, {"show all","Eye"}, {"inspector","Settings"},
+        {"command palette","Keyboard"}, {"about","Info"}, {"resolution","Render"}, {"display mode","Solid"}, {"reset layout","Panel"},
+        {"build level","Build"}, {"errors","Warning"}, {"rewrite all thm","Refresh"}, {"find new","Search"},
         {"open recent","Clock"}, {"open compiled","Download"}, {"open selection","Folder"}, {"open","Folder"},
         {"save","Save"}, {"quit","Exit"}, {"exit","Exit"}, {"clear","Close"}, {"undo","Undo"}, {"redo","Redo"},
         {"copy","Copy"}, {"paste","Log"}, {"cut","Minus"}, {"delete","Delete"}, {"remove","Delete"},
@@ -303,6 +321,7 @@ inline void Shadow(ImDrawList* draw, ImVec2 min, ImVec2 max, float rounding, flo
 inline void Glow(ImDrawList* draw, ImVec2 min, ImVec2 max, ImVec2 center, float radius, ImVec4 color, float rounding = 0.f)
 {
     draw->PushClipRect(min,max,true);
+    const int first = draw->VtxBuffer.Size;
     const int rings = 14;
     const float alpha = color.w/rings;
     for (int i = 0; i < rings; ++i)
@@ -310,8 +329,22 @@ inline void Glow(ImDrawList* draw, ImVec2 min, ImVec2 max, ImVec2 center, float 
         color.w = alpha*(1.f+.5f*i/rings);
         draw->AddCircleFilled(center,radius*(1.f-float(i)/rings),ImGui::GetColorU32(color),40);
     }
+    // The clip rectangle has square corners: points beyond a rounded corner are pressed onto its arc.
+    // The rounded rectangle is convex, so the triangles stay inside it.
+    if (rounding > 0.f)
+    {
+        const float r = rounding < (max.x-min.x)*.5f ? (rounding < (max.y-min.y)*.5f ? rounding : (max.y-min.y)*.5f) : (max.x-min.x)*.5f;
+        const ImVec2 a(min.x+r,min.y+r), b(max.x-r,max.y-r);
+        for (int i = first; i < draw->VtxBuffer.Size; ++i)
+        {
+            ImVec2& p = draw->VtxBuffer[i].pos;
+            const ImVec2 q(p.x < a.x ? a.x : p.x > b.x ? b.x : p.x, p.y < a.y ? a.y : p.y > b.y ? b.y : p.y);
+            const float dx = p.x-q.x, dy = p.y-q.y, d = sqrtf(dx*dx+dy*dy);
+            if (d > r)
+                p = ImVec2(q.x+dx*r/d, q.y+dy*r/d);
+        }
+    }
     draw->PopClipRect();
-    (void)rounding;
 }
 
 inline void Chevron(ImDrawList* draw, ImVec2 center, float size, float flip, ImU32 color)
@@ -553,24 +586,39 @@ inline void GlassSurface(ImDrawList* draw, ImVec2 min, ImVec2 max, float roundin
     const float height = max.y - min.y;
     // Large panels get only a thin rim: a frame around every docked panel would be noise
     const float light = ambient ? .45f : 1.f;
-    // Frosted light from above: a few thin layers make a gradient with rounded corners
-    if (height < 600.f * dpi || !ambient)
-        for (int i = 1; i <= 4; ++i)
-            draw->AddRectFilled(min, ImVec2(max.x, min.y + height*.16f*i), IM_COL32(255,255,255,int(7.f*strength*light*opacity)), rounding, corners & ImDrawFlags_RoundCornersTop);
-    // The rim: bright at the top, dark at the bottom, a thin inner line gives it thickness
-    draw->PushClipRect(ImVec2(min.x-2.f, min.y-2.f), ImVec2(max.x+2.f, min.y + height*.5f), true);
+    // The alpha of the vertices written since `first` follows the height: `from` at `top`, `to` at `bottom`.
+    // The light fades smoothly, there are no steps of stacked layers.
+    const auto fade = [draw](int first, float top, float bottom, float from, float to)
+    {
+        for (int i = first; i < draw->VtxBuffer.Size; ++i)
+        {
+            ImDrawVert& v = draw->VtxBuffer[i];
+            float t = (v.pos.y - top) / (bottom - top);
+            t = t < 0.f ? 0.f : t > 1.f ? 1.f : t;
+            t = t * t * (3.f - 2.f * t);
+            const float k = from + (to - from) * t;
+            const ImU32 a = ImU32(float((v.col >> IM_COL32_A_SHIFT) & 0xFF) * k);
+            v.col = (v.col & ~IM_COL32_A_MASK) | (a << IM_COL32_A_SHIFT);
+        }
+    };
+    // Frosted light from above
+    int first = draw->VtxBuffer.Size;
+    draw->AddRectFilled(min, max, IM_COL32(255,255,255,int(30.f*strength*light*opacity)), rounding, corners);
+    fade(first, min.y, min.y + (height < 220.f*dpi ? height : 220.f*dpi), 1.f, 0.f);
+    // The rim: bright at the top and dark at the bottom, one flows into the other
+    first = draw->VtxBuffer.Size;
     draw->AddRect(ImVec2(min.x+.5f,min.y+.5f), ImVec2(max.x-.5f,max.y-.5f), IM_COL32(255,255,255,int(110.f*strength*light*opacity)), rounding, corners, 1.2f*dpi);
-    draw->PopClipRect();
-    draw->PushClipRect(ImVec2(min.x-2.f, min.y + height*.5f), ImVec2(max.x+2.f, max.y+2.f), true);
+    fade(first, min.y, max.y, 1.f, 0.f);
+    first = draw->VtxBuffer.Size;
     draw->AddRect(ImVec2(min.x+.5f,min.y+.5f), ImVec2(max.x-.5f,max.y-.5f), IM_COL32(0,0,0,int(70.f*strength*light*opacity)), rounding, corners, 1.2f*dpi);
-    draw->PopClipRect();
+    fade(first, min.y, max.y, 0.f, 1.f);
     const float inset = 1.5f*dpi;
     draw->AddRect(ImVec2(min.x+inset,min.y+inset), ImVec2(max.x-inset,max.y-inset), IM_COL32(255,255,255,int(22.f*strength*light*opacity)),
         rounding > inset ? rounding-inset : 0.f, corners, 1.f);
     // A glint follows the cursor over the glass
     const ImVec2 mouse = ImGui::GetIO().MousePos;
     if (mouse.x >= min.x && mouse.y >= min.y && mouse.x < max.x && mouse.y < max.y)
-        Glow(draw, min, max, mouse, 110.f*dpi, ImVec4(1.f,1.f,1.f,.10f*strength*light*opacity));
+        Glow(draw, min, max, mouse, 110.f*dpi, ImVec4(1.f,1.f,1.f,.10f*strength*light*opacity), rounding);
 }
 
 // A surface drawn by hand (cards, panels of dialogs): glass over what is behind it while the glass is on,

@@ -88,7 +88,7 @@ void UILeftBarForm::DrawToolCard()
 	if (LPCSTR path = ObjectClassIcon(id))
 		ModernUI::DrawPath(ModernUI::IconPath(path), ImVec2(p.x + 12.f * dpi, p.y + (height - icon) * .5f), icon, ImGui::GetColorU32(accent), draw);
 	const float x = p.x + 12.f * dpi + icon + 10.f * dpi;
-	draw->AddText(ImVec2(x, p.y + height * .5f - font - 1.f * dpi), ImGui::GetColorU32(ImGuiCol_Text), tool->ClassDesc());
+	draw->AddText(ModernUI::BoldFont(), font, ImVec2(x, p.y + height * .5f - font - 1.f * dpi), ImGui::GetColorU32(ImGuiCol_Text), tool->ClassDesc());
 	string128 info;
 	if (ESceneCustomOTool *objects = Scene->GetOTool(id))
 	{

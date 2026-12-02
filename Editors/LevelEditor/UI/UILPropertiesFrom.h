@@ -7,4 +7,8 @@ public:
 	virtual void Draw();
 	IC void Open() { bOpen = true; }
 	IC void Close() { bOpen = false; }
+
+private:
+	void DrawInspector();
+	void DrawLevel();
 };

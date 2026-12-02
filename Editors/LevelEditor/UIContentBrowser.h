@@ -12,6 +12,8 @@ enum EContentBrowserMode
     CBM_OBJECTS,
     CBM_SPAWN,
     CBM_GROUP,
+    CBM_PARTICLES,
+    CBM_GLOW,
 };
 
 enum EContentBrowserView { CBV_ALL, CBV_RECENT, CBV_FAVORITES };
@@ -49,6 +51,9 @@ private:
     void ToggleFavorite(const char* key);
     void ApplyView();
     void AddCachedItem(const char* key, int flags, LPVOID data);
+    // Key of the 3D icon of an item (see CObjectIcons), empty when the item has no model
+    xr_string IconKey(const char* key) const;
+    bool HasSidePreview() const;
     static const char* UserCfgPath() { return "content_browser.ltx"; }
 
 
@@ -92,6 +97,9 @@ private:
     float m_HoverTime;
     // The panel of the selected object
     CPreviewObject m_SideObject;
+    CPreviewVisual m_SideVisual; // spawn elements and particles
+    CPreviewGroup m_SideGroup;
+    xr_map<xr_string, xr_string> m_IconKeys;
     CObjectPreview m_SidePreview;
     SOrbit m_SideOrbit;
     float m_SideTime;

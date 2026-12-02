@@ -333,12 +333,13 @@ namespace
         }
 
         void Text(ImDrawList* draw, float x, float y, const std::string& value,
-            float alpha = 1.f, float size = 15.f, float maximumWidth = 1000.f, bool centered = false) const
+            float alpha = 1.f, float size = 15.f, float maximumWidth = 1000.f, bool centered = false, bool bold = false) const
         {
             const float fontSize = size * platform.dpiScale;
             std::string text = value;
             const float limit = maximumWidth * platform.dpiScale;
-            ImFont* font = ImGui::GetFont();
+            // Large titles are Thin, headings are Bold
+            ImFont* font = size >= 26.f ? ModernUI::ThinFont() : bold ? ModernUI::BoldFont() : ImGui::GetFont();
             if (font->CalcTextSizeA(fontSize, FLT_MAX, 0, text.c_str()).x > limit)
             {
                 while (!text.empty() && font->CalcTextSizeA(fontSize, FLT_MAX, 0, (text + "...").c_str()).x > limit)
@@ -548,7 +549,7 @@ namespace
             const ImVec2 min = Position(x + (1.f - appear) * 30.f, y), max = Position(x + width + (1.f - appear) * 30.f, y + height);
             ModernUI::GlassPanel(rootDraw, min, max, Tint(ModernUI::Mix(palette.background, palette.text, .04f), .72f * appear), 14.f * dpi, appear * opacity);
             rootDraw->AddRect(min, max, Tint(palette.text, .10f * appear), 14.f * dpi);
-            Text(rootDraw, x + 16.f, y + 14.f, "Recent", appear, 17.f);
+            Text(rootDraw, x + 16.f, y + 14.f, "Recent", appear, 17.f, 1000.f, false, true);
             char count[16];
             std::snprintf(count, sizeof(count), "%d", int(recentFiles.size()));
             Text(rootDraw, x + 78.f, y + 17.f, count, appear * .45f, 13.f);
@@ -1067,9 +1068,11 @@ namespace
             if (customFont.data && customFont.size)
             {
                 configuration.FontDataOwnedByAtlas = false;
+                strcpy_s(configuration.Name, "Roboto Regular");
                 font = io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(customFont.data),
                     int(customFont.size), size, &configuration, io.Fonts->GetGlyphRangesCyrillic());
                 configuration.FontDataOwnedByAtlas = true;
+                configuration.Name[0] = 0;
             }
             wchar_t windowsDirectory[MAX_PATH] = {};
             GetWindowsDirectoryW(windowsDirectory, MAX_PATH);
@@ -1085,6 +1088,23 @@ namespace
                 configuration.SizePixels = size;
                 io.Fonts->AddFontDefault(&configuration);
             }
+            // Bold for headings, Thin for large titles (ModernUI::FindFont finds them by name)
+            const auto addFace = [&](unsigned id, const char* name, float faceSize)
+            {
+                const LauncherAssetData face = platform.Asset(id);
+                if (!face.data || !face.size)
+                    return;
+                ImFontConfig config;
+                config.OversampleH = 2;
+                config.OversampleV = 2;
+                config.FontDataOwnedByAtlas = false;
+                strcpy_s(config.Name, name);
+                io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(face.data), int(face.size), faceSize, &config, io.Fonts->GetGlyphRangesCyrillic());
+            };
+            addFace(IDR_FONT_BOLD, "Roboto Bold", size);
+            addFace(IDR_FONT_THIN, "Roboto Thin", 34.f * platform.dpiScale);
+            if (font)
+                io.FontDefault = font;
             io.Fonts->Build();
             ImGui::StyleColorsDark();
             ImGuiStyle& style = ImGui::GetStyle();
@@ -1224,7 +1244,7 @@ namespace
                     draw->PathFillConvex(Tint(palette.accent));
                 }
                 draw->AddCircleFilled(c, 1.9f * dpi, Tint(palette.accent), 12);
-                Text(draw, 44.f, captionY - 8.f, "X-RAY SDK", 1.f, 15.f);
+                Text(draw, 44.f, captionY - 8.f, "X-RAY SDK", 1.f, 15.f, 1000.f, false, true);
                 Text(draw, 128.f, captionY - 8.f, resourceScreen ? "Resources" : settingsPage ? "Settings" : "Farkashed Edition", .5f, 15.f);
             }
             const auto caption = [&](const char* id, float x, int kind)

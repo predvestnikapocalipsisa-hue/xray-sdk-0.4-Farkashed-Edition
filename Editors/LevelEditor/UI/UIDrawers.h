@@ -16,11 +16,18 @@ enum Side
 // Panels go to their drawers: on the first start of this layout and when the workspace is reset
 void Layout();
 
-// Before the panels: drawers with their dock spaces and the tabs at the edges
+// At the very beginning of the frame, before any panel: drawers with their dock spaces.
+// A panel submitted before its drawer would be undocked by ImGui.
 void Draw();
+
+// At the end of the frame: the tabs at the edges, over everything
+void DrawTabs();
 
 // The drawer of this side is shown now (open or opening)
 bool IsShown(Side side);
 
 void SetPinned(Side side, bool pinned);
+
+// How much of the scene the drawers cover now, from each edge of the workspace (animated)
+void GetCovered(float &left, float &right, float &bottom);
 } // namespace UIDrawers

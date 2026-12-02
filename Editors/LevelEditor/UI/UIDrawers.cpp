@@ -16,6 +16,13 @@ struct Drawer
 	bool resizing = false;
 	bool tabHovered = false;
 	double leftAt = 0.;
+	ImVec2 tabMin, tabMax; // where the tab is, measured by Draw() for DrawTabs()
+	bool hasPanels = false;
+	// The dock of a hidden drawer is frozen where it was last drawn. It is drawn once out of the screen
+	// before it freezes, so its panels stay out of the screen too.
+	int parked = 0;   // ordinary frames drawn out of the screen while hidden
+	ImVec2 parkedFor; // size of the workspace when it was parked
+	float covered = 0.f; // from the edge of the workspace, follows the slide
 };
 
 Drawer drawers[SideCount];
@@ -66,6 +73,7 @@ void DrawTab(int side, const ImVec2 &min, const ImVec2 &max, const ImVector<ImGu
 	const float dpi = XrUIManager::GetUIScale();
 	const ImVec2 size(max.x - min.x, max.y - min.y);
 	const float radius = (side == Bottom ? size.y : size.x) * .5f;
+	ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
 	ImGui::SetNextWindowPos(min);
 	ImGui::SetNextWindowSize(size);
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
@@ -118,12 +126,14 @@ void DrawTab(int side, const ImVec2 &min, const ImVec2 &max, const ImVector<ImGu
 }
 } // namespace
 
+// Panels and their drawers
+const char *panels[SideCount][2] = {{"Tools###LeftBar", "Object List"}, {"Inspector###Properties", "Level###Level"}, {"Content Browser", "Log"}};
+
 void Layout()
 {
 	ImVec2 min, max;
 	Workspace(min, max);
 	const float dpi = XrUIManager::GetUIScale();
-	static const char *panels[SideCount][2] = {{"Tools###LeftBar", "Object List"}, {"Inspector###Properties", "Level###Level"}, {"Content Browser", "Log"}};
 	for (int side = 0; side < SideCount; ++side)
 	{
 		const ImGuiID id = DockId(side);
@@ -140,6 +150,13 @@ void Layout()
 
 bool IsShown(Side side) { return drawers[side].phase > 0.f; }
 
+void GetCovered(float &left, float &right, float &bottom)
+{
+	left = drawers[Left].covered;
+	right = drawers[Right].covered;
+	bottom = drawers[Bottom].covered;
+}
+
 void SetPinned(Side side, bool pinned)
 {
 	drawers[side].pinned = pinned;
@@ -149,6 +166,13 @@ void SetPinned(Side side, bool pinned)
 
 void Draw()
 {
+	// A panel which floats (it was undocked or never docked) goes back to its drawer:
+	// in the Level Editor every panel lives in a drawer
+	for (int side = 0; side < SideCount; ++side)
+		for (const char *name : panels[side])
+			if (ImGuiWindow *window = ImGui::FindWindowByName(name))
+				if (window->DockId == 0 && !window->DockIsActive)
+					ImGui::DockBuilderDockWindow(name, DockId(side));
 	const float dpi = XrUIManager::GetUIScale();
 	ImVec2 wmin, wmax;
 	Workspace(wmin, wmax);
@@ -166,8 +190,7 @@ void Draw()
 		const bool vertical = side != Bottom;
 		const float width = wmax.x - wmin.x, height = wmax.y - wmin.y;
 		d.size = vertical ? ImClamp(d.size, 200.f * dpi, ImMax(200.f * dpi, width * .45f)) : ImClamp(d.size, 140.f * dpi, ImMax(140.f * dpi, height * .6f));
-		// Where the drawer is when it is open. The bottom one stays between the tabs of the side ones.
-		const float inset = margin + tabThick + 6.f * dpi;
+		// Where the drawer is when it is open
 		ImVec2 omin, omax;
 		if (side == Left)
 		{
@@ -181,8 +204,9 @@ void Draw()
 		}
 		else
 		{
-			omin = ImVec2(wmin.x + inset, wmax.y - margin - d.size);
-			omax = ImVec2(wmax.x - inset, wmax.y - margin);
+			// The bottom drawer stays between the open side drawers
+			omin = ImVec2(wmin.x + margin + drawers[Left].covered, wmax.y - margin - d.size);
+			omax = ImVec2(wmax.x - margin - drawers[Right].covered, wmax.y - margin);
 		}
 
 		// Open while the mouse is over the tab or over the drawer, or while something inside is in use
@@ -201,8 +225,14 @@ void Draw()
 			d.open = false;
 		d.phase = ModernUI::Step(d.phase, d.open ? 1.f : 0.f, 13.f);
 
-		// It slides out from behind its edge
-		const float travel = d.size + margin + 2.f * dpi, shift = travel * (1.f - ModernUI::EaseOut(d.phase));
+		// It slides out from behind the edge of the screen. Hidden, it is wholly out of the screen:
+		// the window stays in the main viewport (below), so it is clipped instead of getting a window of its own.
+		const ImGuiViewport *viewport = ImGui::GetMainViewport();
+		const float travel = side == Left ? omax.x - viewport->Pos.x + 4.f * dpi
+			: side == Right ? viewport->Pos.x + viewport->Size.x - omin.x + 4.f * dpi
+			: viewport->Pos.y + viewport->Size.y - omin.y + 4.f * dpi;
+		const float shift = travel * (1.f - ModernUI::EaseOut(d.phase));
+		d.covered = (d.size + margin) * ModernUI::EaseOut(d.phase);
 		const ImVec2 offset = side == Left ? ImVec2(-shift, 0) : side == Right ? ImVec2(shift, 0) : ImVec2(0, shift);
 		const ImVec2 hmin(omin.x + offset.x, omin.y + offset.y), hmax(omax.x + offset.x, omax.y + offset.y);
 
@@ -230,7 +260,18 @@ void Draw()
 			d.resizing = false;
 
 		// The drawer: a rounded window with a dock space for the panels. Hidden, it stays out of the view and draws nothing.
-		const bool hidden = d.phase <= .002f;
+		bool hidden = d.phase <= .002f;
+		const ImVec2 workspace(wmax.x - wmin.x, wmax.y - wmin.y);
+		if (!hidden || workspace.x != d.parkedFor.x || workspace.y != d.parkedFor.y)
+			d.parked = 0;
+		// Hidden but not parked yet: a few ordinary frames out of the screen (the layout of the dock may come a frame later)
+		const bool freeze = hidden && d.parked >= 4;
+		if (hidden && d.parked < 4)
+		{
+			++d.parked;
+			d.parkedFor = workspace;
+		}
+		ImGui::SetNextWindowViewport(viewport->ID);
 		ImGui::SetNextWindowPos(hmin);
 		ImGui::SetNextWindowSize(ImVec2(hmax.x - hmin.x, hmax.y - hmin.y));
 		ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, rounding);
@@ -241,34 +282,54 @@ void Draw()
 			ImGuiWindowFlags_NoFocusOnAppearing;
 		if (hidden)
 			flags |= ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoInputs;
+		// A hidden drawer is drawn with zero alpha: ImGui skips its items, the dock space only keeps the panels docked
+		// and the panels are hidden, nothing of them is left on the screen to take the mouse.
+		ImGui::PushStyleVar(ImGuiStyleVar_Alpha, freeze ? 0.f : ImGui::GetStyle().Alpha);
 		ImGui::Begin(hostNames[side], nullptr, flags);
 		ImGui::DockSpace(DockId(side), ImVec2(0, 0), (ImGuiDockNodeFlags)ImGuiDockNodeFlags_NoWindowMenuButton);
 		ImGui::End();
-		ImGui::PopStyleVar(3);
+		ImGui::PopStyleVar(4);
 
 		// The tab at the outer edge of the drawer: it moves together with the drawer
+		d.hasPanels = !empty;
 		if (empty)
 		{
 			d.tabHovered = false;
 			continue;
 		}
+		// The side tabs are high on the edge: the middle of the left edge belongs to the toolbar of the scene
+		const float tabY = wmin.y + (wmax.y - wmin.y) * .2f;
 		ImVec2 tmin, tmax;
 		if (side == Left)
 		{
-			tmin = ImVec2(ImMax(wmin.x + 2.f * dpi, hmax.x + 5.f * dpi), (wmin.y + wmax.y - tabLong) * .5f);
+			tmin = ImVec2(ImMax(wmin.x + 2.f * dpi, hmax.x + 5.f * dpi), tabY);
 			tmax = ImVec2(tmin.x + tabThick, tmin.y + tabLong);
 		}
 		else if (side == Right)
 		{
-			tmax = ImVec2(ImMin(wmax.x - 2.f * dpi, hmin.x - 5.f * dpi), (wmin.y + wmax.y + tabLong) * .5f);
-			tmin = ImVec2(tmax.x - tabThick, tmax.y - tabLong);
+			tmin = ImVec2(ImMin(wmax.x - 2.f * dpi, hmin.x - 5.f * dpi) - tabThick, tabY);
+			tmax = ImVec2(tmin.x + tabThick, tmin.y + tabLong);
 		}
 		else
 		{
 			tmax = ImVec2((wmin.x + wmax.x + tabLong) * .5f, ImMin(wmax.y - 2.f * dpi, hmin.y - 5.f * dpi));
 			tmin = ImVec2(tmax.x - tabLong, tmax.y - tabThick);
 		}
-		DrawTab(side, tmin, tmax, windows);
+		d.tabMin = tmin;
+		d.tabMax = tmax;
+	}
+}
+
+void DrawTabs()
+{
+	for (int side = 0; side < SideCount; ++side)
+	{
+		Drawer &d = drawers[side];
+		if (!d.hasPanels)
+			continue;
+		ImVector<ImGuiWindow *> windows;
+		CollectWindows(ImGui::DockBuilderGetNode(DockId(side)), windows);
+		DrawTab(side, d.tabMin, d.tabMax, windows);
 	}
 }
 } // namespace UIDrawers

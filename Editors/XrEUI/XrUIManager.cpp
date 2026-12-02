@@ -1034,42 +1034,51 @@ void XrUIManager::Initialize(HWND hWnd, IDirect3DDevice9* device, const char* in
         wcscat_s(assetsPath, L"LauncherAssets.dll");
         editorFontAssets = LoadLibraryExW(assetsPath, nullptr, LOAD_LIBRARY_AS_DATAFILE);
     }
-    ImFontConfig fontConfig;
-    fontConfig.OversampleH = 3;
-    fontConfig.OversampleV = 2;
-    ImFont* font = nullptr;
-    if (GetFileAttributesA("Launcher\\assets\\gui\\Font.otf") != INVALID_FILE_ATTRIBUTES)
-        font = io.Fonts->AddFontFromFileTTF("Launcher\\assets\\gui\\Font.otf", 16.f,
-            &fontConfig, io.Fonts->GetGlyphRangesCyrillic());
-    if (!font && editorFontAssets)
+    // Roboto: Regular for everything, Bold for titles, Thin for large text. The faces are in LauncherAssets.dll
+    // and are found by their names (ModernUI::FindFont), Segoe UI fills the characters Roboto has not.
+    const auto addFace = [&](int resourceId, const char* name, float size, bool merge) -> ImFont*
     {
-        HRSRC resource = FindResourceW(editorFontAssets, MAKEINTRESOURCEW(IDR_LAUNCHER_FONT), MAKEINTRESOURCEW(10));
+        if (!editorFontAssets)
+            return nullptr;
+        HRSRC resource = FindResourceW(editorFontAssets, MAKEINTRESOURCEW(resourceId), MAKEINTRESOURCEW(10));
         HGLOBAL data = resource ? LoadResource(editorFontAssets, resource) : nullptr;
         void* bytes = data ? LockResource(data) : nullptr;
-        const DWORD size = resource ? SizeofResource(editorFontAssets, resource) : 0;
-        if (bytes && size)
+        const DWORD length = resource ? SizeofResource(editorFontAssets, resource) : 0;
+        if (!bytes || !length)
+            return nullptr;
+        ImFontConfig config;
+        config.OversampleH = 3;
+        config.OversampleV = 2;
+        config.FontDataOwnedByAtlas = false;
+        strcpy_s(config.Name, name);
+        ImFont* face = io.Fonts->AddFontFromMemoryTTF(bytes, int(length), size, &config, io.Fonts->GetGlyphRangesCyrillic());
+        if (face && merge)
         {
-            fontConfig.FontDataOwnedByAtlas = false;
-            font = io.Fonts->AddFontFromMemoryTTF(bytes, int(size), 16.f, &fontConfig,
-                io.Fonts->GetGlyphRangesCyrillic());
+            char windowsPath[MAX_PATH] = {};
+            GetWindowsDirectoryA(windowsPath, MAX_PATH);
+            strcat_s(windowsPath, "\\Fonts\\segoeui.ttf");
+            if (GetFileAttributesA(windowsPath) != INVALID_FILE_ATTRIBUTES)
+            {
+                ImFontConfig fallback;
+                fallback.MergeMode = true;
+                fallback.OversampleH = 3;
+                fallback.OversampleV = 2;
+                io.Fonts->AddFontFromFileTTF(windowsPath, size, &fallback, io.Fonts->GetGlyphRangesCyrillic());
+            }
         }
-    }
-    fontConfig.FontDataOwnedByAtlas = true;
-    // Merge missing characters only; the supplied OTF remains the primary face.
-    char windowsPath[MAX_PATH] = {};
-    GetWindowsDirectoryA(windowsPath, MAX_PATH);
-    strcat_s(windowsPath, "\\Fonts\\segoeui.ttf");
-    if (GetFileAttributesA(windowsPath) != INVALID_FILE_ATTRIBUTES)
-    {
-        fontConfig.MergeMode = font != nullptr;
-        io.Fonts->AddFontFromFileTTF(windowsPath, 16.f, &fontConfig, io.Fonts->GetGlyphRangesCyrillic());
-    }
-    if (!io.Fonts->Fonts.empty()) io.FontDefault = io.Fonts->Fonts[0];
+        return face;
+    };
+    ImFont* font = addFace(IDR_LAUNCHER_FONT, "Roboto Regular", 16.f, true);
+    addFace(IDR_FONT_BOLD, "Roboto Bold", 16.f, true);
+    addFace(IDR_FONT_THIN, "Roboto Thin", 28.f, false);
+    if (!font)
+        font = io.Fonts->AddFontDefault();
+    io.FontDefault = font;
 
     ImGui::StyleColorsClassic();
 
 #ifndef USE_OLD_STYLE
-    ImGui::Spectrum::LoadFont();
+    // ImGui::Spectrum::LoadFont() replaced the SDK font with Source Sans Pro: Roboto is the font now
     Style();
 #endif
 
@@ -1362,7 +1371,8 @@ void XrUIManager::Draw()
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.f, 0.f));
         ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-        ImGui::Begin("Master DockSpace", NULL, window_flags | ImGuiWindowFlags_NoBackground);
+        // Without the dock space the window only measures the workspace: the mouse goes through it to the scene
+        ImGui::Begin("Master DockSpace", NULL, window_flags | ImGuiWindowFlags_NoBackground | (dockSpaceEnabled ? 0 : ImGuiWindowFlags_NoInputs));
         ImGuiID dockMain = ImGui::GetID("MyDockspace");
 
         // Docked panels share the opaque workspace background.
@@ -1396,6 +1406,9 @@ void XrUIManager::Draw()
     {
         if (!window->Active || window->Hidden || !window->DockIsActive ||
             !window->DockTabIsVisible || (window->Flags & ImGuiWindowFlags_ChildWindow))
+            continue;
+        // Panels in the drawers of the Level Editor lie on the glass of the drawer, it has its own contour
+        if (window->DockNode && window->DockNode->HostWindow && strncmp(window->DockNode->HostWindow->Name, "##Drawer", 8) == 0)
             continue;
         const ImVec2 min(window->Pos.x + .5f, window->Pos.y + .5f);
         const ImVec2 max(window->Pos.x + window->Size.x - .5f,
