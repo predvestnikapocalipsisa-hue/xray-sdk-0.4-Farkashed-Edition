@@ -78,10 +78,18 @@ namespace SDKUI
             ImDrawList* draw = ImGui::GetWindowDrawList();
             savedFlags = draw->Flags;
             draw->Flags |= ImDrawListFlags_AntiAliasedLines | ImDrawListFlags_AntiAliasedFill;
+            // Liquid glass: what is behind the window is copied before the shadow darkens it
+            const bool glass = style.LiquidGlass > 0.f;
+            if (glass)
+                ModernUI::GlassCapture(draw);
             draw->PushClipRectFullScreen();
             SDKBackdrop::Shadow(draw, min, max, rounding, 24.f * s, 1.f);
             draw->PopClipRect();
-            draw->AddRectFilled(min, max, SDKBackdrop::Color(base), rounding);
+            if (glass)
+                ModernUI::GlassSurface(draw, min, max, rounding, ImDrawFlags_RoundCornersAll, SDKBackdrop::Color(base), style.LiquidGlass,
+                    ImGui::GetWindowViewport()->Pos, ImGui::GetWindowViewport()->Size);
+            else
+                draw->AddRectFilled(min, max, SDKBackdrop::Color(base), rounding);
             return true;
         }
 

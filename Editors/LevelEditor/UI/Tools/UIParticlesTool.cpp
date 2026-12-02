@@ -1,4 +1,6 @@
 #include "stdafx.h"
+#include "../../../XrEUI/ModernPanel.h"
+namespace MP = ModernUI::Panel;
 
 UIParticlesTool::UIParticlesTool()
 {
@@ -27,60 +29,41 @@ UIParticlesTool::~UIParticlesTool()
 
 void UIParticlesTool::Draw()
 {
-    ImGui::SetNextItemOpen(true, ImGuiCond_FirstUseEver);
-    if (ImGui::TreeNode("Commands"))
-    {
-        ImGui::Unindent(ImGui::GetStyle().IndentSpacing);
-        {
-            ImGui::Text("Ref's Select:   ");
-            ImGui::SameLine();
-            if (ImGui::Button("+", ImVec2(ImGui::GetFrameHeight(), ImGui::GetFrameHeight())))
-            {
-                SelByRef(true);
-            };
-            ImGui::SameLine();
-            if (ImGui::Button("-", ImVec2(ImGui::GetFrameHeight(), ImGui::GetFrameHeight())))
-            {
-                SelByRef(false);
-            };
-            ImGui::Text("Selected:       ");
-            ImGui::SameLine();
-            if (ImGui::ArrowButton("play", ImGuiDir_Right))
-            {
-                ObjectIt _F = Scene->FirstObj(OBJCLASS_PS);
-                ObjectIt _E = Scene->LastObj(OBJCLASS_PS);
-                for (; _F != _E; _F++)
-                {
-                    if ((*_F)->Visible() && (*_F)->Selected())
-                        ((EParticlesObject *)(*_F))->Play();
-                }
-            }
-            ImGui::SameLine();
-            if (ImGui::Button("stop", ImVec2(0, ImGui::GetFrameHeight())))
-            {
-                ObjectIt _F = Scene->FirstObj(OBJCLASS_PS);
-                ObjectIt _E = Scene->LastObj(OBJCLASS_PS);
-                for (; _F != _E; _F++)
-                {
-                    if ((*_F)->Visible() && (*_F)->Selected())
-                        ((EParticlesObject *)(*_F))->Stop();
-                }
-            }
-        }
-        ImGui::Separator();
-        ImGui::Indent(ImGui::GetStyle().IndentSpacing);
-        ImGui::TreePop();
-    }
-    ImGui::SetNextItemOpen(true, ImGuiCond_FirstUseEver);
-    if (ImGui::TreeNode("Particles"))
-    {
-        ImGui::Unindent(ImGui::GetStyle().IndentSpacing);
-        ImGui::Separator();
-        m_ParticlesList->Draw();
-        ImGui::Separator();
-        ImGui::Indent(ImGui::GetStyle().IndentSpacing);
-        ImGui::TreePop();
-    }
+	if (MP::BeginSection("Commands", "cls_ps"))
+	{
+		MP::Caption("By the reference");
+		MP::BeginRow(2, 70.f);
+		if (MP::Action("Select", "Plus", "Select every system with the current reference"))
+			SelByRef(true);
+		if (MP::Action("Deselect", "Minus", "Deselect every system with the current reference"))
+			SelByRef(false);
+		MP::EndRow();
+		MP::Caption("Selected systems");
+		MP::BeginRow(2, 70.f);
+		if (MP::Action("Play", "RunInGame", "Play the selected visible systems"))
+		{
+			ObjectIt _F = Scene->FirstObj(OBJCLASS_PS);
+			ObjectIt _E = Scene->LastObj(OBJCLASS_PS);
+			for (; _F != _E; _F++)
+				if ((*_F)->Visible() && (*_F)->Selected())
+					((EParticlesObject *)(*_F))->Play();
+		}
+		if (MP::Action("Stop", "Stop", "Stop the selected visible systems"))
+		{
+			ObjectIt _F = Scene->FirstObj(OBJCLASS_PS);
+			ObjectIt _E = Scene->LastObj(OBJCLASS_PS);
+			for (; _F != _E; _F++)
+				if ((*_F)->Visible() && (*_F)->Selected())
+					((EParticlesObject *)(*_F))->Stop();
+		}
+		MP::EndRow();
+		MP::EndSection();
+	}
+	if (MP::BeginSection("Particles", "List"))
+	{
+		m_ParticlesList->Draw();
+		MP::EndSection();
+	}
 }
 
 void UIParticlesTool::SelByRef(bool flag)

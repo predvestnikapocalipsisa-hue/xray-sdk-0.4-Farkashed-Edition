@@ -272,6 +272,8 @@ namespace
                     command.ElemCount = 0;
                 }
                 auto* texture = command.GetTexID();
+                // The liquid glass id is a marker, not a texture: the renderer puts the backdrop in its place
+                if (ModernUI::IsGlassTexture(texture)) continue;
                 if (texture && std::find(textures.begin(),textures.end(),texture) == textures.end())
                 {
                     texture->AddRef();
@@ -1281,6 +1283,13 @@ void XrUIManager::SetWindowEffects(const float*, float, float, bool, bool, float
 }
 
 bool XrUIManager::IsBackgroundBlurAvailable() { return false; }
+static bool dockSpaceEnabled = true;
+void XrUIManager::SetDockSpaceEnabled(bool enabled) { dockSpaceEnabled = enabled; }
+void XrUIManager::SetGlassAmbient(float minX, float minY, float maxX, float maxY)
+{
+    ModernUI::Glass().ambientMin = ImVec2(minX, minY);
+    ModernUI::Glass().ambientMax = ImVec2(maxX, maxY);
+}
 
 bool XrUIManager::HandleWindowFrame(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam, LRESULT& result)
 {
@@ -1360,7 +1369,8 @@ void XrUIManager::Draw()
         ImVec4 dockBackground = ImGui::GetStyle().Colors[ImGuiCol_WindowBg];
         dockBackground.w = 1.f;
         ImGui::PushStyleColor(ImGuiCol_WindowBg, dockBackground);
-        ImGui::DockSpace(dockMain, ImVec2(0,0), ImGuiDockNodeFlags_PassthruCentralNode);
+        if (dockSpaceEnabled)
+            ImGui::DockSpace(dockMain, ImVec2(0,0), ImGuiDockNodeFlags_PassthruCentralNode);
         ImGui::PopStyleColor();
         ImGui::End();
         ImGui::PopStyleVar(3);

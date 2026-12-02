@@ -1,4 +1,6 @@
 #include "stdafx.h"
+#include "../../../XrEUI/ModernPanel.h"
+namespace MP = ModernUI::Panel;
 
 UIWayTool::UIWayTool()
 {
@@ -12,136 +14,85 @@ UIWayTool::~UIWayTool()
 
 void UIWayTool::Draw()
 {
-    ImGui::SetNextItemOpen(true, ImGuiCond_FirstUseEver);
-    if (ImGui::TreeNode("Commands"))
+    if (MP::BeginSection("Mode", "cls_way"))
     {
-        ImGui::Unindent(ImGui::GetStyle().IndentSpacing);
-        {
-            if (ImGui::RadioButton("Way Mode", m_WayMode))
-            {
-                LTools->SetTarget(OBJCLASS_WAY, 0);
-                m_WayMode = true;
-            }
-            ImGui::SameLine();
-            if (ImGui::RadioButton("Way Point", m_WayMode == false))
-            {
-                LTools->SetTarget(OBJCLASS_WAY, 1);
-                m_WayMode = false;
-            }
-        }
-        ImGui::Separator();
-        ImGui::Indent(ImGui::GetStyle().IndentSpacing);
-        ImGui::TreePop();
+        if (MP::Segmented("way mode", "Way", "Points", &m_WayMode, "Edit whole ways", "Edit the points of ways"))
+            LTools->SetTarget(OBJCLASS_WAY, m_WayMode ? 0 : 1);
+        MP::EndSection();
     }
-    ImGui::SetNextItemOpen(true, ImGuiCond_FirstUseEver);
-    if (ImGui::TreeNode("Link Command"))
+    if (MP::BeginSection("Links", "Link"))
     {
-        ImGui::Unindent(ImGui::GetStyle().IndentSpacing);
+        MP::Toggle("Auto Link", &m_AutoLink, "New points are linked to the selected ones");
+        MP::Toggle("Auto Flag", &m_AutoFlag, "New points get the flags of the selected ones");
+        // Links are edited point by point
+        auto pointMode = [this]() -> bool
         {
-            if (ImGui::Checkbox("Auto Link", &m_AutoLink))
+            if (!m_WayMode)
+                return true;
+            ELog.DlgMsg(mtInformation, "Before editing enter Point Mode.");
+            return false;
+        };
+        auto finish = [](bool changed)
+        {
+            if (changed)
+                Scene->UndoSave();
+            ExecCommand(COMMAND_UPDATE_PROPERTIES);
+        };
+        MP::BeginRow(2);
+        if (MP::Action("Create 1-Link", "Link", "One-way links between the selected points") && pointMode())
+        {
+            bool bRes = false;
+            ObjectList lst;
+            Scene->GetQueryObjects(lst, OBJCLASS_WAY, 1, 1, 0);
+            for (ObjectIt it = lst.begin(); it != lst.end(); it++)
             {
+                ((CWayObject *)(*it))->RemoveLink();
+                bRes |= ((CWayObject *)(*it))->Add1Link();
             }
-            if (ImGui::Checkbox("Auto Flag", &m_AutoFlag))
-            {
-            }
-            ImGui::PushItemWidth(-1);
-            float size = float(ImGui::CalcItemWidth());
-            {
-                if (ImGui::Button("Create 1-Link", ImVec2(size / 2, 0)))
-                {
-                    if (m_WayMode)
-                    {
-                        ELog.DlgMsg(mtInformation, "Before editing enter Point Mode.");
-                        return;
-                    }
-                    bool bRes = false;
-                    ObjectList lst;
-                    Scene->GetQueryObjects(lst, OBJCLASS_WAY, 1, 1, 0);
-                    // remove links
-                    for (ObjectIt it = lst.begin(); it != lst.end(); it++)
-                    {
-                        ((CWayObject*)(*it))->RemoveLink();
-                        bRes |= ((CWayObject*)(*it))->Add1Link();
-                    }
-                    if (bRes)
-                        Scene->UndoSave();
-                    ExecCommand(COMMAND_UPDATE_PROPERTIES);
-                }
-                ImGui::SameLine(0, 2);
-                if (ImGui::Button("Convert to 1-Link", ImVec2(size / 2, 0)))
-                {
-                    ObjectList lst;
-                    int cnt = Scene->GetQueryObjects(lst, OBJCLASS_WAY, 1, 1, 0);
-                    for (ObjectIt it = lst.begin(); it != lst.end(); it++)
-                        ((CWayObject*)(*it))->Convert1Link();
-                    if (cnt)
-                        Scene->UndoSave();
-                    ExecCommand(COMMAND_UPDATE_PROPERTIES);
-                }
-
-                if (ImGui::Button("Create 2-Link", ImVec2(size / 2, 0)))
-                {
-                    if (m_WayMode)
-                    {
-                        ELog.DlgMsg(mtInformation, "Before editing enter Point Mode.");
-                        return;
-                    }
-                    bool bRes = false;
-                    ObjectList lst;
-                    Scene->GetQueryObjects(lst, OBJCLASS_WAY, 1, 1, 0);
-                    for (ObjectIt it = lst.begin(); it != lst.end(); it++)
-                        bRes |= ((CWayObject*)(*it))->Add2Link();
-                    if (bRes)
-                        Scene->UndoSave();
-                    ExecCommand(COMMAND_UPDATE_PROPERTIES);
-                }
-                ImGui::SameLine(0, 2);
-                if (ImGui::Button("Convert to 2-Link", ImVec2(size / 2, 0)))
-                {
-                    ObjectList lst;
-                    int cnt = Scene->GetQueryObjects(lst, OBJCLASS_WAY, 1, 1, 0);
-                    for (ObjectIt it = lst.begin(); it != lst.end(); it++)
-                        ((CWayObject*)(*it))->Convert2Link();
-                    if (cnt)
-                        Scene->UndoSave();
-                    ExecCommand(COMMAND_UPDATE_PROPERTIES);
-                }
-
-                if (ImGui::Button("Invert Link", ImVec2(size / 2, 0)))
-                {
-                    if (m_WayMode)
-                    {
-                        ELog.DlgMsg(mtInformation, "Before editing enter Point Mode.");
-                        return;
-                    }
-                    ObjectList lst;
-                    int cnt = Scene->GetQueryObjects(lst, OBJCLASS_WAY, 1, 1, 0);
-                    for (ObjectIt it = lst.begin(); it != lst.end(); it++)
-                        ((CWayObject*)(*it))->InvertLink();
-                    if (cnt)
-                        Scene->UndoSave();
-                    ExecCommand(COMMAND_UPDATE_PROPERTIES);
-                }
-                ImGui::SameLine(0, 2);
-                if (ImGui::Button("Remove Link", ImVec2(size / 2, 0)))
-                {
-                    if (m_WayMode)
-                    {
-                        ELog.DlgMsg(mtInformation, "Before editing enter Point Mode.");
-                        return;
-                    }
-                    ObjectList lst;
-                    int cnt = Scene->GetQueryObjects(lst, OBJCLASS_WAY, 1, 1, 0);
-                    for (ObjectIt it = lst.begin(); it != lst.end(); it++)
-                        ((CWayObject*)(*it))->RemoveLink();
-                    if (cnt)
-                        Scene->UndoSave();
-                    ExecCommand(COMMAND_UPDATE_PROPERTIES);
-                }
-            }
+            finish(bRes);
         }
-        ImGui::Separator();
-        ImGui::Indent(ImGui::GetStyle().IndentSpacing);
-        ImGui::TreePop();
+        if (MP::Action("Convert to 1-Link", "Swap", "Make the links of the selected points one-way"))
+        {
+            ObjectList lst;
+            int cnt = Scene->GetQueryObjects(lst, OBJCLASS_WAY, 1, 1, 0);
+            for (ObjectIt it = lst.begin(); it != lst.end(); it++)
+                ((CWayObject *)(*it))->Convert1Link();
+            finish(cnt != 0);
+        }
+        if (MP::Action("Create 2-Link", "Link", "Two-way links between the selected points") && pointMode())
+        {
+            bool bRes = false;
+            ObjectList lst;
+            Scene->GetQueryObjects(lst, OBJCLASS_WAY, 1, 1, 0);
+            for (ObjectIt it = lst.begin(); it != lst.end(); it++)
+                bRes |= ((CWayObject *)(*it))->Add2Link();
+            finish(bRes);
+        }
+        if (MP::Action("Convert to 2-Link", "Swap", "Make the links of the selected points two-way"))
+        {
+            ObjectList lst;
+            int cnt = Scene->GetQueryObjects(lst, OBJCLASS_WAY, 1, 1, 0);
+            for (ObjectIt it = lst.begin(); it != lst.end(); it++)
+                ((CWayObject *)(*it))->Convert2Link();
+            finish(cnt != 0);
+        }
+        if (MP::Action("Invert Link", "Swap", "Turn the links of the selected points the other way") && pointMode())
+        {
+            ObjectList lst;
+            int cnt = Scene->GetQueryObjects(lst, OBJCLASS_WAY, 1, 1, 0);
+            for (ObjectIt it = lst.begin(); it != lst.end(); it++)
+                ((CWayObject *)(*it))->InvertLink();
+            finish(cnt != 0);
+        }
+        if (MP::Action("Remove Link", "Unlink", "Remove the links of the selected points", MP::Danger) && pointMode())
+        {
+            ObjectList lst;
+            int cnt = Scene->GetQueryObjects(lst, OBJCLASS_WAY, 1, 1, 0);
+            for (ObjectIt it = lst.begin(); it != lst.end(); it++)
+                ((CWayObject *)(*it))->RemoveLink();
+            finish(cnt != 0);
+        }
+        MP::EndRow();
+        MP::EndSection();
     }
 }

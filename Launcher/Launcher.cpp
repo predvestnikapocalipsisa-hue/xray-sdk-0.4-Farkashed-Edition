@@ -143,6 +143,9 @@ namespace
         Palette palette = {}, wantedPalette = {};
         FILETIME paletteTime = {};
         bool paletteReady = false;
+        // Liquid glass of the SDK: Documents / X-Ray SDK / ui.cfg
+        FILETIME glassTime = {};
+        float glass = 0.f;
         SDKBackdrop::Embers embers;
         ImVec2 light = ImVec2(-1.f, -1.f);
         double startTime = -1.;
@@ -221,6 +224,32 @@ namespace
             paletteReady = true;
         }
 
+        // The editors write ui2: animations, speed, smooth scroll, shadows, compact, glass, strength
+        void ReadGlass()
+        {
+            wchar_t documents[MAX_PATH] = {};
+            if (FAILED(SHGetFolderPathW(nullptr, CSIDL_PERSONAL, nullptr, SHGFP_TYPE_CURRENT, documents)))
+                return;
+            const std::wstring file = std::wstring(documents) + L"\\X-Ray SDK\\ui.cfg";
+            WIN32_FILE_ATTRIBUTE_DATA data = {};
+            if (!GetFileAttributesExW(file.c_str(), GetFileExInfoStandard, &data))
+            {
+                glass = 0.f;
+                return;
+            }
+            if (CompareFileTime(&data.ftLastWriteTime, &glassTime) == 0)
+                return;
+            glassTime = data.ftLastWriteTime;
+            std::ifstream stream(file.c_str());
+            std::string tag;
+            bool animations = true, smooth = true, shadows = true, compact = false, enabled = false;
+            float speed = 1.f, strength = 0.f;
+            glass = 0.f;
+            if (stream >> tag >> animations >> speed >> smooth >> shadows >> compact && tag == "ui2" && stream >> enabled >> strength &&
+                enabled && std::isfinite(strength))
+                glass = (std::min)(1.f, (std::max)(.1f, strength));
+        }
+
         void UpdatePalette()
         {
             const float t = Approach(0.f, 1.f, 5.f);
@@ -231,6 +260,7 @@ namespace
             const ImVec4 bg = palette.background, accent = palette.accent, text = palette.text;
             const auto surface = [&](float amount) { return ModernUI::Mix(bg, text, amount); };
             style.MotionSpeed = reduceMotion ? 0.f : 1.f;
+            style.LiquidGlass = glass;
             style.Colors[ImGuiCol_Text] = text;
             style.Colors[ImGuiCol_TextDisabled] = surface(.52f);
             style.Colors[ImGuiCol_WindowBg] = bg;
@@ -449,7 +479,7 @@ namespace
             const float rounding = 12.f * dpi, alpha = appear * (enabled ? 1.f : .45f);
             if (animation.hover > .01f)
                 ModernUI::Shadow(draw, min, max, rounding, 14.f * dpi, animation.hover * opacity);
-            draw->AddRectFilled(min, max, Tint(ModernUI::Mix(palette.background, palette.text, .055f), alpha * .88f), rounding);
+            ModernUI::GlassPanel(draw, min, max, Tint(ModernUI::Mix(palette.background, palette.text, .055f), alpha * .88f), rounding, alpha * opacity);
             if (animation.hover > .01f)
             {
                 const SDKBackdrop::Shape card = { min, max, rounding };
@@ -516,7 +546,7 @@ namespace
             ImDrawList* rootDraw = ImGui::GetWindowDrawList();
             const float dpi = platform.dpiScale, appear = Appear(.25f);
             const ImVec2 min = Position(x + (1.f - appear) * 30.f, y), max = Position(x + width + (1.f - appear) * 30.f, y + height);
-            rootDraw->AddRectFilled(min, max, Tint(ModernUI::Mix(palette.background, palette.text, .04f), .72f * appear), 14.f * dpi);
+            ModernUI::GlassPanel(rootDraw, min, max, Tint(ModernUI::Mix(palette.background, palette.text, .04f), .72f * appear), 14.f * dpi, appear * opacity);
             rootDraw->AddRect(min, max, Tint(palette.text, .10f * appear), 14.f * dpi);
             Text(rootDraw, x + 16.f, y + 14.f, "Recent", appear, 17.f);
             char count[16];
@@ -681,7 +711,7 @@ namespace
             const float dpi = platform.dpiScale, shift = (1.f - phase) * 60.f;
             ImDrawList* root = ImGui::GetWindowDrawList();
             const ImVec2 min = Position(x + shift, y), max = Position(x + width + shift, y + height);
-            root->AddRectFilled(min, max, Tint(ModernUI::Mix(palette.background, palette.text, .045f), .88f * phase), 14.f * dpi);
+            ModernUI::GlassPanel(root, min, max, Tint(ModernUI::Mix(palette.background, palette.text, .045f), .88f * phase), 14.f * dpi, phase * opacity);
             root->AddRect(min, max, Tint(palette.text, .10f * phase), 14.f * dpi);
             ImGui::SetCursorPos(Position(x + shift + 14.f, y + 12.f));
             ImGui::PushStyleVar(ImGuiStyleVar_Alpha, (std::max)(.01f, opacity * phase));
@@ -1162,6 +1192,7 @@ namespace
             if (platform.closeRequested && opacity < 0.015f)
                 PostQuitMessage(0);
             ReadPalette();
+            ReadGlass();
             UpdatePalette();
             const float dpi = platform.dpiScale;
             const ImVec2 display = ImGui::GetIO().DisplaySize;

@@ -1,4 +1,6 @@
 #include "stdafx.h"
+#include "../../../XrEUI/ModernPanel.h"
+namespace MP = ModernUI::Panel;
 
 UISectorTool::UISectorTool()
 {
@@ -14,90 +16,61 @@ UISectorTool::~UISectorTool()
 }
 void UISectorTool::Draw()
 {
-    ImGui::SetNextItemOpen(true, ImGuiCond_FirstUseEver);
-    if (ImGui::TreeNode("Command"))
+    if (MP::BeginSection("Sectors", "cls_sector"))
     {
-        ImGui::Unindent(ImGui::GetStyle().IndentSpacing);
+        if (MP::Action("Validate Sectors", "Success", "Check the sectors and report the problems", MP::Primary))
+            PortalUtils.Validate(true);
+        MP::BeginRow(2);
+        if (MP::Action("Capture Volume", "Bounds", "The selected sector takes the objects inside its volume"))
         {
-            if (ImGui::Button("Validate Sectors", ImVec2(-1, 0)))
+            CSector *S = PortalUtils.GetSelectedSector();
+            if (S)
             {
-                PortalUtils.Validate(true);
-            }
-            if (ImGui::Button("Capture Volume", ImVec2(-1, 0)))
-            {
-                CSector *S = PortalUtils.GetSelectedSector();
-                if (S)
-                {
-                    S->CaptureInsideVolume();
-                    Scene->UndoSave();
-                }
-            }
-            if (ImGui::Button("Distribute Objects", ImVec2(-1, 0)))
-            {
-                CSector *S = PortalUtils.GetSelectedSector();
-                if (S)
-                {
-                    S->DistributeInsideObjects();
-                    Scene->UndoSave();
-                }
-            }
-            ImGui::Separator();
-            if (ImGui::Button("Create Default", ImVec2(-1, 0)))
-            {
-                CCustomObject *O = Scene->FindObjectByName(DEFAULT_SECTOR_NAME, OBJCLASS_SECTOR);
-                if (O)
-                    ELog.DlgMsg(mtInformation, "Default sector already present. Remove this and try again.");
-                else
-                {
-                    if (!PortalUtils.CreateDefaultSector())
-                        ELog.DlgMsg(mtInformation, "Default can't created.");
-                }
-            }
-            if (ImGui::Button("Remove Default", ImVec2(-1, 0)))
-            {
-                if (!PortalUtils.RemoveDefaultSector())
-                    ELog.DlgMsg(mtInformation, "Default sector not found.");
+                S->CaptureInsideVolume();
+                Scene->UndoSave();
             }
         }
-        ImGui::Separator();
-        ImGui::Indent(ImGui::GetStyle().IndentSpacing);
-        ImGui::TreePop();
+        if (MP::Action("Distribute Objects", "Layers", "Give the objects inside the selected sector to it"))
+        {
+            CSector *S = PortalUtils.GetSelectedSector();
+            if (S)
+            {
+                S->DistributeInsideObjects();
+                Scene->UndoSave();
+            }
+        }
+        MP::EndRow();
+        MP::Caption("Default sector");
+        MP::BeginRow(2);
+        if (MP::Action("Create", "Plus", "Create the default sector"))
+        {
+            CCustomObject *O = Scene->FindObjectByName(DEFAULT_SECTOR_NAME, OBJCLASS_SECTOR);
+            if (O)
+                ELog.DlgMsg(mtInformation, "Default sector already present. Remove this and try again.");
+            else
+            {
+                if (!PortalUtils.CreateDefaultSector())
+                    ELog.DlgMsg(mtInformation, "Default can't created.");
+            }
+        }
+        if (MP::Action("Remove", "Delete", "Remove the default sector", MP::Danger))
+        {
+            if (!PortalUtils.RemoveDefaultSector())
+                ELog.DlgMsg(mtInformation, "Default sector not found.");
+        }
+        MP::EndRow();
+        MP::EndSection();
     }
-    if (m_Edit)
-        ImGui::SetNextItemOpen(true, ImGuiCond_FirstUseEver);
-    if (m_Edit && ImGui::TreeNode("Edit"))
+    if (m_Edit && MP::BeginSection("Edit", "Build"))
     {
-        ImGui::Unindent(ImGui::GetStyle().IndentSpacing);
-        {
-            if (ImGui::Checkbox("Create New Single (From Mesh)", &m_CreateNewSingle))
-            {
-                m_CreateNewMultiple = false;
-            }
-            if (ImGui::Checkbox("Create New Multiple (From Object)", &m_CreateNewMultiple))
-            {
-                m_CreateNewSingle = false;
-            }
-            ImGui::Separator();
-            ImGui::Text("Meshes");
-            ImGui::SameLine();
-            if (ImGui::RadioButton("M+", m_MeshAdd))
-            {
-                m_MeshAdd = true;
-            }
-            ImGui::SameLine();
-            if (ImGui::RadioButton("M-", !m_MeshAdd))
-            {
-                m_MeshAdd = false;
-            }
-            if (ImGui::Checkbox("Box Pick", &m_BoxPick))
-                ;
-            if (m_CreateNewSingle || m_CreateNewMultiple)
-            {
-                m_BoxPick = false;
-            }
-        }
-        ImGui::Separator();
-        ImGui::Indent(ImGui::GetStyle().IndentSpacing);
-        ImGui::TreePop();
+        if (MP::Toggle("New Single (From Mesh)", &m_CreateNewSingle, "A picked mesh makes a new sector"))
+            m_CreateNewMultiple = false;
+        if (MP::Toggle("New Multiple (From Object)", &m_CreateNewMultiple, "Every mesh of a picked object makes a new sector"))
+            m_CreateNewSingle = false;
+        MP::Segmented("meshes", "Add meshes", "Remove meshes", &m_MeshAdd, "Picked meshes are added to the sector (M+)", "Picked meshes are removed from the sector (M-)");
+        MP::Toggle("Box Pick", &m_BoxPick, "Meshes are picked by a frame");
+        if (m_CreateNewSingle || m_CreateNewMultiple)
+            m_BoxPick = false;
+        MP::EndSection();
     }
 }

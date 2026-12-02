@@ -18,6 +18,7 @@ public:
 	virtual void FillProp(PropItemVec &items);
 	bool OpenObjectList;
 	bool OpenProperties;
+	int LayoutVersion = 0; // of the workspace, see UIWorkspace
 };
 //---------------------------------------------------------------------------
 #endif

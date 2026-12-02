@@ -26,6 +26,7 @@
 
 // DirectX
 #include <d3d9.h>
+#include "ModernUI.h"
 #define DIRECTINPUT_VERSION 0x0800
 #include <dinput.h>
 
@@ -38,6 +39,14 @@ struct ImGui_ImplDX9_Data
     LPDIRECT3DINDEXBUFFER9 IB = nullptr;
     LPDIRECT3DTEXTURE9 FontTexture = nullptr;
     int VertexBufferSize = 5000, IndexBufferSize = 10000;
+    // Liquid glass: 1/2, 1/4 and 1/8 copies of the render target, the last one is the blurred backdrop
+    LPDIRECT3DTEXTURE9 Glass[3] = {};
+    UINT GlassWidth = 0, GlassHeight = 0;
+    bool GlassReady = false, GlassFailed = false;
+    // Ambient light: 1/2 ... 1/16 copies of the whole previous frame
+    LPDIRECT3DTEXTURE9 Ambient[4] = {};
+    UINT AmbientWidth = 0, AmbientHeight = 0;
+    bool AmbientReady = false, AmbientFailed = false;
 };
 static ImGui_ImplDX9_Data* ImGui_ImplDX9_GetBackendData()
 {
@@ -56,6 +65,76 @@ struct CUSTOMVERTEX
     float uv[2];
 };
 #define D3DFVF_CUSTOMVERTEX (D3DFVF_XYZ | D3DFVF_DIFFUSE | D3DFVF_TEX1)
+
+static void ImGui_ImplDX9_ReleaseChain(LPDIRECT3DTEXTURE9* chain, int count, UINT& width, UINT& height, bool& ready, bool& failed)
+{
+    for (int i = 0; i < count; ++i)
+        if (chain[i])
+        {
+            chain[i]->Release();
+            chain[i] = nullptr;
+        }
+    width = height = 0;
+    ready = failed = false;
+}
+
+static void ImGui_ImplDX9_ReleaseGlass(ImGui_ImplDX9_Data* bd)
+{
+    ImGui_ImplDX9_ReleaseChain(bd->Glass, 3, bd->GlassWidth, bd->GlassHeight, bd->GlassReady, bd->GlassFailed);
+    ImGui_ImplDX9_ReleaseChain(bd->Ambient, 4, bd->AmbientWidth, bd->AmbientHeight, bd->AmbientReady, bd->AmbientFailed);
+}
+
+// The current render target is copied and shrunk step by step into the chain, linear filtering blurs it
+static bool ImGui_ImplDX9_CopyTarget(ImGui_ImplDX9_Data* bd, LPDIRECT3DTEXTURE9* chain, int count, UINT& chainWidth, UINT& chainHeight, bool& failed)
+{
+    IDirect3DSurface9* target = nullptr;
+    if (FAILED(bd->Device->GetRenderTarget(0, &target)) || !target)
+        return false;
+    D3DSURFACE_DESC desc;
+    target->GetDesc(&desc);
+    const UINT width = desc.Width / 2 ? desc.Width / 2 : 1, height = desc.Height / 2 ? desc.Height / 2 : 1;
+    if (width != chainWidth || height != chainHeight)
+    {
+        bool ready = false;
+        ImGui_ImplDX9_ReleaseChain(chain, count, chainWidth, chainHeight, ready, failed);
+        chainWidth = width;
+        chainHeight = height;
+        for (int i = 0; i < count && !failed; ++i)
+        {
+            const UINT w = width >> i ? width >> i : 1, h = height >> i ? height >> i : 1;
+            if (FAILED(bd->Device->CreateTexture(w, h, 1, D3DUSAGE_RENDERTARGET, D3DFMT_X8R8G8B8, D3DPOOL_DEFAULT, &chain[i], nullptr)))
+                failed = true;
+        }
+    }
+    if (failed)
+    {
+        target->Release();
+        return false;
+    }
+    D3DCAPS9 caps;
+    const D3DTEXTUREFILTERTYPE filter = SUCCEEDED(bd->Device->GetDeviceCaps(&caps)) && (caps.StretchRectFilterCaps & D3DPTFILTERCAPS_MINFLINEAR) ? D3DTEXF_LINEAR : D3DTEXF_NONE;
+    IDirect3DSurface9* source = target;
+    bool ok = true;
+    for (int i = 0; i < count && ok; ++i)
+    {
+        IDirect3DSurface9* level = nullptr;
+        ok = SUCCEEDED(chain[i]->GetSurfaceLevel(0, &level)) && SUCCEEDED(bd->Device->StretchRect(source, nullptr, level, nullptr, filter));
+        source->Release();
+        source = level;
+    }
+    if (source)
+        source->Release();
+    return ok;
+}
+
+// Draw callback: what is drawn so far becomes the backdrop of the surface which follows
+static void ImGui_ImplDX9_CaptureBackdrop(const ImDrawList*, const ImDrawCmd*)
+{
+    ImGui_ImplDX9_Data* bd = ImGui_ImplDX9_GetBackendData();
+    if (!bd || !bd->Device)
+        return;
+    bd->GlassReady = ImGui_ImplDX9_CopyTarget(bd, bd->Glass, 3, bd->GlassWidth, bd->GlassHeight, bd->GlassFailed);
+}
 
 static void ImGui_ImplDX9_SetupRenderState(ImDrawData *draw_data)
 {
@@ -226,7 +305,16 @@ void ImGui_ImplDX9_RenderDrawData(ImDrawData *draw_data)
             else
             {
                 const RECT r = {(LONG)(pcmd->ClipRect.x - clip_off.x), (LONG)(pcmd->ClipRect.y - clip_off.y), (LONG)(pcmd->ClipRect.z - clip_off.x), (LONG)(pcmd->ClipRect.w - clip_off.y)};
-                const LPDIRECT3DTEXTURE9 texture = (LPDIRECT3DTEXTURE9)pcmd->TextureId;
+                LPDIRECT3DTEXTURE9 texture = (LPDIRECT3DTEXTURE9)pcmd->TextureId;
+                if (ModernUI::IsGlassTexture(pcmd->TextureId))
+                {
+                    // Without a copy the glass is only tinted
+                    ImGui_ImplDX9_Data* bd = ImGui_ImplDX9_GetBackendData();
+                    const bool ambient = pcmd->TextureId == ModernUI::GlassAmbientTexture();
+                    if (ambient ? !bd->AmbientReady : !bd->GlassReady)
+                        continue;
+                    texture = ambient ? bd->Ambient[3] : bd->Glass[2];
+                }
                 g_pd3dDevice->SetTexture(0, texture);
                 g_pd3dDevice->SetScissorRect(&r);
                 g_pd3dDevice->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, pcmd->VtxOffset + global_vtx_offset, 0, (UINT)cmd_list->VtxBuffer.Size, pcmd->IdxOffset + global_idx_offset, pcmd->ElemCount / 3);
@@ -234,6 +322,14 @@ void ImGui_ImplDX9_RenderDrawData(ImDrawData *draw_data)
         }
         global_idx_offset += cmd_list->IdxBuffer.Size;
         global_vtx_offset += cmd_list->VtxBuffer.Size;
+    }
+
+    // Ambient light of the next frame: the whole frame as it is now, blurred
+    if (ModernUI::Glass().ambientUsed)
+    {
+        ModernUI::Glass().ambientUsed = false;
+        ImGui_ImplDX9_Data* bd = ImGui_ImplDX9_GetBackendData();
+        bd->AmbientReady = ImGui_ImplDX9_CopyTarget(bd, bd->Ambient, 4, bd->AmbientWidth, bd->AmbientHeight, bd->AmbientFailed);
     }
 
     // Restore the DX9 transform
@@ -257,6 +353,7 @@ bool ImGui_ImplDX9_Init(IDirect3DDevice9 *device)
 
     g_pd3dDevice = device;
     g_pd3dDevice->AddRef();
+    ModernUI::Glass().capture = ImGui_ImplDX9_CaptureBackdrop;
     return true;
 }
 
@@ -318,6 +415,7 @@ void ImGui_ImplDX9_InvalidateDeviceObjects()
 {
     if (!ImGui_ImplDX9_GetBackendData() || !g_pd3dDevice)
         return;
+    ImGui_ImplDX9_ReleaseGlass(ImGui_ImplDX9_GetBackendData());
     if (g_pVB)
     {
         g_pVB->Release();

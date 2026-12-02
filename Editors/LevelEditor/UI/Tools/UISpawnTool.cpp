@@ -1,4 +1,6 @@
 #include "stdafx.h"
+#include "../../../XrEUI/ModernPanel.h"
+namespace MP = ModernUI::Panel;
 
 UISpawnTool::UISpawnTool()
 {
@@ -22,134 +24,77 @@ UISpawnTool::~UISpawnTool()
 
 void UISpawnTool::Draw()
 {
-    ImGui::SetNextItemOpen(true, ImGuiCond_FirstUseEver);
-    if (ImGui::TreeNode("Reference Select"))
+	if (MP::BeginSection("Reference Select", "Select"))
+	{
+		MP::Caption("By the current object");
+		MP::BeginRow(2, 70.f);
+		if (MP::Action("Select", "Plus", "Select every object with the reference of the current one"))
+			SelByRefObject(true);
+		if (MP::Action("Deselect", "Minus", "Deselect every object with the reference of the current one"))
+			SelByRefObject(false);
+		MP::EndRow();
+		MP::Caption("By the references of the selection");
+		MP::Field("Percent");
+		ImGui::SliderFloat("##ref percent", &m_selPercent, 0.f, 100.f, "%.0f %%");
+		MP::BeginRow(2, 70.f);
+		if (MP::Action("Select only", "Percent", "Select this percent of the objects with the references of the selection, the rest is deselected (=%)"))
+			MultiSelByRefObject(true);
+		if (MP::Action("Add", "Plus", "Add this percent of the objects with the references of the selection to it (+%)"))
+			MultiSelByRefObject(false);
+		MP::EndRow();
+		MP::EndSection();
+	}
+    if (MP::BeginSection("Commands", "cls_spawn"))
     {
-        ImGui::Unindent(ImGui::GetStyle().IndentSpacing);
+        if (MP::Toggle("Attach Object...", &m_AttachObject, "A picked object is attached to the selected spawn"))
         {
-            ImGui::Text("Select by Current: ");
-            ImGui::SameLine();
-            if (ImGui::Button(" +"))
-            {
-                SelByRefObject(true);
-            }
-            ImGui::SameLine();
-            if (ImGui::Button(" -"))
-            {
-                SelByRefObject(false);
-            }
-            ImGui::Text("Select by Selected:");
-            ImGui::SameLine();
-            if (ImGui::Button("=%"))
-            {
-                MultiSelByRefObject(true);
-            }
-            ImGui::SameLine();
-            if (ImGui::Button("+%"))
-            {
-                MultiSelByRefObject(false);
-            }
-            ImGui::SameLine();
-            ImGui::SetNextItemWidth(-ImGui::GetTextLineHeight() - 8);
-            ImGui::DragFloat("%", &m_selPercent, 1, 0, 100, "%.1f");
+            if (m_AttachObject)
+                ExecCommand(COMMAND_CHANGE_ACTION, etaAdd);
         }
-        ImGui::Separator();
-        ImGui::Indent(ImGui::GetStyle().IndentSpacing);
-        ImGui::TreePop();
-    }
-    ImGui::SetNextItemOpen(true, ImGuiCond_FirstUseEver);
-    if (ImGui::TreeNode("Commands"))
-    {
-        ImGui::Unindent(ImGui::GetStyle().IndentSpacing);
+        if (MP::Action("Detach Object", "Unlink", "Detach the objects of the selected spawns"))
         {
-            float size = float(ImGui::CalcItemWidth());
+            ObjectList lst;
+            if (Scene->GetQueryObjects(lst, OBJCLASS_SPAWNPOINT, 1, 1, 0))
             {
-                if (ImGui::Checkbox("Attach Object...", &m_AttachObject))
+                for (ObjectIt it = lst.begin(); it != lst.end(); it++)
                 {
-                    if (m_AttachObject)
-                        ExecCommand(COMMAND_CHANGE_ACTION, etaAdd);
-                }
-                ImGui::SameLine(0, 10);
-                if (ImGui::Button("Detach Object", ImVec2(-1, 0)))
-                {
-                    ObjectList lst;
-                    if (Scene->GetQueryObjects(lst, OBJCLASS_SPAWNPOINT, 1, 1, 0))
-                    {
-                        for (ObjectIt it = lst.begin(); it != lst.end(); it++)
-                        {
-                            CSpawnPoint *O = dynamic_cast<CSpawnPoint *>(*it);
-                            R_ASSERT(O);
-                            O->DetachObject();
-                        }
-                    }
+                    CSpawnPoint *O = dynamic_cast<CSpawnPoint *>(*it);
+                    R_ASSERT(O);
+                    O->DetachObject();
                 }
             }
         }
-        ImGui::Separator();
-
-        // --- Auto-shape block ---
-        ImGui::Checkbox("Auto Shape", &m_AutoShape);
+        MP::Divider();
+        MP::Toggle("Auto Shape", &m_AutoShape, "New spawns get a shape at once");
         if (m_AutoShape)
         {
-            ImGui::Indent();
-
-            bool isSphere = m_AutoShapeIsSphere;
-            if (ImGui::RadioButton("Sphere##ashape", isSphere))
-                m_AutoShapeIsSphere = true;
-            ImGui::SameLine();
-            if (ImGui::RadioButton("Box##ashape", !isSphere))
-                m_AutoShapeIsSphere = false;
-
-            ImGui::SetNextItemWidth(-1);
-            if (m_AutoShapeIsSphere)
-                ImGui::DragFloat("##ashape_size", &m_AutoShapeSize, 0.1f, 0.1f, 100.f, "Radius: %.2f");
-            else
-                ImGui::DragFloat("##ashape_size", &m_AutoShapeSize, 0.1f, 0.1f, 100.f, "Half-size: %.2f");
-
-            ImGui::Unindent();
+            MP::Segmented("auto shape kind", "Sphere", "Box", &m_AutoShapeIsSphere);
+            MP::Field(m_AutoShapeIsSphere ? "Radius" : "Half-size");
+            ImGui::DragFloat("##ashape_size", &m_AutoShapeSize, 0.1f, 0.1f, 100.f, "%.2f m");
         }
-        // --- end Auto-shape ---
-
-        ImGui::Separator();
-        ImGui::Indent(ImGui::GetStyle().IndentSpacing);
-        ImGui::TreePop();
+        MP::EndSection();
     }
-    ImGui::SetNextItemOpen(true, ImGuiCond_FirstUseEver);
-    if (ImGui::TreeNode("Auto-fill Graph Points"))
+    if (MP::BeginSection("Graph Points", "cls_way", nullptr, false))
     {
-        ImGui::Unindent(ImGui::GetStyle().IndentSpacing);
+        MP::Field("Spacing");
+        ImGui::DragFloat("##gp_spacing", &m_GraphPointSpacing, 0.5f, 3.0f, 100.0f, "%.1f m");
+        MP::Toggle("Clear existing", &m_GraphPointClearExisting, "Remove the graph points of the level first");
+        if (MP::Action("Generate Graph Points", "Wand", nullptr, MP::Primary))
         {
-            ImGui::Text("Spacing:");
-            ImGui::SetNextItemWidth(-1);
-            ImGui::DragFloat("##gp_spacing", &m_GraphPointSpacing, 0.5f, 3.0f, 100.0f, "%.1f m");
-
-            ImGui::TextWrapped("Source: AI Map nodes. Spacing is the minimum distance between generated points.");
-
-            ImGui::Checkbox("Clear existing Graph Points", &m_GraphPointClearExisting);
-
-            if (ImGui::Button("Generate Graph Points", ImVec2(-1, 0)))
+            ESceneSpawnTool* spawn_tool = dynamic_cast<ESceneSpawnTool*>(Scene->GetOTool(OBJCLASS_SPAWNPOINT));
+            if (spawn_tool)
             {
-                ESceneSpawnTool* spawn_tool = dynamic_cast<ESceneSpawnTool*>(Scene->GetOTool(OBJCLASS_SPAWNPOINT));
-                if (spawn_tool)
-                {
-                    int count = spawn_tool->GenerateGraphPoints(m_GraphPointSpacing, m_GraphPointClearExisting);
-                    ELog.Msg(mtInformation, "Generated %d graph point(s).", count);
-                }
+                int count = spawn_tool->GenerateGraphPoints(m_GraphPointSpacing, m_GraphPointClearExisting);
+                ELog.Msg(mtInformation, "Generated %d graph point(s).", count);
             }
         }
-        ImGui::Separator();
-        ImGui::Indent(ImGui::GetStyle().IndentSpacing);
-        ImGui::TreePop();
+        MP::Hint("Points are made from the AI map nodes. Spacing is the least distance between them.");
+        MP::EndSection();
     }
-    ImGui::SetNextItemOpen(true, ImGuiCond_FirstUseEver);
-    if (ImGui::TreeNode("Object List"))
+    if (MP::BeginSection("Object List", "List"))
     {
-        ImGui::Unindent(ImGui::GetStyle().IndentSpacing);
-        ImGui::Separator();
         m_SpawnList->Draw();
-        ImGui::Separator();
-        ImGui::Indent(ImGui::GetStyle().IndentSpacing);
-        ImGui::TreePop();
+        MP::EndSection();
     }
 }
 

@@ -1,55 +1,8 @@
 #include "stdafx.h"
 #include "UIStatusBar.h"
 #include "../../XrEUI/ModernUI.h"
-
-// A collapsible part of the panel, its height is animated
-template <class T>
-static void Section(LPCSTR name, LPCSTR icon, LPCSTR note, T content)
-{
-	const float dpi = XrUIManager::GetUIScale(), height = 28.f * dpi, font = ImGui::GetFontSize();
-	const ImGuiStyle &style = ImGui::GetStyle();
-	ImGuiStorage *storage = ImGui::GetStateStorage();
-	ImGui::PushID(name);
-	const ImGuiID openKey = ImGui::GetID("open"), heightKey = ImGui::GetID("height");
-	bool open = storage->GetBool(openKey, true);
-	const ImVec2 p = ImGui::GetCursorScreenPos();
-	const float width = ImGui::GetContentRegionAvail().x;
-	if (ImGui::InvisibleButton("header", ImVec2(_max(1.f, width), height)))
-		storage->SetBool(openKey, open = !open);
-	const float over = ModernUI::AnimateState(storage, ImGui::GetID("over"), ImGui::IsItemHovered());
-	const float phase = ModernUI::Animate(storage, ImGui::GetID("phase"), open ? 1.f : 0.f, 16.f);
-	ImDrawList *draw = ImGui::GetWindowDrawList();
-	draw->AddRectFilled(p, ImVec2(p.x + width, p.y + height), ImGui::GetColorU32(ModernUI::Mix(style.Colors[ImGuiCol_FrameBg], style.Colors[ImGuiCol_FrameBgHovered], over)), style.FrameRounding);
-	const float y = floorf(p.y + (height - font) * 0.5f);
-	ModernUI::Disclosure(draw, ImVec2(p.x + 5.f * dpi, p.y + (height - font * 0.8f) * 0.5f), ImGui::GetColorU32(ImGuiCol_TextDisabled), phase, 0.8f);
-	ModernUI::DrawPath(ModernUI::IconPath(icon), ImVec2(p.x + 24.f * dpi, y), font, ImGui::GetColorU32(ImGuiCol_CheckMark), draw);
-	draw->AddText(ImVec2(p.x + 32.f * dpi + font, y), ImGui::GetColorU32(ImGuiCol_Text), name);
-	if (note && note[0])
-	{
-		const float size = ImGui::CalcTextSize(note).x;
-		draw->AddText(ImVec2(p.x + width - size - 9.f * dpi, y), ImGui::GetColorU32(ImGuiCol_TextDisabled), note);
-	}
-	if (phase > 0.f)
-	{
-		float full = storage->GetFloat(heightKey, 0.f);
-		const float shown = floorf(full * ModernUI::EaseOut(phase));
-		ImGui::PushStyleVar(ImGuiStyleVar_Alpha, style.Alpha * phase);
-		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
-		ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0, 0, 0, 0));
-		ImGui::BeginChild("content", ImVec2(0, _max(1.f, shown)), false, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
-		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(style.WindowPadding.x + 4.f * dpi, style.WindowPadding.y + 4.f * dpi));
-		const float start = ImGui::GetCursorPosY();
-		content();
-		full = ImGui::GetCursorPosY() - start;
-		ImGui::PopStyleVar();
-		ImGui::EndChild();
-		ImGui::PopStyleColor();
-		ImGui::PopStyleVar(2);
-		storage->SetFloat(heightKey, full);
-	}
-	ImGui::PopID();
-	ImGui::Dummy(ImVec2(0, 2.f * dpi));
-}
+#include "../../XrEUI/ModernPanel.h"
+namespace MP = ModernUI::Panel;
 
 UILeftBarForm::UILeftBarForm()
 {
@@ -64,7 +17,7 @@ UILeftBarForm::~UILeftBarForm()
 
 void UILeftBarForm::Draw()
 {
-	if (!ImGui::Begin("LeftBar", 0))
+	if (!ImGui::Begin("Tools###LeftBar", 0))
 	{
 		ImGui::End();
 		return;
@@ -73,14 +26,85 @@ void UILeftBarForm::Draw()
 	static char filter[64] = {};
 	ModernUI::SearchField("##Find tools", "Find a tool", filter, sizeof(filter), ImGui::GetContentRegionAvail().x);
 	ImGui::Dummy(ImVec2(0, 2.f * dpi));
-	Section("Tools", "Build", "", [this]() { DrawTools(filter); });
+	if (MP::BeginSection("Tools", "Build"))
+	{
+		DrawTools(filter);
+		MP::EndSection();
+	}
 	ObjectList *snap = Scene->GetSnapList(true);
 	string32 count;
 	xr_sprintf(count, "%d", snap ? int(snap->size()) : 0);
-	Section("Snap list", "MSnap", count, [this]() { DrawSnapList(); });
-	if (LTools->GetToolForm())
-		LTools->GetToolForm()->Draw();
+	if (MP::BeginSection("Snap list", "MSnap", count, false))
+	{
+		DrawSnapList();
+		MP::EndSection();
+	}
+	if (UIToolCustom *form = LTools->GetToolForm())
+	{
+		DrawToolCard();
+		// The functions of a new tool come in softly
+		ImGuiStorage *storage = ImGui::GetStateStorage();
+		const ImGuiID targetKey = ImGui::GetID("##tool target"), fadeKey = ImGui::GetID("##tool fade");
+		const int target = int(LTools->GetTarget());
+		if (storage->GetInt(targetKey, -1) != target)
+		{
+			storage->SetInt(targetKey, target);
+			storage->SetFloat(fadeKey, 0.f);
+		}
+		float fade = storage->GetFloat(fadeKey, 1.f);
+		if (fade < 1.f)
+			storage->SetFloat(fadeKey, fade = ModernUI::Step(fade, 1.f, 9.f));
+		ImGui::PushID(target);
+		ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * (.25f + .75f * ModernUI::EaseOut(fade)));
+		const ImVec2 start = ImGui::GetCursorScreenPos();
+		ImGui::SetCursorScreenPos(ImVec2(start.x, start.y + std::floor((1.f - ModernUI::EaseOut(fade)) * 8.f * dpi)));
+		form->Draw();
+		ImGui::PopStyleVar();
+		ImGui::PopID();
+	}
 	ImGui::End();
+}
+
+// Name, icon and numbers of the current tool, above its functions
+void UILeftBarForm::DrawToolCard()
+{
+	const ObjClassID id = LTools->GetTarget();
+	ESceneToolBase *tool = Scene->GetTool(id);
+	if (!tool)
+		return;
+	const float dpi = XrUIManager::GetUIScale(), height = 40.f * dpi, font = ImGui::GetFontSize();
+	const ImGuiStyle &style = ImGui::GetStyle();
+	const ImVec4 accent = style.Colors[ImGuiCol_CheckMark];
+	ImDrawList *draw = ImGui::GetWindowDrawList();
+	ImGui::Dummy(ImVec2(0, 2.f * dpi));
+	const ImVec2 p = ImGui::GetCursorScreenPos();
+	const float width = ImGui::GetContentRegionAvail().x;
+	const ImVec2 end(p.x + width, p.y + height);
+	draw->AddRectFilledMultiColor(p, end, ImGui::GetColorU32(ModernUI::Alpha(accent, .20f)), ImGui::GetColorU32(ModernUI::Alpha(accent, .04f)),
+		ImGui::GetColorU32(ModernUI::Alpha(accent, .04f)), ImGui::GetColorU32(ModernUI::Alpha(accent, .20f)));
+	draw->AddRect(p, end, ImGui::GetColorU32(ModernUI::Alpha(accent, .35f)), style.FrameRounding);
+	draw->AddRectFilled(ImVec2(p.x, p.y + 6.f * dpi), ImVec2(p.x + 3.f * dpi, end.y - 6.f * dpi), ImGui::GetColorU32(accent), 2.f * dpi);
+	const float icon = 22.f * dpi;
+	if (LPCSTR path = ObjectClassIcon(id))
+		ModernUI::DrawPath(ModernUI::IconPath(path), ImVec2(p.x + 12.f * dpi, p.y + (height - icon) * .5f), icon, ImGui::GetColorU32(accent), draw);
+	const float x = p.x + 12.f * dpi + icon + 10.f * dpi;
+	draw->AddText(ImVec2(x, p.y + height * .5f - font - 1.f * dpi), ImGui::GetColorU32(ImGuiCol_Text), tool->ClassDesc());
+	string128 info;
+	if (ESceneCustomOTool *objects = Scene->GetOTool(id))
+	{
+		const int selected = objects->SelectionCount(true);
+		if (selected)
+			xr_sprintf(info, "%d on the level, %d selected", objects->ObjCount(), selected);
+		else
+			xr_sprintf(info, "%d on the level", objects->ObjCount());
+	}
+	else
+		xr_strcpy(info, tool->IsVisible() ? "Level data" : "Level data, hidden");
+	draw->PushClipRect(p, ImVec2(end.x - 6.f * dpi, end.y), true);
+	draw->AddText(ImVec2(x, p.y + height * .5f + 1.f * dpi), ImGui::GetColorU32(ImGuiCol_TextDisabled), info);
+	draw->PopClipRect();
+	ImGui::Dummy(ImVec2(width, height));
+	ImGui::Dummy(ImVec2(0, 4.f * dpi));
 }
 
 void UILeftBarForm::DrawTools(LPCSTR filter)
@@ -204,15 +228,23 @@ void UILeftBarForm::DrawSnapList()
 	const float lines = float(_min(int(list->size()), 7));
 	if (ImGui::BeginChild("objects", ImVec2(0, lines * ImGui::GetTextLineHeightWithSpacing() + 6.f * dpi), true))
 	{
+		// Only the visible names are converted and drawn
+		ImGuiListClipper clipper;
+		clipper.Begin(int(list->size()));
+		ObjectIt it = list->begin();
 		int index = 0;
-		for (CCustomObject *object : *list)
+		while (clipper.Step())
 		{
-			ImGui::PushID(index);
-			const xr_string name = XrUIManager::ConvertCP1251ToUTF8(object->GetName());
-			if (ImGui::Selectable(name.c_str(), m_SnapItem_Current == index))
-				m_SnapItem_Current = index;
-			ImGui::PopID();
-			++index;
+			for (; index < clipper.DisplayStart; ++index)
+				++it;
+			for (; index < clipper.DisplayEnd; ++index, ++it)
+			{
+				ImGui::PushID(index);
+				const xr_string name = XrUIManager::ConvertCP1251ToUTF8((*it)->GetName());
+				if (ImGui::Selectable(name.c_str(), m_SnapItem_Current == index))
+					m_SnapItem_Current = index;
+				ImGui::PopID();
+			}
 		}
 	}
 	ImGui::EndChild();

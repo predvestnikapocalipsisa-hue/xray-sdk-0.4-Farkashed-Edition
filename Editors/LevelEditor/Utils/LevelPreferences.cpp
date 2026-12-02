@@ -10,6 +10,7 @@ void CLevelPreferences::Load(CInifile *I)
     }
     {
         OpenProperties = R_BOOL_SAFE("windows", "properties", true);
+        LayoutVersion = R_U32_SAFE("windows", "layout", 0);
     }
     SceneToolsMapPairIt _I = Scene->FirstTool();
     SceneToolsMapPairIt _E = Scene->LastTool();
@@ -24,6 +25,7 @@ void CLevelPreferences::Save(CInifile *I)
     inherited::Save(I);
     I->w_bool("windows", "object_list", OpenObjectList);
     I->w_bool("windows", "properties", OpenProperties);
+    I->w_u32("windows", "layout", LayoutVersion);
     Gizmo.Save(I);
     SceneToolsMapPairIt _I = Scene->FirstTool();
     SceneToolsMapPairIt _E = Scene->LastTool();

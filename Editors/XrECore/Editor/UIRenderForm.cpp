@@ -336,9 +336,24 @@ void UIRenderForm::Draw()
 {
 
 	// The scene takes the whole panel, controls float over it
-	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(1.f, 1.f));
-	const bool visible = ImGui::Begin("Render", nullptr, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
-	ImGui::PopStyleVar();
+	ImGuiWindowFlags flags = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
+	if (m_FillWorkspace)
+	{
+		// The workspace is the place between the toolbars and the status bar
+		if (ImGuiWindow *workspace = ImGui::FindWindowByName("Master DockSpace"))
+		{
+			ImGui::SetNextWindowPos(workspace->Pos);
+			ImGui::SetNextWindowSize(workspace->Size);
+		}
+		ImGui::SetNextWindowDockID(0);
+		flags |= ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
+			ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoSavedSettings;
+	}
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, m_FillWorkspace ? ImVec2(0.f, 0.f) : ImVec2(1.f, 1.f));
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, m_FillWorkspace ? 0.f : ImGui::GetStyle().WindowRounding);
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, m_FillWorkspace ? 0.f : ImGui::GetStyle().WindowBorderSize);
+	const bool visible = ImGui::Begin("Render", nullptr, flags);
+	ImGui::PopStyleVar(3);
 	if (!visible || !UI || !UI->RT->pSurface)
 	{
 		if (UI && m_mouse_down)
@@ -465,6 +480,7 @@ void UIRenderForm::Draw()
 		}
 
 		draw_list->AddImage(UI->RT->pSurface, canvas_pos, ImVec2(canvas_pos.x + canvas_size.x, canvas_pos.y + canvas_size.y));
+		XrUIManager::SetGlassAmbient(canvas_pos.x, canvas_pos.y, canvas_pos.x + canvas_size.x, canvas_pos.y + canvas_size.y);
 
 		static void* sdk_overlay_texture = nullptr;
         static bool overlayAttempted = false;

@@ -39,6 +39,10 @@ public:
     static void SetWindowEffects(const float* glowColor, float glowWidth, float glowStrength,
         bool glowEnabled, bool backgroundBlur, float backgroundOpacity);
     static bool IsBackgroundBlurAvailable();
+    // Where the 3D view is: docked panels take the ambient light of the scene from there while the glass is on
+    static void SetGlassAmbient(float minX, float minY, float maxX, float maxY);
+    // Without the dock space the workspace belongs to the editor: its panels are drawers over the scene
+    static void SetDockSpaceEnabled(bool enabled);
     static void SetUIScale(float scale);
     static float GetUIScale();
     static void SetMediaPlayerVisible(bool visible);

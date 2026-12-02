@@ -58,6 +58,8 @@ static float s_motionSpeed  = 1.f;
 static bool  s_smoothScroll = true;
 static bool  s_shadows      = true;
 static bool  s_compact      = false;
+static bool  s_glass        = false; // experimental liquid glass of floating windows and popups
+static float s_glassStrength = .7f;
 
 // ============================================================
 //  Config
@@ -207,6 +209,7 @@ inline void UpdateImGuiStyle()
     st.MotionSpeed = s_animations ? s_motionSpeed : 0.f;
     st.SmoothScroll = s_smoothScroll;
     st.ShadowSize = s_shadows ? 18.f*dpi : 0.f;
+    st.LiquidGlass = s_glass ? ClampF(s_glassStrength, .1f, 1.f) : 0.f;
     st.CellPadding.x *= dpi; st.CellPadding.y *= dpi;
     st.WindowRounding *= dpi;
     st.ChildRounding *= dpi;
@@ -395,7 +398,8 @@ inline void SaveSettings()
 inline std::string SerializeBehavior()
 {
     std::ostringstream f;
-    f << "ui1\n" << s_animations << " " << s_motionSpeed << " " << s_smoothScroll << " " << s_shadows << " " << s_compact << "\n";
+    f << "ui2\n" << s_animations << " " << s_motionSpeed << " " << s_smoothScroll << " " << s_shadows << " " << s_compact
+      << " " << s_glass << " " << s_glassStrength << "\n";
     return f.str();
 }
 static std::string s_savedBehavior;
@@ -403,10 +407,17 @@ inline void LoadBehavior()
 {
     std::ifstream f(SettingsFile(L"ui.cfg").c_str());
     std::string tag; bool animations, smooth, shadows, compact; float speed;
-    if (f >> tag >> animations >> speed >> smooth >> shadows >> compact && tag == "ui1" && std::isfinite(speed))
+    // ui1 has no glass, ui2 adds it at the end
+    if (f >> tag >> animations >> speed >> smooth >> shadows >> compact && (tag == "ui1" || tag == "ui2") && std::isfinite(speed))
     {
         s_animations = animations; s_motionSpeed = ClampF(speed, 0.4f, 2.5f);
         s_smoothScroll = smooth; s_shadows = shadows; s_compact = compact;
+        bool glass; float strength;
+        if (tag == "ui2" && f >> glass >> strength && std::isfinite(strength))
+        {
+            s_glass = glass;
+            s_glassStrength = ClampF(strength, .1f, 1.f);
+        }
     }
     s_savedBehavior = SerializeBehavior();
 }
@@ -822,6 +833,13 @@ inline void Render()
         ImGui::Spacing();
         SectionLabel("Depth");
         if (ImGui::Checkbox("Shadows of windows and menus", &s_shadows)) changed = true;
+        if (ImGui::Checkbox("Liquid Glass (experimental)", &s_glass)) changed = true;
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("Floating windows, menus and tooltips become glass:\nwhat is behind them shows through, blurred.");
+        ImGui::BeginDisabled(!s_glass);
+        ImGui::SetNextItemWidth(220.f * dpi);
+        if (ImGui::SliderFloat("Glass strength", &s_glassStrength, .1f, 1.f, "%.2f")) changed = true;
+        ImGui::EndDisabled();
         ImGui::Spacing();
         SectionLabel("Preview");
         // Everything on this page can be tried at once
@@ -858,6 +876,7 @@ inline void Render()
         {
             s_animations = s_smoothScroll = s_shadows = true;
             s_motionSpeed = 1.f; s_compact = false;
+            s_glass = false; s_glassStrength = .7f;
             ResetDefaults();
         }
         break;

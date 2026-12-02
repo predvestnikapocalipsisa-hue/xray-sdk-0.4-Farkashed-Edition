@@ -35,6 +35,9 @@ UIMainForm::UIMainForm()
     m_MarkerInfo = xr_new<UIMarkerInfo>();
 
     m_Render->SetContextMenuEvent(TOnRenderContextMenu(this, &UIMainForm::DrawContextMenu));
+    // The scene is the main window: it takes the whole workspace, the panels are drawers over it
+    m_Render->SetFillWorkspace(true);
+    XrUIManager::SetDockSpaceEnabled(false);
 
     if (dynamic_cast<CLevelPreferences*>(EPrefs)->OpenObjectList)
         UIObjectList::Show();
@@ -75,23 +78,17 @@ void UIMainForm::Draw()
 
     m_TopBar->Draw();
     if (LUI->IsInGame()) return;
-    m_LeftBar->Draw();
-    m_Properties->Draw();
 
-    ImGui::SetNextWindowSize(ImVec2(400, 100), ImGuiCond_FirstUseEver); 
-    
-    if (ImGui::Begin("Scene Manager")) 
-    {
-        UISceneTabBar::Draw(); 
-    }
-    ImGui::End();
-
+    // The scene first: everything else floats over it
     if (!DrawOGSRPreviewViewport())
     {
         m_Render->Draw();
         m_MarkerInfo->Draw();
         m_Welcome->Draw();
     }
+    UIDrawers::Draw();
+    m_LeftBar->Draw();
+    m_Properties->Draw();
     m_StatusBar->Draw();
     UICommandPalette::Draw();
 }

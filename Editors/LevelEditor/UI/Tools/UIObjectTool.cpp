@@ -1,4 +1,6 @@
 #include "stdafx.h"
+#include "../../../XrEUI/ModernPanel.h"
+namespace MP = ModernUI::Panel;
 
 namespace
 {
@@ -131,179 +133,110 @@ UIObjectTool::~UIObjectTool()
 
 void UIObjectTool::Draw()
 {
-    if (m_RemoveTexture)
-        m_RemoveTexture->Release();
-    m_RemoveTexture = nullptr;
-    static bool bbool = false;
-    float a = 1;
-    ImGui::SetNextItemOpen(true, ImGuiCond_FirstUseEver);
-    if (ImGui::TreeNode("Commands"))
-    {
-        ImGui::Unindent(ImGui::GetStyle().IndentSpacing);
-        {
-            if (ImGui::Button("Multiple Append", ImVec2(-1, 0)))
-            {
-                UIChooseForm::SelectItem(smObject, 512, 0);
-                m_MultiAppend = true;
-            }
-        }
-        ImGui::Separator();
-        {
-            float size = float(ImGui::CalcItemWidth());
-            {
-                if (ImGui::Checkbox("Random Append", &m_RandomAppend))
-                {
-                    ParentTools->ActivateAppendRandom(m_RandomAppend);
-                }
-                if (ImGui::GetContentRegionAvail().x > ImGui::CalcTextSize("Random Props...").x + ImGui::GetStyle().FramePadding.x * 2.f + 10.f)
-                    ImGui::SameLine(0, 10);
-                if (ImGui::Button("Random Props...", ImVec2(-1, 0)))
-                {
-                    m_PropRandom = true;
-                    ParentTools->FillAppendRandomPropertiesBegin();
-                }
-            }
-        }
-        ImGui::Separator();
-        ImGui::Indent(ImGui::GetStyle().IndentSpacing);
-        ImGui::TreePop();
-    }
-    ImGui::SetNextItemOpen(true, ImGuiCond_FirstUseEver);
-    if (ImGui::TreeNode("Reference Select"))
-    {
-        ImGui::Unindent(ImGui::GetStyle().IndentSpacing);
-        {
-            ImGui::Text("Select by Current: ");
-            if (ImGui::Button(" +"))
-            {
-                SelByRefObject(true);
-            }
-            ImGui::SameLine();
-            if (ImGui::Button(" -"))
-            {
-                SelByRefObject(false);
-            }
-            ImGui::Text("Select by Selected:");
-            if (ImGui::Button("=%"))
-            {
-                MultiSelByRefObject(true);
-            }
-            ImGui::SameLine();
-            if (ImGui::Button("+%"))
-            {
-                MultiSelByRefObject(false);
-            }
-            ImGui::SameLine();
-            ImGui::SetNextItemWidth(-ImGui::GetTextLineHeight() - 8);
-            ImGui::DragFloat("%", &m_selPercent, 1, 0, 100, "%.1f");
-        }
-        ImGui::Separator();
-        ImGui::Indent(ImGui::GetStyle().IndentSpacing);
-        ImGui::TreePop();
-    }
-    ImGui::SetNextItemOpen(true, ImGuiCond_FirstUseEver);
-    if (ImGui::TreeNode("Surface"))
-    {
-
-        ImGui::Unindent(ImGui::GetStyle().IndentSpacing);
-        {
-            if (ImGui::Button("Clear Surface in select", ImVec2(-1, 0)))
-            {
-                Scene->UndoSave();
-                ClearSurface(true);
-            }
-            if (ImGui::Button("Clear Surface in level", ImVec2(-1, 0)))
-            {
-                if (ELog.DlgMsg(mtConfirmation, mbYes | mbNo, "Are you sure to reset surface in level?") == mrYes)
-                {
-                    Scene->UndoSave();
-                    ClearSurface(false);
-                }
-            }
-        }
-        ImGui::Separator();
-        ImGui::Indent(ImGui::GetStyle().IndentSpacing);
-        ImGui::TreePop();
-    }
-    ImGui::SetNextItemOpen(true, ImGuiCond_FirstUseEver);
-    if (ImGui::TreeNode("LOD Generator"))
-    {
-        ImGui::Unindent(ImGui::GetStyle().IndentSpacing);
-        {
-            static int lodQualityIdx = 1; // 0 = Low (1), 1 = Medium (4), 2 = High (7)
-            const char* qualityNames[] = { "Low (1)", "Medium (4)", "High (7)" };
-            int qualityValues[] = { 1, 4, 7 };
-
-            ImGui::Text("Quality:");
-            ImGui::SameLine();
-            ImGui::SetNextItemWidth(-1);
-            ImGui::Combo("##LODQualityCombo", &lodQualityIdx, qualityNames, IM_ARRAYSIZE(qualityNames));
-
-            if (ImGui::Button("Generate Missing LODs", ImVec2(-1, 0)))
-            {
-                GenerateLODs(true, qualityValues[lodQualityIdx]);
-            }
-            if (ImGui::Button("Re-Generate All LODs", ImVec2(-1, 0)))
-            {
-                if (ELog.DlgMsg(mtConfirmation, mbYes | mbNo, "Are you sure to re-generate ALL LODs for level objects?") == mrYes)
-                {
-                    GenerateLODs(false, qualityValues[lodQualityIdx]);
-                }
-            }
-        }
-        ImGui::Separator();
-        ImGui::Indent(ImGui::GetStyle().IndentSpacing);
-        ImGui::TreePop();
-    }
-    ImGui::SetNextItemOpen(true, ImGuiCond_FirstUseEver);
-    if (ImGui::TreeNode("Current Object"))
-    {
-
-        ImGui::Unindent(ImGui::GetStyle().IndentSpacing);
-        {
-            if (ImGui::Button("Select ...", ImVec2(-1, 0)))
-            {
-                UIChooseForm::SelectItem(smObject, 1, Current(), 0, 0, 0, 0, 0);
-                m_Selection = true;
-            }
-            if (ImGui::Button("Refresh List", ImVec2(-1, 0)))
-            {
-                RefreshList();
-            }
-        }
-        ImGui::Separator();
-        ImGui::Indent(ImGui::GetStyle().IndentSpacing);
-        ImGui::TreePop();
-    }
-    ImGui::SetNextItemOpen(true, ImGuiCond_FirstUseEver);
-    if (ImGui::TreeNode("Preview"))
-    {
-        ImGui::Unindent(ImGui::GetStyle().IndentSpacing);
-        ImGui::Image(m_RealTexture ? m_RealTexture : (m_TextureNull->surface_get()), ImVec2(128, 128));
-        ImGui::SameLine();
-        ImGui::BeginChild("Props", ImVec2(0, 128));
-        m_Props->Draw();
-        ImGui::EndChild();
-        ImGui::Separator();
-        ImGui::Indent(ImGui::GetStyle().IndentSpacing);
-        ImGui::TreePop();
-    }
-    ImGui::SetNextItemOpen(true, ImGuiCond_FirstUseEver);
-    if (ImGui::TreeNode("Object List"))
-    {
-        ImGui::Unindent(ImGui::GetStyle().IndentSpacing);;
-        ImGui::Separator();
-        if (ImGui::BeginChild("ObjectListRegion", ImVec2(0, 400), true))
-        {
-            m_ObjectList->Draw();
-            ImGui::EndChild();
-        }
-        ImGui::Separator();
-        ImGui::Indent(ImGui::GetStyle().IndentSpacing);
-        ImGui::TreePop();
-    }
-
-    ImGui::Dummy(ImVec2(0, 300));
+	if (m_RemoveTexture)
+		m_RemoveTexture->Release();
+	m_RemoveTexture = nullptr;
+	const float dpi = MP::Dpi();
+	if (MP::BeginSection("Append", "Add"))
+	{
+		if (MP::Action("Multiple Append...", "Add", "Choose several library objects and add them to the level", MP::Primary))
+		{
+			UIChooseForm::SelectItem(smObject, 512, 0);
+			m_MultiAppend = true;
+		}
+		if (MP::Toggle("Random Append", &m_RandomAppend, "New objects get random transforms"))
+			ParentTools->ActivateAppendRandom(m_RandomAppend);
+		if (MP::Action("Random Props...", "Settings", "Ranges of the random transforms"))
+		{
+			m_PropRandom = true;
+			ParentTools->FillAppendRandomPropertiesBegin();
+		}
+		MP::EndSection();
+	}
+	if (MP::BeginSection("Reference Select", "Select"))
+	{
+		MP::Caption("By the current object");
+		MP::BeginRow(2, 70.f);
+		if (MP::Action("Select", "Plus", "Select every object with the reference of the current one"))
+			SelByRefObject(true);
+		if (MP::Action("Deselect", "Minus", "Deselect every object with the reference of the current one"))
+			SelByRefObject(false);
+		MP::EndRow();
+		MP::Caption("By the references of the selection");
+		MP::Field("Percent");
+		ImGui::SliderFloat("##ref percent", &m_selPercent, 0.f, 100.f, "%.0f %%");
+		MP::BeginRow(2, 70.f);
+		if (MP::Action("Select only", "Percent", "Select this percent of the objects with the references of the selection, the rest is deselected (=%)"))
+			MultiSelByRefObject(true);
+		if (MP::Action("Add", "Plus", "Add this percent of the objects with the references of the selection to it (+%)"))
+			MultiSelByRefObject(false);
+		MP::EndRow();
+		MP::EndSection();
+	}
+	if (MP::BeginSection("Surface", "Layers", nullptr, false))
+	{
+		MP::BeginRow(2);
+		if (MP::Action("Clear in Selection", "Close", "Reset the surfaces of the selected objects"))
+		{
+			Scene->UndoSave();
+			ClearSurface(true);
+		}
+		if (MP::Action("Clear in Level", "Delete", "Reset the surfaces of every object of the level", MP::Danger))
+		{
+			if (ELog.DlgMsg(mtConfirmation, mbYes | mbNo, "Are you sure to reset surface in level?") == mrYes)
+			{
+				Scene->UndoSave();
+				ClearSurface(false);
+			}
+		}
+		MP::EndRow();
+		MP::EndSection();
+	}
+	if (MP::BeginSection("LOD Generator", "Image", nullptr, false))
+	{
+		static int lodQualityIdx = 1;
+		static const char *qualityNames[] = {"Low", "Medium", "High"};
+		static const char *qualityTips[] = {"1 sample, fast", "4 samples", "7 samples, slow"};
+		static const int qualityValues[] = {1, 4, 7};
+		MP::Segmented("lod quality", qualityNames, 3, &lodQualityIdx, qualityTips);
+		MP::BeginRow(2);
+		if (MP::Action("Generate Missing", "Wand", "Make the LOD textures which do not exist yet", MP::Primary))
+			GenerateLODs(true, qualityValues[lodQualityIdx]);
+		if (MP::Action("Re-Generate All", "Refresh", "Make every LOD texture of the level objects again", MP::Danger))
+		{
+			if (ELog.DlgMsg(mtConfirmation, mbYes | mbNo, "Are you sure to re-generate ALL LODs for level objects?") == mrYes)
+				GenerateLODs(false, qualityValues[lodQualityIdx]);
+		}
+		MP::EndRow();
+		MP::EndSection();
+	}
+	if (MP::BeginSection("Current Object", "Target"))
+	{
+		MP::BeginRow(2);
+		if (MP::Action("Select...", "Folder", "Choose the object to append"))
+		{
+			UIChooseForm::SelectItem(smObject, 1, Current(), 0, 0, 0, 0, 0);
+			m_Selection = true;
+		}
+		if (MP::Action("Refresh List", "Refresh", "Read the library again"))
+			RefreshList();
+		MP::EndRow();
+		const float preview = 112.f * dpi;
+		ImGui::Image(m_RealTexture ? m_RealTexture : (m_TextureNull->surface_get()), ImVec2(preview, preview));
+		ImGui::SameLine();
+		ImGui::BeginChild("Props", ImVec2(0, preview));
+		m_Props->Draw();
+		ImGui::EndChild();
+		MP::EndSection();
+	}
+	if (MP::BeginSection("Object List", "List"))
+	{
+		if (ImGui::BeginChild("ObjectListRegion", ImVec2(0, 400.f * dpi), true))
+			m_ObjectList->Draw();
+		ImGui::EndChild();
+		MP::EndSection();
+	}
+	ImGui::Dummy(ImVec2(0, 120.f * dpi));
 }
 
 void UIObjectTool::RefreshList()

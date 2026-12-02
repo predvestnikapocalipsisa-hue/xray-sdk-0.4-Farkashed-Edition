@@ -1,4 +1,6 @@
 #include "stdafx.h"
+#include "../../../XrEUI/ModernPanel.h"
+namespace MP = ModernUI::Panel;
 
 UIShapeTool::UIShapeTool()
 {
@@ -12,69 +14,35 @@ UIShapeTool::~UIShapeTool()
 
 void UIShapeTool::Draw()
 {
-    ImGui::SetNextItemOpen(true, ImGuiCond_FirstUseEver);
-    if (ImGui::TreeNode("Commands"))
+    if (MP::BeginSection("Shape", "cls_shape"))
     {
-        ImGui::Unindent(ImGui::GetStyle().IndentSpacing);
+        MP::Segmented("shape kind", "Sphere", "Box", &m_SphereMode, "New shapes are spheres", "New shapes are boxes");
+        if (MP::Toggle("Attach Shape...", &m_AttachShape, "Picked shapes are attached to the selected one"))
         {
-            if (ImGui::RadioButton("Sphere", m_SphereMode))
+            if (m_AttachShape)
+                ExecCommand(COMMAND_CHANGE_ACTION, etaAdd);
+        }
+        if (MP::Action("Detach All", "Unlink", "Split the selected shapes into single ones"))
+        {
+            ObjectList lst;
+            if (Scene->GetQueryObjects(lst, OBJCLASS_SHAPE, 1, 1, 0))
             {
-                m_SphereMode = true;
-            }
-            ImGui::SameLine();
-            if (ImGui::RadioButton("Box", m_SphereMode == false))
-            {
-                m_SphereMode = false;
+                Scene->SelectObjects(false, OBJCLASS_SHAPE);
+                for (ObjectIt it = lst.begin(); it != lst.end(); it++)
+                    ((CEditShape *)*it)->Detach();
             }
         }
-        ImGui::Separator();
-        ImGui::Indent(ImGui::GetStyle().IndentSpacing);
-        ImGui::TreePop();
+        MP::EndSection();
     }
-    ImGui::SetNextItemOpen(true, ImGuiCond_FirstUseEver);
-    if (ImGui::TreeNode("Edit"))
+    if (MP::BeginSection("Level Bound", "Bounds"))
     {
-        ImGui::Unindent(ImGui::GetStyle().IndentSpacing);
+        if (MP::Toggle("Edit Level Bound", &EditLevelBound, "Show and edit the bound of the level"))
         {
-            if (ImGui::Checkbox("Attach Shape...", &m_AttachShape))
-            {
-                if (m_AttachShape)
-                    ExecCommand(COMMAND_CHANGE_ACTION, etaAdd);
-            }
-            ImGui::SameLine(0, 10);
-            if (ImGui::Button("Detach All", ImVec2(-1, 0)))
-            {
-                ObjectList lst;
-                if (Scene->GetQueryObjects(lst, OBJCLASS_SHAPE, 1, 1, 0))
-                {
-                    Scene->SelectObjects(false, OBJCLASS_SHAPE);
-                    for (ObjectIt it = lst.begin(); it != lst.end(); it++)
-                        ((CEditShape *)*it)->Detach();
-                }
-            }
-        }
-        ImGui::Separator();
-        ImGui::Indent(ImGui::GetStyle().IndentSpacing);
-        ImGui::TreePop();
-    }
-    ImGui::SetNextItemOpen(true, ImGuiCond_FirstUseEver);
-    if (ImGui::TreeNode("Level Bound"))
-    {
-        ImGui::Unindent(ImGui::GetStyle().IndentSpacing);
-        {
-            if (ImGui::Checkbox("Edit Level Bound", &EditLevelBound))
-            {
-                if (EditLevelBound)
-                    Tool->OnEditLevelBounds(false);
-            }
             if (EditLevelBound)
-                if (ImGui::Button("Recalc", ImVec2(-1, 0)))
-                {
-                    Tool->OnEditLevelBounds(true);
-                }
+                Tool->OnEditLevelBounds(false);
         }
-        ImGui::Separator();
-        ImGui::Indent(ImGui::GetStyle().IndentSpacing);
-        ImGui::TreePop();
+        if (EditLevelBound && MP::Action("Recalc", "Refresh", "Compute the bound from the level again"))
+            Tool->OnEditLevelBounds(true);
+        MP::EndSection();
     }
 }

@@ -615,6 +615,12 @@ void EScene::OnRTFlagsChange(PropValue *sender)
 
 void EScene::FillProp(LPCSTR pref, PropItemVec &items, ObjClassID cls_id)
 {
+    FillLevelProp(pref, items);
+    FillToolProp(pref, items, cls_id);
+}
+
+void EScene::FillLevelProp(LPCSTR pref, PropItemVec &items)
+{
     PHelper().CreateCaption(items, PrepareKey(pref, "Scene\\Name"), LTools->m_LastFileName.c_str());
     PHelper().CreateRText(items, PrepareKey(pref, "Scene\\Name prefix"), &m_LevelOp.m_LevelPrefix);
 
@@ -652,7 +658,10 @@ void EScene::FillProp(LPCSTR pref, PropItemVec &items, ObjClassID cls_id)
     V->Owner()->Enable(enabled);
     V = PHelper().CreateToken32(items, PrepareKey(pref, "Scene\\Build options\\Lighting\\Jitter samples"), &m_LevelOp.m_BuildParams.m_lm_jitter_samples, js_token);
     V->Owner()->Enable(enabled);
+}
 
+void EScene::FillToolProp(LPCSTR pref, PropItemVec &items, ObjClassID cls_id)
+{
     // tools options
     if (OBJCLASS_DUMMY == cls_id)
     {

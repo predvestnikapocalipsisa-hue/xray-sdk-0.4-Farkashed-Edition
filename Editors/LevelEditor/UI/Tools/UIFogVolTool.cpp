@@ -1,29 +1,20 @@
 #include "stdafx.h"
+#include "../../../XrEUI/ModernPanel.h"
+namespace MP = ModernUI::Panel;
 
 UIFogVolTool::UIFogVolTool() {}
 UIFogVolTool::~UIFogVolTool() {}
 
 void UIFogVolTool::Draw()
 {
-	ImGui::SetNextItemOpen(true, ImGuiCond_FirstUseEver);
-
-	if (ImGui::TreeNode("Commands"))
+	if (MP::BeginSection("Fog Volumes", "cls_fog"))
 	{
-		ImGui::Unindent(ImGui::GetStyle().IndentSpacing);
-		ImGui::PushItemWidth(-1);
-		float size = float(ImGui::CalcItemWidth());
-
-		{
-			if (ImGui::Button("Group Selected", ImVec2(size / 2, 0)))
-				ParentTools->GroupSelected();
-
-			ImGui::SameLine(0, 2);
-			
-			if (ImGui::Button("UnGroup Selected", ImVec2(size / 2, 0)))
-				ParentTools->UnGroupCurrent();
-		}
-
-		ImGui::Indent(ImGui::GetStyle().IndentSpacing);
-		ImGui::TreePop();
+		MP::BeginRow(2);
+		if (MP::Action("Group Selected", "cls_group", "Join the selected fog volumes"))
+			ParentTools->GroupSelected();
+		if (MP::Action("Ungroup", "Ungroup", "Split the current group"))
+			ParentTools->UnGroupCurrent();
+		MP::EndRow();
+		MP::EndSection();
 	}
 }

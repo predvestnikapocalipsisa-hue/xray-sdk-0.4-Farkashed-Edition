@@ -1955,6 +1955,7 @@ struct ImGuiStyle
     float       MotionSpeed;                // SDK: animation speed multiplier, 0 disables animations.
     float       ShadowSize;                 // SDK: soft shadow around floating windows and popups, 0 disables it.
     bool        SmoothScroll;               // SDK: mouse wheel scrolling is animated.
+    float       LiquidGlass;                // SDK: experimental. Floating windows and popups are glass over what is behind them, 0 disables it, up to 1 the strength.
     float       CircleTessellationMaxError; // Maximum error (in pixels) allowed when using AddCircle()/AddCircleFilled() or drawing rounded corner rectangles with no explicit segment count specified. Decrease for higher quality but more geometry.
     ImVec4      Colors[ImGuiCol_COUNT];
 

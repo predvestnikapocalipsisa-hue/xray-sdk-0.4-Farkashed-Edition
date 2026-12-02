@@ -43,6 +43,8 @@ bool CLevelTool::OnCreate()
     ExecCommand(COMMAND_CHANGE_TARGET, OBJCLASS_SCENEOBJECT);
     m_Props = xr_new<UIPropertiesForm>();
     m_Props->SetModifiedEvent(TOnCloseEvent(this, &CLevelTool::OnPropsModified));
+    m_LevelProps = xr_new<UIPropertiesForm>();
+    m_LevelProps->SetModifiedEvent(TOnCloseEvent(this, &CLevelTool::OnPropsModified));
 
     return true;
 }
@@ -50,6 +52,7 @@ bool CLevelTool::OnCreate()
 void CLevelTool::OnDestroy()
 {
     inherited::OnDestroy();
+    xr_delete(m_LevelProps);
     xr_delete(m_Props);
     /*TfrmObjectList::DestroyForm(pObjectListForm);
     TProperties::DestroyForm(m_Props);*/
@@ -267,19 +270,18 @@ void CLevelTool::ShowProperties(LPCSTR focus_to_item)
 
 void CLevelTool::RealUpdateProperties()
 {
+    if (m_Props->IsModified() || m_LevelProps->IsModified())
+        Scene->UndoSave();
     m_Props->ClearProperties();
-    if (/*m_Props->Visible*/ 1)
+    m_LevelProps->ClearProperties();
     {
-        if (m_Props->IsModified())
-            Scene->UndoSave();
-
-        ObjectList lst;
+        // The selection and the level are in different windows: Inspector and Level
         PropItemVec items;
-
-        // scene common props
-        Scene->FillProp("", items, CurrentClassID());
-
+        Scene->FillToolProp("", items, CurrentClassID());
         m_Props->AssignItems(items);
+        PropItemVec level;
+        Scene->FillLevelProp("", level);
+        m_LevelProps->AssignItems(level);
     }
     m_Flags.set(flUpdateProperties, FALSE);
 }
