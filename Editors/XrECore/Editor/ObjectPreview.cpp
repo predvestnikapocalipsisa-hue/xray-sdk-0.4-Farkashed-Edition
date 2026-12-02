@@ -228,6 +228,8 @@ void CPreviewVisual::Clear()
         ::Render->model_Delete(m_Visual, TRUE);
     m_Visual = nullptr;
     m_Name.clear();
+    m_Motion.clear();
+    m_HasBox = false;
 }
 
 bool CPreviewVisual::Pose(LPCSTR motion, float dt)
@@ -281,10 +283,23 @@ bool CPreviewVisual::GetBox(Fbox &box)
 {
     if (!m_Visual)
         return false;
-    box.set(m_Visual->getVisData().box);
-    // An effect without particles yet: a small box around its place
-    if (!box.is_valid())
-        box.set(-.5f, -.5f, -.5f, .5f, .5f, .5f);
+    if (!m_HasBox || m_Kind == vkParticles)
+    {
+        Fbox current;
+        current.set(m_Visual->getVisData().box);
+        if (current.is_valid())
+        {
+            if (m_HasBox)
+                m_Box.merge(current);
+            else
+                m_Box.set(current);
+            m_HasBox = true;
+        }
+    }
+    if (m_HasBox)
+        box.set(m_Box);
+    else
+        box.set(-.5f, -.5f, -.5f, .5f, .5f, .5f); // an effect without particles yet: a small box around its place
     return true;
 }
 

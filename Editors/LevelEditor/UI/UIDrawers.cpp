@@ -23,6 +23,11 @@ struct Drawer
 	int parked = 0;   // ordinary frames drawn out of the screen while hidden
 	ImVec2 parkedFor; // size of the workspace when it was parked
 	float covered = 0.f; // from the edge of the workspace, follows the slide
+	// Panels which were in the drawer last frame. A panel coming into a closed drawer is news on its tab
+	// until the drawer opens.
+	ImVector<ImGuiID> known;
+	bool knownReady = false;
+	ImVector<ImGuiWindow *> fresh;
 };
 
 Drawer drawers[SideCount];
@@ -113,9 +118,36 @@ void DrawTab(int side, const ImVec2 &min, const ImVec2 &max, const ImVector<ImGu
 	}
 	if (count == 0)
 		draw->AddCircleFilled(ImVec2((min.x + max.x) * .5f, (min.y + max.y) * .5f), 2.5f * dpi, ImGui::GetColorU32(ink), 12);
+	// News: a panel was opened in the closed drawer
+	const float news = ModernUI::AnimateState(storage, ImGui::GetID("news"), !d.fresh.empty(), 10.f);
+	if (news > .01f)
+	{
+		const float r = 5.5f * dpi;
+		const ImVec2 dot = side == Left ? ImVec2(max.x - 1.f * dpi, min.y + 1.f * dpi)
+			: side == Right ? ImVec2(min.x + 1.f * dpi, min.y + 1.f * dpi) : ImVec2(max.x - 1.f * dpi, min.y + 1.f * dpi);
+		const float pulse = .5f + .5f * sinf(float(ImGui::GetTime()) * 5.f);
+		draw->AddCircleFilled(dot, r * (1.6f + .6f * pulse) * news, ImGui::GetColorU32(ModernUI::Alpha(accent, .22f * news * (1.f - pulse * .5f))), 24);
+		draw->AddCircleFilled(dot, r * news, ImGui::GetColorU32(ModernUI::Alpha(accent, news)), 20);
+		if (d.fresh.Size > 1 && news > .6f)
+		{
+			char text[8];
+			ImFormatString(text, sizeof(text), "%d", ImMin(d.fresh.Size, 9));
+			const float font = 9.f * dpi;
+			const ImVec2 ts = ImGui::GetFont()->CalcTextSizeA(font, FLT_MAX, 0.f, text);
+			draw->AddText(ImGui::GetFont(), font, ImVec2(floorf(dot.x - ts.x * .5f), floorf(dot.y - ts.y * .5f)), IM_COL32(255, 255, 255, int(255 * news)), text);
+		}
+	}
 	if (d.tabHovered)
 	{
 		ImGui::BeginTooltip();
+		for (ImGuiWindow *window : d.fresh)
+		{
+			ImGui::TextColored(accent, "New:");
+			ImGui::SameLine();
+			ImGui::TextUnformatted(window->Name, ImGui::FindRenderedTextEnd(window->Name));
+		}
+		if (!d.fresh.empty())
+			ImGui::Separator();
 		for (ImGuiWindow *window : windows)
 			ImGui::TextUnformatted(window->Name, ImGui::FindRenderedTextEnd(window->Name));
 		ImGui::TextDisabled(d.pinned ? "Click to unpin" : "Click to pin open");
@@ -297,8 +329,9 @@ void Draw()
 			d.tabHovered = false;
 			continue;
 		}
-		// The side tabs are high on the edge: the middle of the left edge belongs to the toolbar of the scene
-		const float tabY = wmin.y + (wmax.y - wmin.y) * .2f;
+		// The side tabs are at the top of the edge: the toolbar of the scene is centred in the free part of the view
+		// and climbs when the bottom drawer opens, the top corners are always free
+		const float tabY = wmin.y + 14.f * dpi;
 		ImVec2 tmin, tmax;
 		if (side == Left)
 		{
@@ -329,6 +362,22 @@ void DrawTabs()
 			continue;
 		ImVector<ImGuiWindow *> windows;
 		CollectWindows(ImGui::DockBuilderGetNode(DockId(side)), windows);
+		// Which panels came and went
+		ImVector<ImGuiID> now;
+		for (ImGuiWindow *window : windows)
+		{
+			now.push_back(window->ID);
+			if (d.knownReady && ImGui::GetTime() > 1.0 && !d.known.contains(window->ID) && d.phase < .5f && !d.fresh.contains(window))
+				d.fresh.push_back(window);
+		}
+		for (int i = d.fresh.Size - 1; i >= 0; --i)
+			if (!now.contains(d.fresh[i]->ID))
+				d.fresh.erase(d.fresh.Data + i);
+		d.known.swap(now);
+		d.knownReady = true;
+		// Seen: the drawer is open
+		if (d.phase > .9f)
+			d.fresh.clear();
 		DrawTab(side, d.tabMin, d.tabMax, windows);
 	}
 }

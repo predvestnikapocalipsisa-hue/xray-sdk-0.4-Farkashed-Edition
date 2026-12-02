@@ -502,6 +502,33 @@ void UIContentBrowser::UpdateGridItems(const char* filter)
     }
 }
 
+// The icon of an item without a picture: its class, for spawn elements the kind told by their folder
+const char* UIContentBrowser::PlaceholderIcon(const char* name) const
+{
+    switch (m_Mode)
+    {
+    case CBM_GROUP: return "cls_group";
+    case CBM_PARTICLES: return "cls_ps";
+    case CBM_GLOW: return "cls_glow";
+    case CBM_OBJECTS: return "cls_object";
+    default: break;
+    }
+    struct Kind { const char* folder; const char* icon; };
+    static const Kind kinds[] = {
+        {"zone", "cls_shape"}, {"anomal", "cls_shape"}, {"weapon", "Target"}, {"ammo", "Target"}, {"grenade", "Target"},
+        {"artefact", "Star"}, {"af_", "Star"}, {"monster", "cls_spawn"}, {"stalker", "cls_spawn"}, {"outfit", "cls_spawn"},
+        {"sound", "Sound"}, {"respawn", "Refresh"}, {"script", "Script"}, {"physic", "Bounds"}, {"vehicle", "Action"},
+        {"network", "Link"}, {"device", "Settings"}, {"food", "Plus"}, {"medkit", "Plus"}, {"camera", "Camera"},
+        {"light", "cls_light"}, {"smart", "cls_way"}, {"level_changer", "Exit"}, {"space", "cls_shape"}, {"restrictor", "cls_shape"}};
+    char lower[256];
+    xr_strcpy(lower, name ? name : "");
+    _strlwr(lower);
+    for (const Kind& kind : kinds)
+        if (strstr(lower, kind.folder))
+            return kind.icon;
+    return "cls_spawn";
+}
+
 void UIContentBrowser::DrawTileGridCustom()
 {
     const float tileSize = kBaseTile * m_TileScale;
@@ -635,16 +662,14 @@ void UIContentBrowser::DrawTileGridCustom()
             }
             else
             {
-                dl->AddRectFilled(iMin, iMax, IM_COL32(45, 65, 90, 255), 2.f);
-                dl->AddRect(iMin, iMax, IM_COL32(70, 100, 130, 200), 2.f);
-                const char* disp = strrchr(name, '\\');
-                disp = disp ? disp + 1 : name;
-                char letter[2] = { disp[0] ? (char)toupper((unsigned char)disp[0]) : '?', 0 };
-                ImVec2 ts = ImGui::CalcTextSize(letter);
-                dl->AddText(ImGui::GetFont(), tileSize * 0.28f,
-                    ImVec2(iMin.x + (tileSize - ts.x) * 0.5f,
-                        iMin.y + (tileSize - ts.y) * 0.5f),
-                    IM_COL32(160, 190, 210, 180), letter);
+                // No picture: the icon of the kind of the item on a quiet plate
+                const float round = tileSize * 0.12f;
+                dl->AddRectFilled(iMin, iMax, ImGui::GetColorU32(ImGuiCol_FrameBg, 0.85f), round);
+                dl->AddRect(iMin, iMax, ImGui::GetColorU32(ImGuiCol_Border, 0.6f), round);
+                const float icon = tileSize * 0.42f;
+                const ImVec2 at(floorf((iMin.x + iMax.x - icon) * 0.5f), floorf((iMin.y + iMax.y - icon) * 0.5f));
+                ModernUI::DrawPath(ModernUI::IconPath(PlaceholderIcon(name)), at, icon,
+                    ImGui::GetColorU32(hovered || selected ? ImGuiCol_CheckMark : ImGuiCol_TextDisabled), dl);
             }
 
             {

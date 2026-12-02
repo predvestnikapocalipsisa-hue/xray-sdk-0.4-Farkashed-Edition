@@ -54,6 +54,7 @@ private:
     // Key of the 3D icon of an item (see CObjectIcons), empty when the item has no model
     xr_string IconKey(const char* key) const;
     bool HasSidePreview() const;
+    const char* PlaceholderIcon(const char* name) const;
     static const char* UserCfgPath() { return "content_browser.ltx"; }
 
 

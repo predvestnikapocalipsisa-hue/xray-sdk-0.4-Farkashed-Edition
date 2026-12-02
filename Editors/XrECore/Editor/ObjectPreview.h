@@ -74,6 +74,10 @@ private:
 
     xr_string m_Name;
     xr_string m_Motion;
+    // The camera frames this box: a model keeps the box of its static pose, particles only grow it,
+    // so the view doesn't follow every motion
+    Fbox m_Box;
+    bool m_HasBox = false;
     IRenderVisual *m_Visual;
     EKind m_Kind;
 };
