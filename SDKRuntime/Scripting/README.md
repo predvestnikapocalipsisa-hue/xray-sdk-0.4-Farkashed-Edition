@@ -6,8 +6,10 @@
 
 Open **Scripts → Add-on Manager** to install, enable, disable, reload or uninstall
 an add-on. New add-ons are disabled until enabled explicitly. Enable **Hello SDK**
-in any editor, or **Scene Tools** in Level Editor, for working examples. Commands
-appear in Scripts, panels under Scripts → Panels, and output in Python Console.
+in any editor, **Scene Tools** or **Видео с котиками** in Level Editor for examples.
+On a current host, the cat add-on adds its button inside the built-in Properties
+window. On an older host without the Properties extension, it falls back to a
+panel under Scripts → Panels. Commands appear in Scripts and output in Python Console.
 Uninstall moves an add-on to `settings/addon-trash/` so it can be recovered.
 
 ## Layout and installation
@@ -16,6 +18,7 @@ Uninstall moves an add-on to `settings/addon-trash/` so it can be recovered.
 SDK/
   addons/                         # Your .xpy add-ons
     hello_sdk.xpy
+    cat_video.xpy
     scene_tools/
       addon.json
       __init__.xpy
@@ -70,7 +73,10 @@ metadata without running the add-on's code.
 
 ## API
 
-- `context.editor`, `context.sdk_root`, `context.selected_objects`, `context.scene`.
+- `context.editor`, `context.sdk_root`, `context.selected_objects`,
+  `context.active_object`, `context.scene`.
+- Level Editor read-only inspection: `xray.materials.list()` / `get()`, `xray.resources.list("objects")`,
+  `xray.resources.list("textures")`, scene-object geometry counts and surface bindings.
 - `ops.list()` discovers native editor commands; `ops.execute("COMMAND_...",
   p0=0, p1=0)` accepts strings/uint32 arguments and returns the command result.
   Lifecycle commands that destroy the editor/interpreter are deliberately
@@ -78,15 +84,22 @@ metadata without running the add-on's code.
   including dialogs and command-specific preconditions.
 - `operator(id, label, undo=True, shortcut="CTRL+SHIFT+U")(callback)` registers
   an operator taking `context`. `ops.call(id)` invokes it. Ctrl/Shift/Alt + letter
-  shortcuts and Scripts menu entries invoke the same callback.
+  shortcuts and Scripts menu entries invoke the same callback. `toolbar=True`
+  adds it to the dockable Python Toolbar. `ui.override_item(...)` can relabel,
+  hide or disable matching standard ImGui buttons and menu items.
 - `panel(id, label)(draw)` registers a dockable panel taking `context`.
+- `properties_panel(id, label)(draw)` inserts widgets into the Level Editor's
+  built-in Properties window. `app.open_url("https://...")` opens an HTTPS URL
+  in the default browser. The `cat_video.xpy` example uses these APIs when the
+  host supports them and falls back to a dockable panel and `webbrowser` otherwise.
 - `Operator`/`Panel` subclasses support `bl_idname`, `bl_label`, `bl_options =
   {"UNDO"}`, `bl_shortcut`, and `execute(context)`/`draw(context)`. Register through
   `utils.register_class`, remove through `utils.unregister_class`.
-- UI: `text`, `button`, `checkbox`, `input_float`, `slider_float`, `input_text`,
-  `separator`, `same_line`, `collapsing_header`, `operator`. Inputs return their
-  current value. Widgets are valid only in a draw callback; the host owns
-  Begin/End and balances window state even when a callback raises.
+- UI: `text`, `button`, `checkbox`, integer/float/vector inputs, RGB color editor,
+  `selectable`, `child`, `slider_float`, `input_text`, `separator`, `same_line`,
+  `collapsing_header`, `operator`. Inputs return their current value. Widgets are
+  valid only in a draw callback; `child` is a context manager that always closes
+  its child region.
 - `events.subscribe(name, callback)` / `unsubscribe(token)`: startup, shutdown,
   command_executed, scene_loaded, scene_saved, scene_cleared, undo, redo,
   selection_changed. Command events carry the command name; selection_changed

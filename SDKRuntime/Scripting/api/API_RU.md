@@ -69,8 +69,9 @@ Python и вызывает проверяемый нативный мост из
 
 Набор нативных команд различается между редакторами. Наличие командного моста
 не означает, что каждому внутреннему полю редактора уже соответствует Python-свойство.
-В частности, API 1 не предоставляет прямой редактор вершин, материалов, параметров
-спавна или полного набора настроек источников света.
+В частности, API 1 не предоставляет прямое редактирование вершин, поверхностей,
+параметров спавна или полного набора настроек источников света. Данные
+поверхностей и списки некоторых библиотек доступны только для чтения.
 
 Подход к операторам и панелям похож на Blender, но модуль `bpy` здесь отсутствует.
 Аддоны Blender нельзя перенести простым переименованием `.py` в `.xpy`.
@@ -558,6 +559,7 @@ xray.app.api_version      # 1
 | `context.sdk_root` | `Path` | Абсолютный корень SDK |
 | `context.scene` | Объект API сцены | Та же точка доступа, что `xray.scene` |
 | `context.selected_objects` | `list[Object]` | Выделение сцены Level Editor |
+| `context.active_object` | `Object | None` | Текущий выбранный объект Level Editor |
 
 ```python
 def execute(context):
@@ -568,7 +570,7 @@ def execute(context):
 ```
 
 Контекст не является копией сцены. При каждом запросе выделения получается
-актуальный список. В API 1 отсутствуют `context.active_object`, `context.mode`,
+актуальный список. В API 1 отсутствуют `context.mode`,
 `context.window_manager` и переопределения контекста в стиле `bpy`.
 
 ### `xray.app`
@@ -580,6 +582,36 @@ def execute(context):
 очередь Windows. Он не завершает Python посреди callback и не отменяет
 обычную проверку несохранённой сцены. Пользователь может отказаться от
 закрытия в диалоге редактора. Для обычных аддонов этот вызов не требуется.
+
+`app.open_url(url: str) -> None` открывает ссылку в браузере по умолчанию.
+Хост принимает только HTTPS URL длиной до 2048 байт. Используйте действие
+пользователя, например нажатие кнопки панели.
+
+### `xray.materials.list() -> list[str]`
+
+В Level Editor возвращает имена игровых материалов из загруженной библиотеки.
+Для чтения записи используйте `xray.materials.get(name) -> dict | None`.
+Словарь содержит `name`, `description`, числовые `flags`, коэффициенты
+`friction`, `damping`, `spring`, `bounce`, `bounce_start_velocity`, `density`,
+`shoot_factor` и `bounce_damage_factor`. Неизвестное имя возвращает `None`.
+Значения являются снимком; изменение словаря не меняет библиотеку SDK.
+
+### `xray.resources.list(kind) -> list[str]`
+
+В Level Editor возвращает имена ресурсов верхнего уровня в соответствующей библиотеке:
+`kind="objects"` читает `$objects$` (`.object`), `kind="textures"` читает
+`$textures$` (`.thm`). Расширение файла удаляется. Поиск пока не рекурсивный;
+ресурсы не загружаются и не изменяются.
+
+```python
+for name in xray.resources.list("objects"):
+    xray.log(name)
+for name in xray.materials.list():
+    xray.log("Материал:", name)
+default = xray.materials.get("default")
+if default:
+    xray.log("Трение:", default["friction"])
+```
 
 ## 10. Операторы и горячие клавиши
 
@@ -593,6 +625,7 @@ operator(
     *,
     undo: bool = True,
     shortcut: str = "",
+    toolbar: bool = False,
 ) -> decorator
 ```
 
@@ -604,6 +637,9 @@ ID аддона из манифеста не является отдельным
 `label` — надпись в меню и заголовок транзакции. Если не задан, используется ID.
 `undo=True` автоматически оборачивает callback в транзакцию Level Editor.
 В других редакторах callback вызывается без этой транзакции.
+`toolbar=True` дополнительно выводит кнопку в отдельную плавающую панель **Python Toolbar**.
+Панель можно скрыть/показать через меню **Scripts**; кнопка вызывает тот же callback,
+что пункт меню и горячая клавиша.
 
 Регистрация из `register()`:
 
@@ -672,6 +708,7 @@ class RaiseSelection(xray.Operator):
     bl_label = "Поднять выделение"
     bl_options = {"UNDO"}
     bl_shortcut = "CTRL+SHIFT+U"
+    bl_toolbar = True
 
     def execute(self, context):
         for obj in context.selected_objects:
@@ -686,6 +723,7 @@ class RaiseSelection(xray.Operator):
 | `bl_label` | `""` | Название; обёртка может использовать ID |
 | `bl_options` | `{"UNDO"}` | Наличие строки `UNDO` включает транзакцию |
 | `bl_shortcut` | `""` | Сочетание клавиш |
+| `bl_toolbar` | `False` | Добавляет кнопку в плавающую панель Python Toolbar |
 
 Для команды Undo или загрузки сцены задайте `bl_options = set()`, поскольку
 эти команды нельзя выполнять внутри автоматической транзакции.
@@ -764,6 +802,22 @@ def register():
 регистрации, может быть закрыто крестиком и открыто снова через
 **Scripts → Panels**. Закрытие окна не отключает аддон.
 
+### `properties_panel(idname, label=None) -> decorator`
+
+Регистрирует callback, который рисуется прямо в окне **Properties** Level
+Editor после штатного списка свойств. Эта функция доступна только в Level
+Editor; она не создаёт отдельное окно. Callback получает `context` и может
+рисовать обычные `xray.ui`-виджеты.
+
+```python
+def draw_properties(context):
+    if xray.ui.button("Открыть видео"):
+        xray.app.open_url("https://example.com/video")
+
+def register():
+    xray.properties_panel("my_tools.properties", "Мои действия")(draw_properties)
+```
+
 Интерфейс имеет непосредственную модель отрисовки: каждый кадр `draw()`
 описывает актуальный набор виджетов. Их значения необходимо хранить в
 переменных или экземпляре панели. Геттеры ввода возвращают текущее значение,
@@ -815,6 +869,30 @@ if xray.ui.button("Обновить отчёт"):
     xray.log("Пользователь запросил обновление")
 ```
 
+Команда с `toolbar=True` у `xray.operator(...)` дополнительно становится
+кнопкой в плавающей панели Python Toolbar. Эти кнопки работают и без открытой
+панели аддона.
+
+### `override_item(target, *, label=None, visible=None, enabled=None)`
+
+Меняет отображение существующей кнопки или пункта меню ImGui SDK. `target` —
+точный видимый текст исходного элемента. Правило действует на элементы с таким
+текстом во всех окнах редактора, пока аддон включён. Можно заменить подпись,
+скрыть элемент или отключить его. Это не удаляет связанный нативный оператор и
+не отключает его горячую клавишу. `clear_override(target)` сбрасывает изменение.
+
+```python
+def register():
+    xray.ui.override_item("Save", label="Save scene")
+    xray.ui.override_item("Make Game", visible=False)
+
+def unregister():
+    pass  # Overrides automatically revert when the add-on is disabled.
+```
+
+Названия и доступность зависят от редактора. Элемент можно изменить только если
+его рисует ImGui через стандартный `Button` или `MenuItem`.
+
 ### `checkbox(label: str, value: bool) -> bool`
 
 Возвращает актуальное состояние флажка. Всегда присваивайте результат:
@@ -831,6 +909,41 @@ ImGui. Внутри виджета используется 32-битный `flo
 
 ```python
 self.distance = xray.ui.input_float("Расстояние", self.distance, 0.25, 2.0)
+```
+
+### `input_int(label, value, step=1, fast_step=100) -> int`
+
+Целочисленное поле ввода ImGui. Возвращает новое 32-битное целое значение.
+
+### `input_float3(label, value) -> tuple[float, float, float]`
+
+Редактирует три значения через поле XYZ. Вход должен содержать ровно три конечных числа.
+
+### `color_edit3(label, value) -> tuple[float, float, float]`
+
+Показывает редактор RGB. Компоненты на входе должны быть в диапазоне `[0, 1]`.
+
+```python
+self.tint = xray.ui.color_edit3("Цвет", self.tint)
+```
+
+### `selectable(label, selected=False) -> bool`
+
+Рисует выбираемую строку и возвращает `True` только при нажатии в текущем кадре.
+Аргумент `selected` задаёт подсветку строки.
+
+### `child(identifier, width=0, height=0, border=False)`
+
+Контекстный менеджер для прокручиваемой дочерней области. Значение `width` или
+`height` равное нулю использует оставшееся пространство. Контекст выдаёт `True`,
+если содержимое области нужно рисовать; `EndChild` вызывается автоматически.
+
+```python
+with xray.ui.child("object_list", 0, 180, border=True) as visible:
+    if visible:
+        for obj in xray.scene.objects:
+            if xray.ui.selectable(obj.name, obj.selected):
+                obj.selected = True
 ```
 
 ### `slider_float(label, value, minimum, maximum) -> float`
@@ -995,14 +1108,20 @@ for obj in xray.scene.objects:
 ### `scene.selected_objects -> list[Object]`
 
 Возвращает текущее выделение. Это то же содержимое, которое доступно через
-`context.selected_objects`. Не путайте выделение с одним активным объектом:
-отдельного публичного `active_object` в API 1 нет.
+`context.selected_objects`. Свойство `active_object` доступно отдельно для
+получения текущего выбранного объекта.
 
 ```python
 selection = xray.scene.selected_objects
 if not selection:
     xray.log("Ничего не выделено")
 ```
+
+### `scene.active_object -> Object | None`
+
+Возвращает объект, который Level Editor сообщает как текущий выбранный объект,
+или `None`, если выбор пуст. Доступно только в Level Editor.
+`context.active_object` — такой же короткий путь.
 
 ### `scene.find(name: str) -> Object | None`
 
@@ -1076,7 +1195,29 @@ with xray.scene.transaction("Добавить библиотечный объе�
 | `visible` | `bool` | Да | Да |
 | `class_id` | `int` | Да | Нет |
 | `reference` | `str | None` | Да | Нет |
+| `vertex_count`, `face_count` | `int | None` | Да | Нет |
+| `surfaces` | `list[Surface]` | Да | Нет |
 | `delete()` | Метод | — | Удаляет объект |
+
+`vertex_count` и `face_count` возвращают геометрию для `Scene Object`, для
+остальных типов — `None`.
+
+### `Object.surfaces` и `Surface`
+
+Для `Scene Object` свойство возвращает поверхности модели как проверяемые
+обёртки. У других типов объектов список пуст. Поверхность раскрывает имя,
+текстуру, shader, compiler shader и имя игрового материала. Все поля только
+для чтения; изменения назначений пока выполняются через штатные команды UI.
+После смены ссылки на модель перечитайте `obj.surfaces`: прежние обёртки
+поверхностей могут устареть.
+
+```python
+obj = xray.context.active_object
+if obj:
+    xray.log("Вершины/полигоны:", obj.vertex_count, obj.face_count)
+    for surface in obj.surfaces:
+        xray.log(surface.name, surface.texture, surface.shader, surface.game_material)
+```
 
 ### Идентичность и время жизни
 
@@ -1735,9 +1876,11 @@ Python-обёртка использует `ctypes.PyDLL`, сохраняя GIL 
 | `execute` | Имя / аргумент / аргумент | Не используются | Строка или uint32 |
 | `log` | Сообщение | Не используются | null |
 | `request_exit` | Пусто | Не используются | null |
-| `register_operator` | ID / подпись / владелец / shortcut | Не используются | null |
+| `register_operator` | ID / подпись / владелец / shortcut / toolbar? | Не используются | null |
 | `register_panel` | ID / подпись / владелец / пустое поле | Не используются | null |
+| `register_properties_panel` | ID / подпись / владелец | Не используются | null |
 | `owner_remove` | Владелец | Не используются | null |
+| `open_url` | HTTPS URL | Не используются | null |
 | `ui.text` | Текст | Не используются | null |
 | `ui.button` | Метка | Не используются | bool |
 | `ui.checkbox` | Метка | value, 0, 0 | bool |
@@ -2763,7 +2906,8 @@ Blender. `{"CANCELLED"}` само по себе ничего не откатыв
 ### Модель данных
 
 - Объектный API сцены реализован только для Level Editor.
-- Нет публичной коллекции вершин, полигонов, UV, материалов и нод.
+- Нет публичной коллекции вершин, полигонов, UV и shader-нód. Поверхности
+  объекта и названия игровых материалов доступны только для чтения.
 - Нет специализированных полей спавна, параметров света и точек Way.
 - Создаваемый `object` ссылается на уже существующий ресурс библиотеки.
 - Нет публичного метода duplicate/copy произвольного объекта.
@@ -2834,15 +2978,19 @@ Blender. `{"CANCELLED"}` само по себе ничего не откатыв
 | `Object` | 16 |
 | `Object.class_id` | 16 |
 | `Object.delete()` | 16 |
+| `Object.face_count` | 16 |
 | `Object.handle` | 16 |
 | `Object.name` | 16 |
 | `Object.position` | 16 |
 | `Object.reference` | 16 |
+| `Object.surfaces` | 16 |
 | `Object.rotation` | 16 |
 | `Object.scale` | 16 |
 | `Object.selected` | 16 |
 | `Object.visible` | 16 |
+| `Object.vertex_count` | 16 |
 | `Operator` | 11 |
+| `Operator.bl_toolbar` | 11 |
 | `Panel` | 11 |
 | `addons.create_template()` | 08 |
 | `addons.directory` | 08 |
@@ -2856,15 +3004,19 @@ Blender. `{"CANCELLED"}` само по себе ничего не откатыв
 | `addons.uninstall()` | 08 |
 | `app.api_version` | 09 |
 | `app.events` | 09, 18 |
+| `app.open_url()` | 09 |
 | `app.request_exit()` | 09 |
 | `app.timers` | 09, 19 |
 | `context.editor` | 09 |
+| `context.active_object` | 09, 15 |
 | `context.scene` | 09, 15 |
 | `context.sdk_root` | 02, 09 |
 | `context.selected_objects` | 09, 15 |
 | `events.subscribe()` | 18 |
 | `events.unsubscribe()` | 18 |
 | `log()` | 21 |
+| `materials.list()` | 09 |
+| `materials.get()` | 09 |
 | `lua.call()` | 22 |
 | `lua.eval()` | 22 |
 | `lua.execute()` | 22 |
@@ -2876,7 +3028,10 @@ Blender. `{"CANCELLED"}` само по себе ничего не откатыв
 | `panel()` | 12 |
 | `preferences.load()` | 20 |
 | `preferences.save()` | 20 |
+| `properties_panel()` | 12 |
+| `resources.list()` | 09 |
 | `scene.create()` | 15 |
+| `scene.active_object` | 15 |
 | `scene.find()` | 15 |
 | `scene.objects` | 15 |
 | `scene.selected_objects` | 15 |
@@ -2884,13 +3039,20 @@ Blender. `{"CANCELLED"}` само по себе ничего не откатыв
 | `timers.register()` | 19 |
 | `timers.unregister()` | 19 |
 | `ui.button()` | 13 |
+| `ui.clear_override()` | 13 |
 | `ui.checkbox()` | 13 |
 | `ui.collapsing_header()` | 13 |
+| `ui.child()` | 13 |
+| `ui.color_edit3()` | 13 |
+| `ui.input_float3()` | 13 |
 | `ui.input_float()` | 13 |
+| `ui.input_int()` | 13 |
 | `ui.input_text()` | 13 |
 | `ui.label()` | 13 |
 | `ui.operator()` | 13 |
+| `ui.override_item()` | 13 |
 | `ui.same_line()` | 13 |
+| `ui.selectable()` | 13 |
 | `ui.separator()` | 13 |
 | `ui.slider_float()` | 13 |
 | `ui.text()` | 13 |

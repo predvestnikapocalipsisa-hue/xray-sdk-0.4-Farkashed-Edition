@@ -26,9 +26,9 @@
 
 const float RPOINT_SIZE = 0.5f;
 const float ENVMOD_SIZE = 0.25f;
-const int MAX_TEAM = 32;
+const int MAX_TEAM = 256;
 
-const u32 RP_COLORS[MAX_TEAM] =
+const u32 RP_COLORS[] =
 {
     0xff0000, 0x00ff00, 0x0000ff, 0xffff00, 0x00ffff, 0xff00ff, 0xCD5C5C, 0xF08080,
     0xDC143C, 0xB22222, 0x8B0000, 0xFFC0CB, 0xFF69B4, 0xC71585, 0xFF7F50, 0xFF8C00,
@@ -1164,7 +1164,7 @@ void CSpawnPoint::RenderMark()
         return;
     }
     if (m_Type == ptRPoint)
-        Markers.Icon(FTransformRP.c, CEditorMarkers::icTeam, RP_COLORS[m_RP_TeamID], selected, 0.8f);
+        Markers.Icon(FTransformRP.c, CEditorMarkers::icTeam, RP_COLORS[m_RP_TeamID % (sizeof(RP_COLORS) / sizeof(RP_COLORS[0]))], selected, 0.8f);
     else
     {
         Markers.Icon(FTransformRP.c, CEditorMarkers::icEnvironment, 0xFFFFAE3D, selected, 0.3f);
@@ -1274,7 +1274,7 @@ void CSpawnPoint::Render(int priority, bool strictB2F)
                     if (!st->get_draw_visual(m_RP_TeamID, m_RP_Type, m_GameType))
                     {
                         Fcolor c;
-                        c.set(RP_COLORS[m_RP_TeamID]);
+                        c.set(RP_COLORS[m_RP_TeamID % (sizeof(RP_COLORS) / sizeof(RP_COLORS[0]))]);
                         DU_impl.DrawEntity(c.get(), EDevice.m_WireShader);
                     }
                 }

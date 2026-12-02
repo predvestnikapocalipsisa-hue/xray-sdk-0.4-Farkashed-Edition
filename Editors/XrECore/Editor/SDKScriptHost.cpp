@@ -13,6 +13,8 @@
 #include <thread>
 #include <mutex>
 #include <cmath>
+#include <cstdlib>
+#include <limits>
 #pragma comment(lib,"comdlg32.lib")
 #pragma comment(lib,"shell32.lib")
 
@@ -20,8 +22,10 @@ namespace SDKScript
 {
     namespace
     {
-        struct Registration { std::string id, title, owner, shortcut; bool open = true; };
-        std::vector<Registration> operators, panels;
+        struct Registration { std::string id, title, owner, shortcut; bool open = true, toolbar = false; };
+        struct ItemOverride { std::string target, label, owner; int visible = -1, enabled = -1; };
+        std::vector<Registration> operators, panels, propertyPanels;
+        std::vector<ItemOverride> itemOverrides;
         std::deque<std::pair<std::string,std::string>> events;
         std::deque<std::string> output;
         std::mutex pendingLogMutex;
@@ -34,10 +38,31 @@ namespace SDKScript
         void(__cdecl* setPath)(const wchar_t*) = nullptr;
         DWORD ownerThread = 0;
         bool attempted = false, ready = false, closing = false, drawing = false;
-        bool showManager = false, showConsole = false;
+        bool showManager = false, showConsole = false, showToolbar = true;
         std::string failure, editor, root;
         std::wstring pythonPath;
         char console[16384] = {};
+
+        void CustomizeItem(const char* source, bool menuItem, const char** replacement, bool* visible, bool* enabled)
+        {
+            (void)menuItem;
+            const std::string label=source ? source : "";
+            const size_t hiddenId=label.find("##");
+            const std::string key=label.substr(0,hiddenId);
+            for(auto it=itemOverrides.rbegin();it!=itemOverrides.rend();++it)
+            {
+                if(it->target!=key) continue;
+                if(it->visible>=0) *visible=it->visible!=0;
+                if(it->enabled>=0) *enabled=it->enabled!=0;
+                if(!it->label.empty())
+                {
+                    static thread_local std::string customLabel;
+                    customLabel=it->label+(hiddenId==std::string::npos ? std::string() : label.substr(hiddenId));
+                    *replacement=customLabel.c_str();
+                }
+                break;
+            }
+        }
 
         std::vector<std::string> Split(const std::string& value)
         {
@@ -61,6 +86,7 @@ namespace SDKScript
         {
             if (attempted) return;
             attempted = true; ownerThread = GetCurrentThreadId(); editor = UI->EditorName();
+            ImGui::SetItemCustomizationHook(CustomizeItem);
             string_path path;
             FS.update_path(path,"$sdk_root$",""); root = ToUTF8(path);
             std::wstring binary(32768,L'\0');
@@ -138,11 +164,54 @@ namespace SDKScript
         if (op == "log") { Log(text); return "null"; }
         if (op == "context") return "{\"editor\":"+Quote(editor)+",\"sdk_root\":"+Quote(root)+",\"api_version\":1}";
         if (op == "request_exit") { PostMessageW(EDevice.m_hWnd,WM_CLOSE,0,0); return "null"; }
+        if (op == "open_url")
+        {
+            const bool control=std::any_of(text.begin(),text.end(),[](unsigned char value){return value<0x20 || value==0x7f;});
+            if(text.compare(0,8,"https://")!=0 || text.size()>2048 || control)
+                throw std::runtime_error("Only HTTPS URLs up to 2048 bytes are allowed");
+            const int size=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,text.c_str(),-1,nullptr,0);
+            if(size<=1) throw std::runtime_error("Invalid UTF-8 URL");
+            std::wstring url(size_t(size),L'\0');
+            if(!MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,text.c_str(),-1,&url[0],size)) throw std::runtime_error("Invalid UTF-8 URL");
+            url.resize(size_t(size-1));
+            const auto result=reinterpret_cast<INT_PTR>(ShellExecuteW(EDevice.m_hWnd,L"open",url.c_str(),nullptr,nullptr,SW_SHOWNORMAL));
+            if(result<=32) throw std::runtime_error("Windows could not open the video URL");
+            return "null";
+        }
         if (op == "owner_remove")
         {
             SDKScriptLua::RemoveOwner(text);
             auto remove = [&](std::vector<Registration>& list) { list.erase(std::remove_if(list.begin(),list.end(),[&](const Registration& r){return r.owner == text;}),list.end()); };
-            remove(operators); remove(panels); return "null";
+            remove(operators); remove(panels); remove(propertyPanels);
+            itemOverrides.erase(std::remove_if(itemOverrides.begin(),itemOverrides.end(),[&](const ItemOverride& item){return item.owner==text;}),itemOverrides.end());
+            return "null";
+        }
+        if (op == "override_item")
+        {
+            auto parts=Split(text);
+            if(parts.size()!=5 || parts[0].empty() || parts[1].empty() || (parts[2].empty() && parts[3]=="-" && parts[4]=="-"))
+                throw std::runtime_error("An item override needs a target and at least one change");
+            auto parse=[](const std::string& value) { if(value=="-") return -1; if(value=="0") return 0; if(value=="1") return 1; throw std::runtime_error("Invalid item override state"); };
+            const int visibility=parse(parts[3]), activation=parse(parts[4]);
+            auto found=std::find_if(itemOverrides.begin(),itemOverrides.end(),[&](const ItemOverride& item){return item.owner==parts[0] && item.target==parts[1];});
+            if(found==itemOverrides.end())
+            {
+                ItemOverride value; value.target=parts[1]; value.label=parts[2]; value.owner=parts[0];
+                value.visible=visibility; value.enabled=activation; itemOverrides.push_back(value);
+            }
+            else
+            {
+                if(!parts[2].empty()) found->label=parts[2];
+                if(visibility>=0) found->visible=visibility;
+                if(activation>=0) found->enabled=activation;
+            }
+            return "null";
+        }
+        if (op == "clear_item_override")
+        {
+            auto parts=Split(text); if(parts.size()!=2 || parts[0].empty() || parts[1].empty()) throw std::runtime_error("Invalid item override key");
+            itemOverrides.erase(std::remove_if(itemOverrides.begin(),itemOverrides.end(),[&](const ItemOverride& item){return item.owner==parts[0] && item.target==parts[1];}),itemOverrides.end());
+            return "null";
         }
         if (op == "lua.eval" || op == "lua.execute")
         {
@@ -153,10 +222,21 @@ namespace SDKScript
         if (op == "register_operator" || op == "register_panel")
         {
             auto parts = Split(text);
-            if (parts.size() != 4 || parts[0].empty() || parts[1].empty()) throw std::runtime_error("Invalid registration");
+            if ((op=="register_operator" ? (parts.size()!=4 && parts.size()!=5) : parts.size()!=4) || parts[0].empty() || parts[1].empty()) throw std::runtime_error("Invalid registration");
             auto& list = op == "register_operator" ? operators : panels;
             if (std::find_if(list.begin(),list.end(),[&](const Registration& r){return r.id == parts[0];}) != list.end()) throw std::runtime_error("Duplicate registration id");
-            list.push_back({parts[0],parts[1],parts[2],parts[3],true}); return "null";
+            const bool toolbar=op=="register_operator" && parts.size()==5 && parts[4]=="1";
+            list.push_back({parts[0],parts[1],parts[2],parts[3],true,toolbar});
+            if(toolbar) showToolbar=true;
+            return "null";
+        }
+        if (op == "register_properties_panel")
+        {
+            auto parts=Split(text);
+            if(parts.size()!=3 || parts[0].empty() || parts[1].empty() || parts[2].empty()) throw std::runtime_error("Invalid Properties panel registration");
+            if(std::find_if(propertyPanels.begin(),propertyPanels.end(),[&](const Registration& item){return item.id==parts[0];})!=propertyPanels.end())
+                throw std::runtime_error("Duplicate Properties panel id");
+            propertyPanels.push_back({parts[0],parts[1],parts[2],"",true,false}); return "null";
         }
         if (op == "commands")
         {
@@ -194,7 +274,35 @@ namespace SDKScript
             if (op == "ui.header") return ImGui::CollapsingHeader(text.c_str()) ? "true" : "false";
             if (op == "ui.checkbox") { bool value=x!=0; ImGui::Checkbox(text.c_str(),&value); return value ? "true" : "false"; }
             if (op == "ui.float") { float value=float(x); ImGui::InputFloat(text.c_str(),&value,float(y),float(z)); return std::to_string(value); }
+            if (op == "ui.int")
+            {
+                const double low=double((std::numeric_limits<int>::min)()), high=double((std::numeric_limits<int>::max)());
+                if(x<low || x>high || y<low || y>high || z<low || z>high) throw std::runtime_error("Integer widget values must fit in a signed 32-bit integer");
+                int value=int(x); ImGui::InputInt(text.c_str(),&value,int(y),int(z)); return std::to_string(value);
+            }
             if (op == "ui.slider") { float value=float(x); ImGui::SliderFloat(text.c_str(),&value,float(y),float(z)); return std::to_string(value); }
+            if (op == "ui.float3" || op == "ui.color3")
+            {
+                auto parts=Split(text); if(parts.size()!=4) throw std::runtime_error("Expected a label and three values");
+                float value[3];
+                for(int i=0;i<3;++i)
+                {
+                    char* end=nullptr; const double parsed=std::strtod(parts[size_t(i)+1].c_str(),&end);
+                    if(end==parts[size_t(i)+1].c_str() || *end || !std::isfinite(parsed))
+                        throw std::runtime_error("Widget components must be finite numbers representable as float");
+                    value[i]=float(parsed);
+                    if(!std::isfinite(value[i])) throw std::runtime_error("Widget components must be finite numbers representable as float");
+                }
+                if(op=="ui.float3") ImGui::InputFloat3(parts[0].c_str(),value); else ImGui::ColorEdit3(parts[0].c_str(),value);
+                return "["+std::to_string(value[0])+","+std::to_string(value[1])+","+std::to_string(value[2])+"]";
+            }
+            if (op == "ui.selectable")
+            {
+                auto parts=Split(text); if(parts.size()!=2) throw std::runtime_error("Invalid selectable arguments");
+                return ImGui::Selectable(parts[0].c_str(),parts[1]=="1") ? "true" : "false";
+            }
+            if (op == "ui.child.begin") return ImGui::BeginChild(text.c_str(),ImVec2(float(x),float(y)),z!=0) ? "true" : "false";
+            if (op == "ui.child.end") { ImGui::EndChild(); return "null"; }
             if (op == "ui.input")
             {
                 auto parts = Split(text); if (parts.size()!=2 || parts[1].size()>4094) throw std::runtime_error("Invalid input text");
@@ -236,6 +344,7 @@ namespace SDKScript
             {
                 ImGui::MenuItem("Add-on Manager",nullptr,&showManager);
                 ImGui::MenuItem("Python Console",nullptr,&showConsole);
+                if(std::any_of(operators.begin(),operators.end(),[](const Registration& item){return item.toolbar;})) ImGui::MenuItem("Python Toolbar",nullptr,&showToolbar);
                 if (ImGui::MenuItem("Run .xpy file...",nullptr,false,ready)) { const auto file=OpenScript(false); if (!file.empty()) Run("xray._run_file("+Quote(file)+")"); }
                 if (ImGui::BeginMenu("Panels")) { for (auto& panel : panels) ImGui::MenuItem(panel.title.c_str(),nullptr,&panel.open); ImGui::EndMenu(); }
                 ImGui::Separator();
@@ -245,6 +354,19 @@ namespace SDKScript
             ImGui::EndMainMenuBar();
         }
         for (const auto& command : operators) if (Shortcut(command.shortcut)) invoke=command.id;
+        if (showToolbar && std::any_of(operators.begin(),operators.end(),[](const Registration& item){return item.toolbar;}))
+        {
+            ImGui::SetNextWindowSize(ImVec2(430,55),ImGuiCond_FirstUseEver);
+            if(ImGui::Begin("Python Toolbar",&showToolbar))
+            {
+                for(const auto& item:operators) if(item.toolbar)
+                {
+                    if(ImGui::Button((item.title+"##toolbar_"+item.id).c_str())) invoke=item.id;
+                    ImGui::SameLine();
+                }
+            }
+            ImGui::End();
+        }
         if (!invoke.empty()) Run("xray._invoke("+Quote(invoke)+")");
         if (showManager)
         {
@@ -287,12 +409,28 @@ namespace SDKScript
             ImGui::End();
         }
     }
+    void DrawProperties()
+    {
+        if(!ready || closing) return;
+        const auto extensions=propertyPanels;
+        for(const auto& extension:extensions)
+        {
+            ImGui::Separator();
+            ImGui::PushID(extension.id.c_str());
+            ImGui::TextUnformatted(extension.title.c_str());
+            const bool previousDrawing=drawing; drawing=true;
+            Run("xray._draw_properties_panel("+Quote(extension.id)+")");
+            drawing=previousDrawing;
+            ImGui::PopID();
+        }
+    }
     void Shutdown()
     {
         closing=true; if (ready) Run("xray._shutdown()");
         ready=false; if (python && finalize && initialize) finalize();
         // Keep CPython loaded: extension modules may retain process-lifetime state.
-        operators.clear(); panels.clear(); events.clear(); backend=nullptr;
+        operators.clear(); panels.clear(); propertyPanels.clear(); events.clear(); backend=nullptr;
+        itemOverrides.clear(); ImGui::SetItemCustomizationHook(nullptr);
         SDKScriptLua::Shutdown();
     }
 }

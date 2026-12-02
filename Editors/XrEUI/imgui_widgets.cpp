@@ -732,11 +732,32 @@ bool ImGui::ButtonBehavior(const ImRect& bb, ImGuiID id, bool* out_hovered, bool
     return pressed;
 }
 
+static ImGui::ImGuiItemCustomizationHook GItemCustomizationHook = NULL;
+
+void ImGui::SetItemCustomizationHook(ImGui::ImGuiItemCustomizationHook hook)
+{
+    GItemCustomizationHook = hook;
+}
+
+static void CustomizeImGuiItem(const char* label, bool menu_item, const char** replacement, bool* visible, bool* enabled)
+{
+    *replacement = label; *visible = true; *enabled = true;
+    if (GItemCustomizationHook) GItemCustomizationHook(label, menu_item, replacement, visible, enabled);
+}
+
 bool ImGui::ButtonEx(const char* label, const ImVec2& size_arg, ImGuiButtonFlags flags)
 {
+    const char* replacement = label; bool visible = true, enabled = true;
+    CustomizeImGuiItem(label, false, &replacement, &visible, &enabled);
+    if (!visible) return false;
+    label = replacement;
+    if (!enabled) BeginDisabled();
     ImGuiWindow* window = GetCurrentWindow();
     if (window->SkipItems)
+    {
+        if (!enabled) EndDisabled();
         return false;
+    }
 
     ImGuiContext& g = *GImGui;
     const ImGuiStyle& style = g.Style;
@@ -755,7 +776,10 @@ bool ImGui::ButtonEx(const char* label, const ImVec2& size_arg, ImGuiButtonFlags
     const ImRect bb(pos, pos + size);
     ItemSize(size, style.FramePadding.y);
     if (!ItemAdd(bb, id))
+    {
+        if (!enabled) EndDisabled();
         return false;
+    }
 
     if (g.LastItemData.InFlags & ImGuiItemFlags_ButtonRepeat)
         flags |= ImGuiButtonFlags_Repeat;
@@ -790,6 +814,7 @@ bool ImGui::ButtonEx(const char* label, const ImVec2& size_arg, ImGuiButtonFlags
     //    CloseCurrentPopup();
 
     IMGUI_TEST_ENGINE_ITEM_INFO(id, label, g.LastItemData.StatusFlags);
+    if (!enabled) EndDisabled();
     return pressed;
 }
 
@@ -7350,12 +7375,14 @@ bool ImGui::MenuItemEx(const char* label, const char* icon, const char* shortcut
 
 bool ImGui::MenuItem(const char* label, const char* shortcut, bool selected, bool enabled)
 {
-    return MenuItemEx(label, NULL, shortcut, selected, enabled);
+    const char* replacement = label; bool visible = true, custom_enabled = true;
+    CustomizeImGuiItem(label, true, &replacement, &visible, &custom_enabled);
+    return visible && MenuItemEx(replacement, NULL, shortcut, selected, enabled && custom_enabled);
 }
 
 bool ImGui::MenuItem(const char* label, const char* shortcut, bool* p_selected, bool enabled)
 {
-    if (MenuItemEx(label, NULL, shortcut, p_selected ? *p_selected : false, enabled))
+    if (MenuItem(label, shortcut, p_selected ? *p_selected : false, enabled))
     {
         if (p_selected)
             *p_selected = !*p_selected;

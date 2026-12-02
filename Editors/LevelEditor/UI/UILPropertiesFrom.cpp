@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "../../XrEUI/ModernUI.h"
+#include "../../XrECore/Editor/SDKScriptHost.h"
 #include "UIStatusBar.h"
 
 UILPropertiesFrom::UILPropertiesFrom()
@@ -36,6 +37,7 @@ void UILPropertiesFrom::Draw()
 			}
 			LTools->GetProperties()->SetFilter(filter);
 			LTools->GetProperties()->Draw();
+			SDKScript::DrawProperties();
 		}
 		ImGui::End();
 	}

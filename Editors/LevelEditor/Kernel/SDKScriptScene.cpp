@@ -5,6 +5,9 @@
 #include <stdexcept>
 #include <sstream>
 #include <iomanip>
+#include <cmath>
+#include "../../XrECore/Editor/EditObject.h"
+#include "../../../XrEngine/GameMtlLib.h"
 
 namespace
 {
@@ -62,6 +65,56 @@ namespace
             if(batchDepth) throw std::runtime_error("Load, clear and Undo are not allowed inside a scene transaction; use an operator with undo=False");
             handles.clear(); return "null";
         }
+        if(op=="resources.list")
+        {
+            const std::string kind=SDKScript::FromUTF8(text);
+            const char* alias=nullptr; const char* filter=nullptr;
+            if(kind=="objects") { alias="$objects$"; filter="*.object"; }
+            else if(kind=="textures") { alias="$textures$"; filter="*.thm"; }
+            else throw std::runtime_error("Supported resource kinds: objects, textures");
+            FS_FileSet files; FS.file_list(files,alias,FS_ListFiles,filter);
+            std::string result="[";
+            for(const auto& file:files)
+            {
+                if(result.size()>1) result+=",";
+                xr_string name=file.name;
+                const size_t dot=name.rfind('.'); if(dot!=xr_string::npos) name.resize(dot);
+                result+=SDKScript::Quote(SDKScript::ToUTF8(name.c_str()));
+            }
+            return result+"]";
+        }
+        if(op=="materials.list")
+        {
+            std::string result="[";
+            for(GameMtlIt it=GMLib.FirstMaterial();it!=GMLib.LastMaterial();++it)
+            {
+                if(result.size()>1) result+=",";
+                result+=SDKScript::Quote(SDKScript::ToUTF8((*it)->m_Name.c_str()));
+            }
+            return result+"]";
+        }
+        if(op=="materials.get")
+        {
+            const std::string name=SDKScript::FromUTF8(text);
+            SGameMtl* material=GMLib.GetMaterial(name.c_str());
+            if(!material) return "null";
+            const float values[]={material->fPHFriction,material->fPHDamping,material->fPHSpring,material->fPHBouncing,
+                material->fPHBounceStartVelocity,material->fDensityFactor,material->fShootFactor,material->fBounceDamageFactor};
+            for(float value:values) if(!std::isfinite(value)) throw std::runtime_error("Game material contains a non-finite numeric value");
+            std::ostringstream result; result << std::setprecision(9)
+                << "{\"name\":" << SDKScript::Quote(SDKScript::ToUTF8(material->m_Name.c_str()))
+                << ",\"description\":" << SDKScript::Quote(SDKScript::ToUTF8(material->m_Desc.c_str()))
+                << ",\"flags\":" << material->Flags.flags
+                << ",\"friction\":" << material->fPHFriction
+                << ",\"damping\":" << material->fPHDamping
+                << ",\"spring\":" << material->fPHSpring
+                << ",\"bounce\":" << material->fPHBouncing
+                << ",\"bounce_start_velocity\":" << material->fPHBounceStartVelocity
+                << ",\"density\":" << material->fDensityFactor
+                << ",\"shoot_factor\":" << material->fShootFactor
+                << ",\"bounce_damage_factor\":" << material->fBounceDamageFactor << "}";
+            return result.str();
+        }
         RequireScene();
         if(op=="scene.begin")
         {
@@ -92,6 +145,13 @@ namespace
                 Scene->m_RTFlags.set(EScene::flRT_Modified,checkpointModified);
             }
             checkpoint.reset(); dirty=false; return "null";
+        }
+        if(op=="scene.active")
+        {
+            ObjectList selected;
+            Scene->GetQueryObjects(selected,OBJCLASS_DUMMY,1,-1,-1);
+            auto* object=selected.empty() ? nullptr : selected.front();
+            return object && !object->IsDeleted() ? std::to_string(Handle(object)) : "null";
         }
         if(op=="scene.objects" || op=="scene.selected")
         {
@@ -142,10 +202,50 @@ namespace
         if(op=="object.get")
         {
             const char* reference=nullptr;
-            if(object->FClassID==OBJCLASS_SCENEOBJECT) reference=static_cast<CSceneObject*>(object)->RefName();
+            CSceneObject* sceneObject=nullptr;
+            if(object->FClassID==OBJCLASS_SCENEOBJECT)
+            {
+                sceneObject=static_cast<CSceneObject*>(object);
+                reference=sceneObject->RefName();
+            }
             return "{\"name\":"+SDKScript::Quote(SDKScript::ToUTF8(object->GetName()))+",\"position\":"+Vector(object->GetPosition())+
                 ",\"rotation\":"+Vector(object->GetRotation())+",\"scale\":"+Vector(object->GetScale())+",\"selected\":"+(object->Selected()?"true":"false")+
-                ",\"visible\":"+(object->Visible()?"true":"false")+",\"class_id\":"+std::to_string(object->FClassID)+",\"reference\":"+(reference?SDKScript::Quote(SDKScript::ToUTF8(reference)):"null")+"}";
+                ",\"visible\":"+(object->Visible()?"true":"false")+",\"class_id\":"+std::to_string(object->FClassID)+",\"reference\":"+(reference?SDKScript::Quote(SDKScript::ToUTF8(reference)):"null")+
+                "}";
+        }
+        if(op=="object.geometry")
+        {
+            if(object->FClassID!=OBJCLASS_SCENEOBJECT) return "null";
+            auto* sceneObject=static_cast<CSceneObject*>(object);
+            return "{\"vertex_count\":"+std::to_string(sceneObject->GetVertexCount())+
+                ",\"face_count\":"+std::to_string(sceneObject->GetFaceCount())+"}";
+        }
+        if(op=="object.surfaces")
+        {
+            if(object->FClassID!=OBJCLASS_SCENEOBJECT) return "[]";
+            auto* sceneObject=static_cast<CSceneObject*>(object);
+            std::string result="[";
+            for(size_t index=0;index<sceneObject->m_Surfaces.size();++index)
+            {
+                CSurface* surface=sceneObject->m_Surfaces[index]; if(!surface) continue;
+                if(result.size()>1) result+=",";
+                result+="{\"index\":"+std::to_string(index)+",\"name\":"+SDKScript::Quote(SDKScript::ToUTF8(surface->_Name()))+"}";
+            }
+            return result+"]";
+        }
+        if(op=="object.surface.get")
+        {
+            if(parts.size()!=3 || object->FClassID!=OBJCLASS_SCENEOBJECT) throw std::runtime_error("Surface is unavailable for this object");
+            auto* sceneObject=static_cast<CSceneObject*>(object);
+            const size_t index=std::stoull(parts[1]);
+            if(index>=sceneObject->m_Surfaces.size()) throw std::runtime_error("Surface handle expired; reacquire surfaces from the object");
+            CSurface* surface=sceneObject->m_Surfaces[index];
+            if(!surface || SDKScript::ToUTF8(surface->_Name())!=parts[2]) throw std::runtime_error("Surface handle expired; reacquire surfaces from the object");
+            return "{\"name\":"+SDKScript::Quote(SDKScript::ToUTF8(surface->_Name()))+
+                ",\"texture\":"+SDKScript::Quote(SDKScript::ToUTF8(surface->_Texture()))+
+                ",\"shader\":"+SDKScript::Quote(SDKScript::ToUTF8(surface->_ShaderName()))+
+                ",\"compiler_shader\":"+SDKScript::Quote(SDKScript::ToUTF8(surface->_ShaderXRLCName()))+
+                ",\"game_material\":"+SDKScript::Quote(SDKScript::ToUTF8(surface->_GameMtlName()))+"}";
         }
         if(op=="object.select") { object->Select(x!=0); UI->UpdateScene(); return "null"; }
         if(!object->Editable()) throw std::runtime_error("Object is locked or not editable");

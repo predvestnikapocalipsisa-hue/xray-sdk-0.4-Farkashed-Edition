@@ -28,6 +28,8 @@ _native.restype = ctypes.c_char_p
 _owner = "console"
 _operators = {}
 _panels = {}
+_property_panels = {}
+_item_overrides = {}
 _handlers = []
 _timers = []
 _classes = {}
@@ -140,6 +142,26 @@ class _UI:
     def button(self, label): return _call("ui.button", label)
     def checkbox(self, label, value): return _call("ui.checkbox", label, bool(value))
     def input_float(self, label, value, step=0.1, fast_step=1.0): return _call("ui.float", label, value, step, fast_step)
+    def input_int(self, label, value, step=1, fast_step=100):
+        if any(not isinstance(v, int) or not -(2**31) <= v < 2**31 for v in (value, step, fast_step)):
+            raise ValueError("Integer widget values must fit in a signed 32-bit integer")
+        return _call("ui.int", label, value, step, fast_step)
+    def input_float3(self, label, value):
+        if len(value) != 3: raise ValueError("Expected three coordinates")
+        if any(not math.isfinite(float(component)) for component in value): raise ValueError("Non-finite numbers are not supported")
+        return tuple(_call("ui.float3", _join(label, *value)))
+    def color_edit3(self, label, value):
+        if len(value) != 3: raise ValueError("Expected RGB values")
+        if any(not 0.0 <= float(component) <= 1.0 for component in value): raise ValueError("Color components must be between 0 and 1")
+        return tuple(_call("ui.color3", _join(label, *value)))
+    def selectable(self, label, selected=False): return _call("ui.selectable", _join(label, int(bool(selected))))
+    @contextlib.contextmanager
+    def child(self, identifier, width=0.0, height=0.0, border=False):
+        visible = _call("ui.child.begin", identifier, width, height, int(bool(border)))
+        try:
+            yield visible
+        finally:
+            _call("ui.child.end")
     def slider_float(self, label, value, minimum, maximum):
         if minimum > maximum: raise ValueError("Invalid slider bounds")
         return _call("ui.slider", label, value, minimum, maximum)
@@ -147,6 +169,23 @@ class _UI:
     def separator(self): _call("ui.separator")
     def same_line(self): _call("ui.same_line")
     def collapsing_header(self, label): return _call("ui.header", label)
+    def override_item(self, target, *, label=None, visible=None, enabled=None):
+        if not isinstance(target, str) or not target or "##" in target: raise ValueError("Target must be an existing visible UI label")
+        if label is not None and (not isinstance(label, str) or not label): raise ValueError("Replacement label must be a non-empty string")
+        if visible is not None and not isinstance(visible, bool): raise TypeError("visible must be bool or None")
+        if enabled is not None and not isinstance(enabled, bool): raise TypeError("enabled must be bool or None")
+        if label is None and visible is None and enabled is None: raise ValueError("Specify a label, visibility or enabled state")
+        key=(_owner,target); current=_item_overrides.get(key,{"label":None,"visible":None,"enabled":None})
+        replacement=label if label is not None else current["label"]
+        shown=visible if visible is not None else current["visible"]
+        active=enabled if enabled is not None else current["enabled"]
+        _call("override_item", _join(_owner,target,replacement or "", "-" if shown is None else int(shown), "-" if active is None else int(active)))
+        _item_overrides[key]={"label":replacement,"visible":shown,"enabled":active}
+    def clear_override(self, target):
+        key=(_owner,target)
+        if key in _item_overrides:
+            _call("clear_item_override", _join(_owner,target))
+            del _item_overrides[key]
     def operator(self, idname, label=None):
         if self.button(label or _operators[idname]["label"]): return _invoke(idname)
 
@@ -189,10 +228,40 @@ class Object:
     def class_id(self): return self._get()["class_id"]
     @property
     def reference(self): return self._get().get("reference")
+    @property
+    def vertex_count(self):
+        geometry = _call("object.geometry", str(self.handle))
+        return geometry.get("vertex_count") if geometry else None
+    @property
+    def face_count(self):
+        geometry = _call("object.geometry", str(self.handle))
+        return geometry.get("face_count") if geometry else None
+    @property
+    def surfaces(self): return [Surface(self.handle, item["index"], item["name"]) for item in _call("object.surfaces", str(self.handle))]
     def delete(self): _call("object.delete", str(self.handle))
     def __repr__(self):
         try: return f"<xray.Object {self.name!r} handle={self.handle}>"
         except RuntimeError: return f"<xray.Object invalid handle={self.handle}>"
+
+
+class Surface:
+    """Read-only material binding on a scene object; reacquire after reference changes."""
+    def __init__(self, owner, index, name):
+        self._owner, self._index, self._name = int(owner), int(index), str(name)
+    @property
+    def index(self): return self._index
+    @property
+    def name(self): return self._name
+    def _get(self): return _call("object.surface.get", _join(self._owner, self._index, self._name))
+    @property
+    def texture(self): return self._get()["texture"]
+    @property
+    def shader(self): return self._get()["shader"]
+    @property
+    def compiler_shader(self): return self._get()["compiler_shader"]
+    @property
+    def game_material(self): return self._get()["game_material"]
+    def __repr__(self): return f"<xray.Surface {self._name!r} owner={self._owner} index={self._index}>"
 
 
 class _Scene:
@@ -201,6 +270,10 @@ class _Scene:
     def objects(self): return [Object(handle) for handle in _call("scene.objects")]
     @property
     def selected_objects(self): return [Object(handle) for handle in _call("scene.selected")]
+    @property
+    def active_object(self):
+        handle = _call("scene.active")
+        return Object(handle) if handle is not None else None
     def find(self, name):
         handle = _call("scene.find", name)
         return Object(handle) if handle else None
@@ -227,6 +300,21 @@ class _Scene:
 scene = _Scene()
 
 
+class _Materials:
+    def list(self): return _call("materials.list")
+    def get(self, name): return _call("materials.get", name)
+
+
+class _Resources:
+    def list(self, kind):
+        if kind not in ("objects", "textures"): raise ValueError("Supported resource kinds: objects, textures")
+        return _call("resources.list", kind)
+
+
+materials = _Materials()
+resources = _Resources()
+
+
 class _Context:
     @property
     def editor(self): return _context["editor"]
@@ -236,6 +324,8 @@ class _Context:
     def scene(self): return scene
     @property
     def selected_objects(self): return scene.selected_objects
+    @property
+    def active_object(self): return scene.active_object
 
 
 context = _Context()
@@ -256,15 +346,15 @@ class _Ops:
 ops = _Ops()
 
 
-def operator(idname, label=None, *, undo=True, shortcut=""):
+def operator(idname, label=None, *, undo=True, shortcut="", toolbar=False):
     def register(callback):
         if idname in _operators: raise ValueError(f"Operator already registered: {idname}")
         shortcut_normalized = shortcut.upper().replace(" ", "")
         if shortcut_normalized and not re.fullmatch(r"(?:(?:CTRL|SHIFT|ALT)\+)*[A-Z]", shortcut_normalized):
             raise ValueError("Shortcuts support CTRL/SHIFT/ALT and a letter")
         title = label or idname
-        _call("register_operator", _join(idname, title, _owner, shortcut_normalized))
-        _operators[idname] = {"callback": callback, "label": title, "owner": _owner, "undo": undo, "shortcut": shortcut_normalized}
+        _call("register_operator", _join(idname, title, _owner, shortcut_normalized, int(bool(toolbar))))
+        _operators[idname] = {"callback": callback, "label": title, "owner": _owner, "undo": undo, "shortcut": shortcut_normalized, "toolbar": bool(toolbar)}
         return callback
     return register
 
@@ -278,11 +368,23 @@ def panel(idname, label=None):
     return register
 
 
+def properties_panel(idname, label=None):
+    """Register a draw callback inside the Level Editor Properties window."""
+    def register(callback):
+        if idname in _property_panels: raise ValueError(f"Properties panel already registered: {idname}")
+        title=label or idname
+        _call("register_properties_panel", _join(idname,title,_owner))
+        _property_panels[idname]={"callback":callback,"owner":_owner,"label":title}
+        return callback
+    return register
+
+
 class Operator:
     bl_idname = ""
     bl_label = ""
     bl_options = {"UNDO"}
     bl_shortcut = ""
+    bl_toolbar = False
     def execute(self, context): raise NotImplementedError
 
 
@@ -297,7 +399,7 @@ class _Utils:
         if cls in _classes: raise ValueError("Class already registered")
         instance = cls()
         if isinstance(instance, Operator):
-            operator(cls.bl_idname, cls.bl_label, undo="UNDO" in cls.bl_options, shortcut=cls.bl_shortcut)(instance.execute)
+            operator(cls.bl_idname, cls.bl_label, undo="UNDO" in cls.bl_options, shortcut=cls.bl_shortcut, toolbar=cls.bl_toolbar)(instance.execute)
         elif isinstance(instance, Panel): panel(cls.bl_idname, cls.bl_label)(instance.draw)
         else: raise TypeError("Expected an Operator or Panel subclass")
         _classes[cls] = (instance, _owner)
@@ -307,9 +409,14 @@ class _Utils:
         _operators.pop(cls.bl_idname, None); _panels.pop(cls.bl_idname, None)
         _call("owner_remove", owner)
         for key, value in list(_operators.items()):
-            if value["owner"] == owner: _call("register_operator", _join(key, value["label"], owner, value["shortcut"]))
+            if value["owner"] == owner: _call("register_operator", _join(key, value["label"], owner, value["shortcut"], int(value.get("toolbar",False))))
         for key, value in list(_panels.items()):
             if value["owner"] == owner: _call("register_panel", _join(key, value["label"], owner, ""))
+        for key, value in list(_property_panels.items()):
+            if value["owner"] == owner: _call("register_properties_panel", _join(key,value["label"],owner))
+        for (item_owner, target), value in list(_item_overrides.items()):
+            if item_owner == owner:
+                _call("override_item", _join(owner,target,value["label"] or "", "-" if value["visible"] is None else int(value["visible"]), "-" if value["enabled"] is None else int(value["enabled"])))
 
 
 utils = _Utils()
@@ -334,6 +441,14 @@ class _Timers:
 timers = _Timers()
 app = types.SimpleNamespace(api_version=API_VERSION, timers=timers, events=events)
 app.request_exit = lambda: _call("request_exit")
+def _open_url(url):
+    if not isinstance(url, str) or not url.startswith("https://"):
+        raise ValueError("Only HTTPS URLs are supported")
+    encoded=url.encode("utf-8")
+    if len(encoded)>2048 or any(byte<0x20 or byte==0x7f for byte in encoded):
+        raise ValueError("URL must be at most 2048 UTF-8 bytes without control characters")
+    return _call("open_url", url)
+app.open_url = _open_url
 
 
 def _atomic_json(path, value):
@@ -533,9 +648,12 @@ class _Addons:
         if module and call_unregister and callable(getattr(module, "unregister", None)):
             _guard(module.unregister, identifier)
         _call("owner_remove", identifier)
+        for key in [key for key in _item_overrides if key[0] == identifier]: del _item_overrides[key]
         for collection in (_operators, _panels):
             for key in list(collection):
                 if collection[key]["owner"] == identifier: del collection[key]
+        for key in list(_property_panels):
+            if _property_panels[key]["owner"] == identifier: del _property_panels[key]
         _handlers[:] = [item for item in _handlers if item[3] != identifier]
         _timers[:] = [item for item in _timers if item[2] != identifier]
         for cls, item in list(_classes.items()):
@@ -617,6 +735,11 @@ def _invoke(identifier):
 
 def _draw_panel(identifier):
     entry = _panels.get(identifier)
+    if entry: _guard(entry["callback"], entry["owner"], context, budget=0.25)
+
+
+def _draw_properties_panel(identifier):
+    entry = _property_panels.get(identifier)
     if entry: _guard(entry["callback"], entry["owner"], context, budget=0.25)
 
 

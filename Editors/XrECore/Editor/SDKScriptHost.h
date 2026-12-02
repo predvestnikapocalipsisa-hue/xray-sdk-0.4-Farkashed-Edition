@@ -6,6 +6,7 @@ namespace SDKScript
     using Backend = std::string(*)(const std::string&, const std::string&, double, double, double);
     ECORE_API void SetBackend(Backend backend);
     ECORE_API void Draw();
+    ECORE_API void DrawProperties();
     ECORE_API void Tick();
     ECORE_API void Shutdown();
     ECORE_API void CommandEvent(const char* name, bool before);

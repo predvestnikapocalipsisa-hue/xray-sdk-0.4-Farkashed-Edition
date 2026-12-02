@@ -22,7 +22,9 @@ boundary; JSON, module paths, Python source and UI labels are UTF-8.
 | execute | command / typed arg / typed arg | unused | native command result |
 | register_operator | id / label / owner / shortcut | unused | null |
 | register_panel | id / label / owner / empty | unused | null |
+| register_properties_panel | id / label / owner | unused | null |
 | owner_remove | owner | unused | null; cleanup registrations and Lua state |
+| open_url | HTTPS URL | unused | null; opens the default browser |
 | log | message | unused | null |
 | ui.* | widget label/text | values | widget value |
 | scene.objects / scene.selected | empty | unused | array of handles |
