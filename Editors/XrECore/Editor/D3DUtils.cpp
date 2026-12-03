@@ -147,8 +147,16 @@ void SPrimitiveBuffer::Destroy()
     }
 }
 
+// Settings of the grid, the lines themselves are made every frame around the camera
+static float s_GridCell = 1.f;
+static int s_GridSubdiv = 10;
+static int s_GridCount = 100;
+
 void CDrawUtilities::UpdateGrid(int number_of_cell, float square_size, int subdiv)
 {
+    s_GridCell = square_size > EPS_L ? square_size : 1.f;
+    s_GridSubdiv = subdiv > 1 ? subdiv : 10;
+    s_GridCount = number_of_cell > 0 ? number_of_cell : 100;
     m_GridPoints.clear();
     // grid
     int m_GridSubDiv[2];
@@ -1597,19 +1605,95 @@ void CDrawUtilities::DrawObjectAxis(const Fmatrix &T, float sz, BOOL sel)
 void CDrawUtilities::DrawGrid()
 {
     VERIFY(EDevice.b_is_Ready);
+    // A grid around the camera which fades with the distance: no moire at the horizon, no edge of the world.
+    // Cells grow by the subdivision while the camera goes up, so the lines never get denser than the pixels.
+    const Fvector eye = EDevice.m_Camera.GetPosition();
+    const float height = _max(_abs(eye.y), 0.5f);
+    const int subdiv = s_GridSubdiv;
+    float step = s_GridCell;
+    while (height / step > 40.f)
+        step *= float(subdiv);
+    const float major = step * float(subdiv);
+    const float radius = _min(_max(height * 28.f, _max(major * 3.f, s_GridCell * float(s_GridCount))), 4000.f);
+    // Not more than ~120 lines across
+    while (radius / step > 60.f)
+        step *= float(subdiv);
+    const float majorStep = step * float(subdiv);
+    // Minor lines fade out first, the next level takes over smoothly
+    const float lod = clampr(height / (step * 40.f), 0.f, 1.f);
+    const float minorAlpha = 0.20f * (1.f - lod * lod), majorAlpha = 0.42f, axisAlpha = 0.85f;
+
+    const int segments = 24;
+    const float cx = floorf(eye.x / step) * step, cz = floorf(eye.z / step) * step;
+    const int lines = iFloor(radius / step);
+    static xr_vector<FVF::L> vertices;
+    vertices.clear();
+    vertices.reserve(size_t(lines * 2 + 1) * 2 * segments * 2);
+
+    const auto fade = [&](float x, float z) {
+        const float dx = x - eye.x, dz = z - eye.z;
+        const float t = clampr(_sqrt(dx * dx + dz * dz) / radius, 0.f, 1.f);
+        const float f = 1.f - t;
+        return f * f * (3.f - 2.f * f);
+    };
+    const auto pack = [](u32 rgb, float alpha) { return (u32(clampr(alpha, 0.f, 1.f) * 255.f) << 24) | (rgb & 0x00FFFFFF); };
+    const auto line = [&](bool alongZ, float offset, u32 rgb, float alpha) {
+        if (alpha <= 0.003f)
+            return;
+        // a line is cut into pieces so every piece has its own fade
+        const float from = (alongZ ? cz : cx) - float(lines) * step, length = float(lines) * step * 2.f;
+        for (int k = 0; k < segments; ++k)
+        {
+            const float a = from + length * float(k) / float(segments), b = from + length * float(k + 1) / float(segments);
+            FVF::L p0, p1;
+            if (alongZ)
+            {
+                p0.p.set(offset, 0.f, a);
+                p1.p.set(offset, 0.f, b);
+            }
+            else
+            {
+                p0.p.set(a, 0.f, offset);
+                p1.p.set(b, 0.f, offset);
+            }
+            p0.color = pack(rgb, alpha * fade(p0.p.x, p0.p.z));
+            p1.color = pack(rgb, alpha * fade(p1.p.x, p1.p.z));
+            if ((p0.color >> 24) == 0 && (p1.color >> 24) == 0)
+                continue;
+            vertices.push_back(p0);
+            vertices.push_back(p1);
+        }
+    };
+    for (int i = -lines; i <= lines; ++i)
+    {
+        for (int axis = 0; axis < 2; ++axis)
+        {
+            const float offset = (axis ? cz : cx) + float(i) * step;
+            if (_abs(offset) < step * 0.01f)
+                continue; // the axis of the world is drawn on its own
+            const bool isMajor = _abs(offset / majorStep - floorf(offset / majorStep + 0.5f)) < 0.01f;
+            line(axis == 0, offset, 0xFFFFFF, isMajor ? majorAlpha : minorAlpha);
+        }
+    }
+    // The axes of the world: X red, Z blue
+    if (_abs(eye.z) < radius)
+        line(false, 0.f, 0xF0505C, axisAlpha);
+    if (_abs(eye.x) < radius)
+        line(true, 0.f, 0x4592FC, axisAlpha);
+    if (vertices.empty())
+        return;
+
     _VertexStream *Stream = &RCache.Vertex;
     u32 vBase;
-    // fill VB
-    FVF::L *pv = (FVF::L *)Stream->Lock(m_GridPoints.size(), vs_L->vb_stride, vBase);
-    for (FLvertexIt v_it = m_GridPoints.begin(); v_it != m_GridPoints.end(); v_it++, pv++)
-        pv->set(*v_it);
-    Stream->Unlock(m_GridPoints.size(), vs_L->vb_stride);
-    // Render it as triangle list
-    Fmatrix ddd;
-    ddd.identity();
-    RCache.set_xform_world(ddd);
-    DU_DRAW_SH(EDevice.m_WireShader);
-    DU_DRAW_DP(D3DPT_LINELIST, vs_L, vBase, m_GridPoints.size() / 2);
+    FVF::L *pv = (FVF::L *)Stream->Lock(u32(vertices.size()), vs_L->vb_stride, vBase);
+    for (const FVF::L &v : vertices)
+        (pv++)->set(v);
+    Stream->Unlock(u32(vertices.size()), vs_L->vb_stride);
+    RCache.set_xform_world(Fidentity);
+    DU_DRAW_SH(EDevice.m_SelectionShader);
+    DU_DRAW_RS(D3DRS_CULLMODE, D3DCULL_NONE);
+    DU_DRAW_DP(D3DPT_LINELIST, vs_L, vBase, u32(vertices.size() / 2));
+    DU_DRAW_RS(D3DRS_CULLMODE, D3DCULL_CCW);
 }
 
 void CDrawUtilities::DrawSelectionRect(const Ivector2 &m_SelStart, const Ivector2 &m_SelEnd)

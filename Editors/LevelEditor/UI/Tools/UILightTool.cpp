@@ -1,4 +1,6 @@
 #include "stdafx.h"
+#include "../../../XrEUI/ModernPanel.h"
+namespace MP = ModernUI::Panel;
 
 UILightTool::UILightTool()
 {
@@ -10,28 +12,19 @@ UILightTool::~UILightTool()
 
 void UILightTool::Draw()
 {
-	ImGui::SetNextItemOpen(true, ImGuiCond_FirstUseEver);
-	if (ImGui::TreeNode("Affect in D3D"))
+	if (MP::BeginSection("Affect in D3D", "cls_light"))
 	{
-		ImGui::Unindent(ImGui::GetStyle().IndentSpacing);
-		ImGui::PushItemWidth(-1);
-		float size = float(ImGui::CalcItemWidth());
-		{
-			if (ImGui::Button("Enable Sel", ImVec2(size / 2, 0)))
-				UseInD3D(false, true);
-			ImGui::SameLine(0, 2);
-			if (ImGui::Button("Enable All", ImVec2(size / 2, 0)))
-				UseInD3D(true, true);
-
-			if (ImGui::Button("Disable Sel", ImVec2(size / 2, 0)))
-				UseInD3D(false, false);
-			ImGui::SameLine(0, 2);
-			if (ImGui::Button("Disable All", ImVec2(size / 2, 0)))
-				UseInD3D(true, false);
-		}
-
-		ImGui::Indent(ImGui::GetStyle().IndentSpacing);
-		ImGui::TreePop();
+		MP::BeginRow(2);
+		if (MP::Action("Enable Selected", "Eye", "The selected lights light the viewport"))
+			UseInD3D(false, true);
+		if (MP::Action("Enable All", "Eye", "Every light lights the viewport"))
+			UseInD3D(true, true);
+		if (MP::Action("Disable Selected", "EyeOff", "The selected lights do not light the viewport"))
+			UseInD3D(false, false);
+		if (MP::Action("Disable All", "EyeOff", "No light lights the viewport"))
+			UseInD3D(true, false);
+		MP::EndRow();
+		MP::EndSection();
 	}
 }
 

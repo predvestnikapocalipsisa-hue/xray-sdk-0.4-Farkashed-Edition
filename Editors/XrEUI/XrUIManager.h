@@ -39,6 +39,10 @@ public:
     static void SetWindowEffects(const float* glowColor, float glowWidth, float glowStrength,
         bool glowEnabled, bool backgroundBlur, float backgroundOpacity);
     static bool IsBackgroundBlurAvailable();
+    // Where the 3D view is: docked panels take the ambient light of the scene from there while the glass is on
+    static void SetGlassAmbient(float minX, float minY, float maxX, float maxY);
+    // Without the dock space the workspace belongs to the editor: its panels are drawers over the scene
+    static void SetDockSpaceEnabled(bool enabled);
     static void SetUIScale(float scale);
     static float GetUIScale();
     static void SetMediaPlayerVisible(bool visible);
@@ -54,6 +58,8 @@ public:
     static void Toast(EUIToast kind, const char *title, const char *text = "", const char *key = nullptr, std::function<void()> action = {});
     // Editor shortcuts are ignored while a modal view is shown
     static void BlockShortcuts(bool block);
+    // Widgets after the menus of the title bar (the tabs of the workspaces): draws at the position, returns the width
+    static float (*TitleWidgets)(float x, float y, float height);
     static bool HandleWindowFrame(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam, LRESULT& result);
 
 	void ResetBegin();

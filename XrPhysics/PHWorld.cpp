@@ -18,6 +18,7 @@
 #include "../xrserverentities/PHSynchronize.h"
 #include "../xrserverentities/phnetstate.h"
 #include "geometrybits.h"
+#include "../xrEngine/xrLevel.h"
 #include "console_vars.h"
 #include "../xrengine/device.h"
 #include "../xrcdb/xr_area.h"
@@ -61,8 +62,34 @@ void __stdcall destroy_physics_world()
 CObjectSpace *__stdcall create_object_space()
 {
 	// CFileReader* fr =	xr_new<CFileReader>("D:/STALKER/resources/gamedata/levels/stohe_selo/level.cform");
+	// The ground of the Actor Editor. SoC-style SDKs have no $server_data_root$ and often no such file:
+	// a flat floor at zero height does the same job.
 	string_path fn;
-	FS.update_path(fn, "$server_data_root$", "ActorEditorLevel.cform");
+	if (!FS.path_exist("$server_data_root$") || !FS.exist(fn, "$server_data_root$", "ActorEditorLevel.cform"))
+	{
+		const float size = 500.f;
+		Fvector verts[4];
+		verts[0].set(-size, 0.f, -size);
+		verts[1].set(-size, 0.f, size);
+		verts[2].set(size, 0.f, size);
+		verts[3].set(size, 0.f, -size);
+		CDB::TRI tris[2];
+		const u32 faces[2][3] = {{0, 1, 2}, {0, 2, 3}};
+		for (int i = 0; i < 2; ++i)
+		{
+			tris[i].verts[0] = faces[i][0];
+			tris[i].verts[1] = faces[i][1];
+			tris[i].verts[2] = faces[i][2];
+			tris[i].dummy = 0;
+		}
+		hdrCFORM H;
+		H.version = CFORM_CURRENT_VERSION;
+		H.vertcount = 4;
+		H.facecount = 2;
+		H.aabb.set(-size, -1.f, -size, size, 1.f, size);
+		Msg("* Physics: no ActorEditorLevel.cform, using a flat floor");
+		return mesh_create_object_space(verts, tris, H, nullptr);
+	}
 	CFileReader *fr = xr_new<CFileReader>(fn);
 	CObjectSpace *os = xr_new<CObjectSpace>();
 	g_SpatialSpace = xr_new<ISpatial_DB>();

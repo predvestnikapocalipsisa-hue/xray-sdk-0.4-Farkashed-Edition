@@ -443,7 +443,7 @@ std::wstring LauncherPlatform::PickSDKDirectory(const wchar_t* title)
     return selected;
 }
 
-bool LauncherPlatform::StartEditor(const std::wstring& executable, const std::wstring& file, std::wstring& error)
+bool LauncherPlatform::StartEditor(const std::wstring& executable, const std::wstring& file, std::wstring& error, const std::wstring& workspace)
 {
     const std::wstring directory = executable.substr(0, executable.find_last_of(L"\\/"));
     if (!FarkashedLauncher::FileExists(executable))
@@ -472,6 +472,8 @@ bool LauncherPlatform::StartEditor(const std::wstring& executable, const std::ws
     std::wstring arguments = QuoteArgument(host) + L" --sdk-editor " + editor;
     if (debugMode)
         arguments += L" -sdk_debug";
+    if (!workspace.empty())
+        arguments += L" --workspace " + workspace;
     if (!file.empty())
         arguments += L" --launcher-open " + QuoteArgument(file);
     std::vector<wchar_t> commandLine(arguments.begin(), arguments.end());

@@ -31,6 +31,7 @@
     <ClCompile Include="..\XrECore\Editor\pDomain.cpp" />
     <ClCompile Include="noise.cpp" />
     <ClCompile Include="ParticleEditor.cpp" />
+    <ClCompile Include="ParticleWorkspace.cpp" />
     <ClCompile Include="ParticleEffectActionsImpl.cpp" />
     <ClCompile Include="ParticleEffectEditor.cpp" />
     <ClCompile Include="ParticleGroupEditor.cpp" />

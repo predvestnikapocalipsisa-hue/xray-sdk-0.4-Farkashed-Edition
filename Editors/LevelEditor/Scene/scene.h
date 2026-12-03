@@ -773,6 +773,10 @@ public:
 
 
 	void FillProp(LPCSTR pref, PropItemVec &items, ObjClassID cls_id);
+	// Settings of the level itself: name, build options, usage
+	void FillLevelProp(LPCSTR pref, PropItemVec &items);
+	// Properties of the tool and of its selected objects
+	void FillToolProp(LPCSTR pref, PropItemVec &items, ObjClassID cls_id);
 
 
 

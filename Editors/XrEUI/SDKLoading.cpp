@@ -8,6 +8,7 @@
 #include "imgui_internal.h"
 #include "SDKLoading.h"
 #include "SDKBackdrop.h"
+#include "ModernUI.h"
 #include "../../LauncherAssets/ResourceIds.h"
 // The DirectX SDK of the project has an older dxgitype.h, wincodec.h needs only these names
 #define __dxgitype_h__
@@ -441,7 +442,8 @@ struct SDKLoading::State
                 device->SetRenderState(D3DRS_COLORWRITEENABLE, D3DCOLORWRITEENABLE_RED | D3DCOLORWRITEENABLE_GREEN | D3DCOLORWRITEENABLE_BLUE);
                 continue;
             }
-            if (!command.ElemCount) continue;
+            // The liquid glass id is a marker of imgui_impl_dx9, this renderer has no backdrop for it
+            if (!command.ElemCount || ModernUI::IsGlassTexture(command.TextureId)) continue;
             const RECT clip = { LONG(center.x + (command.ClipRect.x - center.x) * grow), LONG(center.y + (command.ClipRect.y - center.y) * grow),
                 LONG(center.x + (command.ClipRect.z - center.x) * grow + 1.f), LONG(center.y + (command.ClipRect.w - center.y) * grow + 1.f) };
             if (clip.right <= clip.left || clip.bottom <= clip.top) continue;

@@ -50,7 +50,8 @@ class CLevelTool : public CToolCustom
     void RealSetAction(ETAction act);
     void RealSetTarget(ObjClassID tgt, int sub_tgt, bool bForced); //=false);
 
-    UIPropertiesForm *m_Props;
+    UIPropertiesForm *m_Props;      // the current tool and its selection
+    UIPropertiesForm *m_LevelProps; // the level itself
     void OnPropsModified();
     void OnPropsClose();
 
@@ -68,6 +69,7 @@ public:
 
     IC UIToolCustom *GetToolForm() const { return m_ToolForm; }
     IC UIPropertiesForm *GetProperties() const { return m_Props; }
+    IC UIPropertiesForm *GetLevelProperties() const { return m_LevelProps; }
     IC ObjClassID GetTarget() { return target; }
     IC int GetSubTarget() { return sub_target; }
     virtual void SetAction(ETAction act);

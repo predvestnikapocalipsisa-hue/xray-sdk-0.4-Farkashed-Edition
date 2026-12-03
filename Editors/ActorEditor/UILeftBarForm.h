@@ -10,6 +10,8 @@ public:
 	UILeftBarForm();
 	virtual ~UILeftBarForm();
 	virtual void Draw();
+	// In the SDK the properties are a panel of their own, in the right drawer
+	void DrawProperties();
 	IC RenderMode GetRenderMode() { return m_RenderMode; }
 	void SetRenderMode(bool bEngineNode);
 	IC int GetPickMode() const { return m_PickMode; }

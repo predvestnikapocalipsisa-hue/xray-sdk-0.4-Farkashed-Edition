@@ -237,6 +237,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="ActorEditor.cpp" />
+    <ClCompile Include="ActorWorkspace.cpp" />
     <ClCompile Include="UIBoneForm.cpp" />
     <ClCompile Include="UIKeyForm.cpp" />
     <ClCompile Include="UILeftBarForm.cpp" />

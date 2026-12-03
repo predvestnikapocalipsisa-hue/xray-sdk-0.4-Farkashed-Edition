@@ -7,7 +7,7 @@ public:
 	virtual ~UIPropertiesItem() = default;
 	PropItem* PItem;
 	UIPropertiesForm* PropertiesFrom;
-	void Draw();
+	void Draw(int depth = 0);
 	void DrawRoot();
 	bool PassFilter() const;
 	void DrawItem(float width = -1.f);
@@ -18,4 +18,10 @@ protected:
 
 private:
 	void RemoveMixed();
+	// The name on the left, the value in the column of values
+	void DrawRow(UIPropertiesItem* transformButtons);
+	void DrawValue(UIPropertiesItem* transformButtons);
+	// A paired "<name> Copy/Paste" button which is drawn next to a transform vector
+	UIPropertiesItem* FindTransformButtons() const;
+	bool IsPairedButton() const;
 };

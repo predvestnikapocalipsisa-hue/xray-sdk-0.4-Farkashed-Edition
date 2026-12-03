@@ -1,4 +1,6 @@
 #include "stdafx.h"
+#include "../../../XrEUI/ModernPanel.h"
+namespace MP = ModernUI::Panel;
 
 UIGroupTool::UIGroupTool()
 {
@@ -12,113 +14,68 @@ UIGroupTool::~UIGroupTool()
 
 void UIGroupTool::Draw()
 {
-	ImGui::Separator();
+	if (MP::BeginSection("Commands", "cls_group"))
 	{
-		ImGui::BulletText("Commands", ImGuiDir_Left);
-		if (ImGui::BeginPopupContextItem("Commands", 1))
-		{
-			if (ImGui::MenuItem("Group"))
-			{
-				ParentTools->GroupObjects();
-			}
-			if (ImGui::MenuItem("Ungroup"))
-			{
-				ParentTools->UngroupObjects();
-			}
-			ImGui::Separator();
-			if (ImGui::MenuItem("Make Thumbnail"))
-			{
-				ParentTools->MakeThumbnail();
-			}
-			ImGui::Separator();
-			if (ImGui::MenuItem("Save As ..."))
-			{
-				ParentTools->SaveSelectedObject();
-			}
-			ImGui::EndPopup();
-		}
-		ImGui::OpenPopupOnItemClick("Commands", 0);
+		MP::BeginRow(2);
+		if (MP::Action("Group", "cls_group", "Make a group of the selected objects", MP::Primary))
+			ParentTools->GroupObjects();
+		if (MP::Action("Ungroup", "Ungroup", "Break the selected groups"))
+			ParentTools->UngroupObjects();
+		if (MP::Action("Make Thumbnail", "Image", "Thumbnail of the selected group"))
+			ParentTools->MakeThumbnail();
+		if (MP::Action("Save As...", "Save", "Save the selected group to the library"))
+			ParentTools->SaveSelectedObject();
+		MP::EndRow();
+		MP::EndSection();
 	}
-	ImGui::Separator();
-	ImGui::SetNextItemOpen(true, ImGuiCond_FirstUseEver);
-	if (ImGui::TreeNode("Current Object"))
+	if (MP::BeginSection("Current Object", "Target"))
 	{
-		ImGui::Unindent(ImGui::GetStyle().IndentSpacing);
+		MP::Field("Current");
+		ImGui::AlignTextToFramePadding();
+		ImGui::TextUnformatted(m_Current.size() ? m_Current.c_str() : "none");
+		MP::BeginRow(2);
+		if (MP::Action("Select...", "Folder", "Choose the group to append"))
 		{
-			ImGui::SetNextItemWidth(-1);
-			float size = float(ImGui::CalcItemWidth());
-			{
-				if (ImGui::Button("Select ...", ImVec2(size / 2, 0)))
-				{
-					UIChooseForm::SelectItem(smGroup, 1, m_Current.c_str());
-					m_ChooseGroup = true;
-				}
-				ImGui::SameLine(0, 2);
-				if (ImGui::Button("Reload Refs", ImVec2(size / 2, 0)))
-				{
-					ParentTools->ReloadRefsSelectedObject();
-					// bForceInitListBox = TRUE;
-					Tools->UpdateProperties(TRUE);
-				}
-			}
-			ImGui::Text("Current:%s", m_Current.c_str() ? m_Current.c_str() : "");
+			UIChooseForm::SelectItem(smGroup, 1, m_Current.c_str());
+			m_ChooseGroup = true;
 		}
-		ImGui::Separator();
-		ImGui::Indent(ImGui::GetStyle().IndentSpacing);
-		ImGui::TreePop();
+		if (MP::Action("Reload Refs", "Refresh", "Reload the references of the selected groups"))
+		{
+			ParentTools->ReloadRefsSelectedObject();
+			Tools->UpdateProperties(TRUE);
+		}
+		MP::EndRow();
+		MP::EndSection();
 	}
-	ImGui::SetNextItemOpen(true, ImGuiCond_FirstUseEver);
-	if (ImGui::TreeNode("Reference Select"))
+	if (MP::BeginSection("Reference Select", "Select"))
 	{
-		ImGui::Unindent(ImGui::GetStyle().IndentSpacing);
-		{
-			ImGui::Text("Select by Current: ");
-			ImGui::SameLine();
-			if (ImGui::Button(" +"))
-			{
-				SelByRefObject(true);
-			}
-			ImGui::SameLine();
-			if (ImGui::Button(" -"))
-			{
-				SelByRefObject(false);
-			}
-			ImGui::Text("Select by Selected:");
-			ImGui::SameLine();
-			if (ImGui::Button("=%"))
-			{
-				MultiSelByRefObject(true);
-			}
-			ImGui::SameLine();
-			if (ImGui::Button("+%"))
-			{
-				MultiSelByRefObject(false);
-			}
-			ImGui::SameLine();
-			ImGui::SetNextItemWidth(-ImGui::GetTextLineHeight() - 8);
-			ImGui::DragFloat("%", &m_selPercent, 1, 0, 100, "%.1f");
-		}
-		ImGui::Separator();
-		ImGui::Indent(ImGui::GetStyle().IndentSpacing);
-		ImGui::TreePop();
+		MP::Caption("By the current object");
+		MP::BeginRow(2, 70.f);
+		if (MP::Action("Select", "Plus", "Select every object with the reference of the current one"))
+			SelByRefObject(true);
+		if (MP::Action("Deselect", "Minus", "Deselect every object with the reference of the current one"))
+			SelByRefObject(false);
+		MP::EndRow();
+		MP::Caption("By the references of the selection");
+		MP::Field("Percent");
+		ImGui::SliderFloat("##ref percent", &m_selPercent, 0.f, 100.f, "%.0f %%");
+		MP::BeginRow(2, 70.f);
+		if (MP::Action("Select only", "Percent", "Select this percent of the objects with the references of the selection, the rest is deselected (=%)"))
+			MultiSelByRefObject(true);
+		if (MP::Action("Add", "Plus", "Add this percent of the objects with the references of the selection to it (+%)"))
+			MultiSelByRefObject(false);
+		MP::EndRow();
+		MP::EndSection();
 	}
-	ImGui::SetNextItemOpen(true, ImGuiCond_FirstUseEver);
-	if (ImGui::TreeNode("Pivot Alignment"))
+	if (MP::BeginSection("Pivot Alignment", "PivotMedian"))
 	{
-		ImGui::Unindent(ImGui::GetStyle().IndentSpacing);
-		{
-			if (ImGui::Button("Center To Group", ImVec2(-1, 0)))
-			{
-				ParentTools->CenterToGroup();
-			}
-			if (ImGui::Button("Align To Object...", ImVec2(-1, 0)))
-			{
-				ParentTools->AlignToObject();
-			}
-		}
-		ImGui::Separator();
-		ImGui::Indent(ImGui::GetStyle().IndentSpacing);
-		ImGui::TreePop();
+		MP::BeginRow(2);
+		if (MP::Action("Center To Group", "PivotMedian", "Move the pivot to the center of the group"))
+			ParentTools->CenterToGroup();
+		if (MP::Action("Align To Object...", "PivotActive", "Move the pivot to an object"))
+			ParentTools->AlignToObject();
+		MP::EndRow();
+		MP::EndSection();
 	}
 }
 

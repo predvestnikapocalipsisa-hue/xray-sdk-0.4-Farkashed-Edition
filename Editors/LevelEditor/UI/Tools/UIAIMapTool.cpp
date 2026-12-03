@@ -1,4 +1,6 @@
 #include "stdafx.h"
+#include "../../../XrEUI/ModernPanel.h"
+namespace MP = ModernUI::Panel;
 
 UIAIMapTool::UIAIMapTool()
 {
@@ -17,199 +19,123 @@ UIAIMapTool::~UIAIMapTool()
 
 void UIAIMapTool::Draw()
 {
-	ImGui::SetNextItemOpen(true, ImGuiCond_FirstUseEver);
-	if (ImGui::TreeNode("Commands"))
+	if (MP::BeginSection("Generation", "Wand"))
 	{
-		ImGui::Unindent(ImGui::GetStyle().IndentSpacing);
+		MP::BeginRow(2);
+		if (MP::Action("Generate Full", "Wand", "Build the AI map over the whole level", MP::Primary))
+			tool->GenerateMap(false);
+		if (MP::Action("Generate Selected", "Wand", "Build the AI map over the selected objects only"))
+			tool->GenerateMap(true);
+		if (MP::Action("Smooth Selected", "Motion", "Smooth the heights of the selected nodes"))
+			tool->SmoothNodes();
+		if (MP::Action("Reset Selected", "Refresh", "Reset the selected nodes"))
+			tool->ResetNodes();
+		MP::EndRow();
+		if (MP::Action("Clear AI Map", "Delete", "Remove every node of the AI map", MP::Danger))
 		{
-			if (ImGui::Button("Select 0-Link Nodes", ImVec2(-1, 0)))
+			if (ELog.DlgMsg(mtConfirmation, mbYes | mbNo, "Are you sure to clear AI Map?") == mrYes)
 			{
-				tool->SelectNodesByLink(0);
+				tool->Clear();
+				Scene->UndoSave();
+			}
+		}
+		MP::Divider();
+		MP::Toggle("Ignore Constraints", &m_IgnoreConstraints, "New nodes are added without the checks of the constraints");
+		MP::Toggle("Auto Link", &m_AutoLink, "New nodes are linked to their neighbours");
+		MP::EndSection();
+	}
+	if (MP::BeginSection("Links", "Link"))
+	{
+		static const char *modes[] = {"Add", "Delete", "Invert"};
+		static const char *tips[] = {"The arrows add links of the selected nodes", "The arrows delete links of the selected nodes", "The arrows invert links of the selected nodes"};
+		int mode = m_Mode == mdAppend ? 0 : m_Mode == mdRemove ? 1 : 2;
+		if (MP::Segmented("link mode", modes, 3, &mode, tips))
+			m_Mode = mode == 0 ? mdAppend : mode == 1 ? mdRemove : mdInvert;
+		MP::BeginRow(3, 30.f);
+		MP::Blank();
+		if (MP::Action("##forward", "ArrowUp", "Forward side"))
+			SideClick(1);
+		MP::Blank();
+		if (MP::Action("##left", "ArrowLeft", "Left side"))
+			SideClick(0);
+		if (MP::Action("##all", "Target", "All four sides"))
+			SideClick(4);
+		if (MP::Action("##right", "ArrowRight", "Right side"))
+			SideClick(2);
+		MP::Blank();
+		if (MP::Action("##back", "ArrowDown", "Back side"))
+			SideClick(3);
+		MP::Blank();
+		MP::EndRow();
+		MP::Caption("Select nodes by the number of links");
+		MP::BeginRow(3, 50.f);
+		static const char *counts[] = {"0 links", "1 link", "2 links"};
+		for (int links = 0; links < 3; ++links)
+			if (MP::Action(counts[links], "Select", "Select the nodes with this number of links"))
+			{
+				tool->SelectNodesByLink(links);
+				Scene->UndoSave();
 				UI->RedrawScene();
 			}
-			if (ImGui::Button("Generate Full", ImVec2(-1, 0)))
-			{
-				tool->GenerateMap(false);
-			}
-			if (ImGui::Button("Generate Selected", ImVec2(-1, 0)))
-			{
-				tool->GenerateMap(true);
-			}
-			if (ImGui::Button("Clear AI Map", ImVec2(-1, 0)))
-			{
-				if (ELog.DlgMsg(mtConfirmation, mbYes | mbNo, "Are you sure to clear AI Map?") == mrYes)
-				{
-					tool->Clear();
-					Scene->UndoSave();
-				}
-			}
-		}
-		ImGui::Separator();
-		{
-			if (ImGui::Button("Smooth Selected", ImVec2(-1, 0)))
-				tool->SmoothNodes();
-			if (ImGui::Button("Reset Selected", ImVec2(-1, 0)))
-				tool->ResetNodes();
-		}
-		ImGui::Separator();
-		ImGui::Indent(ImGui::GetStyle().IndentSpacing);
-		ImGui::TreePop();
+		MP::EndRow();
+		MP::EndSection();
 	}
-	ImGui::SetNextItemOpen(true, ImGuiCond_FirstUseEver);
-	if (ImGui::TreeNode("AI Map Nodes"))
+	string16 count;
+	xr_sprintf(count, "%d", int(m_IgnoreMaterialsList.size()));
+	if (MP::BeginSection("Ignored materials", "Filter", count, !m_IgnoreMaterialsList.empty()))
 	{
-		ImGui::Unindent(ImGui::GetStyle().IndentSpacing);
+		MP::BeginRow(2, 70.f);
+		if (MP::Action("Add...", "Plus", "Nodes are not built on the chosen material"))
 		{
-			ImGui::Checkbox("Ignore Constraints", &m_IgnoreConstraints);
-			ImGui::Checkbox("Auto Link", &m_AutoLink);
+			UIChooseForm::SelectItem(smGameMaterial, 1, 0, 0, 0, 0, 0, 0);
+			m_ChooseIgnoreMaterials = true;
 		}
-		ImGui::Separator();
-		ImGui::Indent(ImGui::GetStyle().IndentSpacing);
-		ImGui::TreePop();
-	}
-	ImGui::SetNextItemOpen(true, ImGuiCond_FirstUseEver);
-	if (ImGui::TreeNode("Ignore materials"))
-	{
-		ImGui::Unindent(ImGui::GetStyle().IndentSpacing);
+		if (MP::Action("Clear", "Delete", "Forget every ignored material", MP::Danger, !m_IgnoreMaterialsList.empty()))
 		{
-			if (ImGui::Button("Add"))
-			{
-				UIChooseForm::SelectItem(smGameMaterial, 1, 0, 0, 0, 0, 0, 0);
-				m_ChooseIgnoreMaterials = true;
-			}
-			ImGui::SameLine(0, -1);
-			if (ImGui::Button("X"))
-			{
-				m_IgnoreMaterialsListSelected = 0;
-				m_IgnoreMaterialsList.clear();
-				tool->m_ignored_materials.clear();
-			}
+			m_IgnoreMaterialsListSelected = 0;
+			m_IgnoreMaterialsList.clear();
+			tool->m_ignored_materials.clear();
+		}
+		MP::EndRow();
+		if (m_IgnoreMaterialsList.empty())
+			MP::Hint("No materials are ignored");
+		else
+		{
 			ImGui::SetNextItemWidth(-1);
 			ImGui::ListBox(
 				"##mat_list_box", &m_IgnoreMaterialsListSelected, [](void *data, int ind, const char **out) -> bool
 				{*out = reinterpret_cast<xr_vector<xr_string>*>(data)->at(ind).c_str();  return true; },
-				reinterpret_cast<void *>(&this->m_IgnoreMaterialsList), m_IgnoreMaterialsList.size(), 7);
+				reinterpret_cast<void *>(&this->m_IgnoreMaterialsList), m_IgnoreMaterialsList.size(), _min(int(m_IgnoreMaterialsList.size()), 6));
 		}
-		ImGui::Separator();
-		ImGui::Indent(ImGui::GetStyle().IndentSpacing);
-		ImGui::TreePop();
+		MP::EndSection();
 	}
-	ImGui::SetNextItemOpen(true, ImGuiCond_FirstUseEver);
-	if (ImGui::TreeNode("Forbidden materials"))
+	xr_sprintf(count, "%d", int(m_ForbiddenMaterialsList.size()));
+	if (MP::BeginSection("Forbidden materials", "Close", count, !m_ForbiddenMaterialsList.empty()))
 	{
-		ImGui::Unindent(ImGui::GetStyle().IndentSpacing);
+		MP::BeginRow(2, 70.f);
+		if (MP::Action("Add...##forbidden_material", "Plus", "Nodes never stand on the chosen material"))
 		{
-			if (ImGui::Button("Add##forbidden_material"))
-			{
-				UIChooseForm::SelectItem(smGameMaterial, 1, 0, 0, 0, 0, 0, 0);
-				m_ChooseForbiddenMaterials = true;
-			}
-			ImGui::SameLine(0, -1);
-			if (ImGui::Button("Clear##forbidden_material"))
-			{
-				m_ForbiddenMaterialsListSelected = 0;
-				m_ForbiddenMaterialsList.clear();
-				tool->m_forbidden_materials.clear();
-			}
+			UIChooseForm::SelectItem(smGameMaterial, 1, 0, 0, 0, 0, 0, 0);
+			m_ChooseForbiddenMaterials = true;
+		}
+		if (MP::Action("Clear##forbidden_material", "Delete", "Forget every forbidden material", MP::Danger, !m_ForbiddenMaterialsList.empty()))
+		{
+			m_ForbiddenMaterialsListSelected = 0;
+			m_ForbiddenMaterialsList.clear();
+			tool->m_forbidden_materials.clear();
+		}
+		MP::EndRow();
+		if (m_ForbiddenMaterialsList.empty())
+			MP::Hint("No materials are forbidden");
+		else
+		{
 			ImGui::SetNextItemWidth(-1);
 			ImGui::ListBox(
 				"##forbidden_mat_list_box", &m_ForbiddenMaterialsListSelected, [](void *data, int ind, const char **out) -> bool
 				{*out = reinterpret_cast<xr_vector<xr_string>*>(data)->at(ind).c_str();  return true; },
-				reinterpret_cast<void *>(&this->m_ForbiddenMaterialsList), m_ForbiddenMaterialsList.size(), 7);
+				reinterpret_cast<void *>(&this->m_ForbiddenMaterialsList), m_ForbiddenMaterialsList.size(), _min(int(m_ForbiddenMaterialsList.size()), 6));
 		}
-		ImGui::Separator();
-		ImGui::Indent(ImGui::GetStyle().IndentSpacing);
-		ImGui::TreePop();
-	}
-	ImGui::SetNextItemOpen(true, ImGuiCond_FirstUseEver);
-	if (ImGui::TreeNode("Link Commands"))
-	{
-		ImGui::Unindent(ImGui::GetStyle().IndentSpacing);
-		ImGui::PushItemWidth(-1);
-		float size = float(ImGui::CalcItemWidth());
-		{
-			float my_tex_w = (float)ImGui::GetIO().Fonts->TexWidth;
-			float my_tex_h = (float)ImGui::GetIO().Fonts->TexHeight;
-
-			{
-				if (ImGui::RadioButton("Add    ", m_Mode == mdAppend))
-				{
-					m_Mode = mdAppend;
-				}
-				ImGui::SameLine(0, -1);
-				ImGui::InvisibleButton("none1", ImVec2(ImGui::GetFrameHeight(), ImGui::GetFrameHeight()));
-				ImGui::SameLine(0, -1);
-				if (ImGui::ArrowButton("Up", ImGuiDir_Up))
-				{
-					SideClick(1);
-				}
-				ImGui::SameLine(0, -1);
-				ImGui::InvisibleButton("none2", ImVec2(ImGui::GetFrameHeight(), ImGui::GetFrameHeight()));
-				ImGui::SameLine(0, -1);
-				ImGui::InvisibleButton("none3", ImVec2(ImGui::GetFrameHeight() * 2, ImGui::GetFrameHeight()));
-				ImGui::SameLine(0, -1);
-				if (ImGui::Button("Select 0-Link", ImVec2(-1, 0)))
-				{
-					tool->SelectNodesByLink(0);
-					Scene->UndoSave();
-				}
-			}
-			{
-				if (ImGui::RadioButton("Delete ", m_Mode == mdRemove))
-				{
-					m_Mode = mdRemove;
-				}
-				ImGui::SameLine(0, -1);
-				if (ImGui::ArrowButton("Left", ImGuiDir_Left))
-				{
-					SideClick(0);
-				}
-				ImGui::SameLine(0, -1);
-				if (ImGui::Button("X", ImVec2(ImGui::GetFrameHeight(), ImGui::GetFrameHeight())))
-				{
-					SideClick(4);
-				}
-				ImGui::SameLine(0, -1);
-				if (ImGui::ArrowButton("Right", ImGuiDir_Right))
-				{
-					SideClick(2);
-				}
-				ImGui::SameLine(0, -1);
-				ImGui::InvisibleButton("none4", ImVec2(ImGui::GetFrameHeight() * 2, ImGui::GetFrameHeight()));
-				ImGui::SameLine(0, -1);
-				if (ImGui::Button("Select 1-Link", ImVec2(-1, 0)))
-				{
-					tool->SelectNodesByLink(1);
-					Scene->UndoSave();
-				}
-			}
-			{
-				if (ImGui::RadioButton("Invert ", m_Mode == mdInvert))
-				{
-					m_Mode = mdInvert;
-				}
-				ImGui::SameLine(0, -1);
-				ImGui::InvisibleButton("none5", ImVec2(ImGui::GetFrameHeight(), ImGui::GetFrameHeight()));
-				ImGui::SameLine(0, -1);
-				if (ImGui::ArrowButton("Down", ImGuiDir_Down))
-				{
-					SideClick(3);
-				}
-				ImGui::SameLine(0, -1);
-				ImGui::InvisibleButton("none6", ImVec2(ImGui::GetFrameHeight(), ImGui::GetFrameHeight()));
-				ImGui::SameLine(0, -1);
-				ImGui::InvisibleButton("none7", ImVec2(ImGui::GetFrameHeight() * 2, ImGui::GetFrameHeight()));
-				ImGui::SameLine(0, -1);
-				if (ImGui::Button("Select 2-Link", ImVec2(-1, 0)))
-				{
-					tool->SelectNodesByLink(2);
-					Scene->UndoSave();
-				}
-			}
-		}
-
-		ImGui::Indent(ImGui::GetStyle().IndentSpacing);
-		ImGui::TreePop();
+		MP::EndSection();
 	}
 }
 

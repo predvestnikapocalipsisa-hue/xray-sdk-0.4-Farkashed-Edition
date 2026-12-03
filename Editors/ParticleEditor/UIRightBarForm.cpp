@@ -10,7 +10,7 @@ UIRightBarForm::~UIRightBarForm()
 
 void UIRightBarForm::Draw()
 {
-	ImGui::Begin("RightBar", 0);
+	ImGui::Begin(MainForm && MainForm->IsEmbedded() ? "Properties###ParticleProperties" : "RightBar", 0);
 
 	if (ImGui::TreeNode("Custom Object"))
 	{

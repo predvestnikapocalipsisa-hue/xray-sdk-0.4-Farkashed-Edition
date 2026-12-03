@@ -88,6 +88,8 @@ public:
 
     virtual void OnFrame() = 0;
     virtual void OnRender() = 0;
+    // The object shown with the edited shader, if any
+    virtual CEditableObject *PreviewObject() { return nullptr; }
 
     virtual void OnDeviceCreate() = 0;
     virtual void OnDeviceDestroy() = 0;

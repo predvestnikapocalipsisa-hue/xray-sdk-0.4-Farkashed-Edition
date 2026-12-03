@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../../XrECore/Editor/ObjectPreview.h"
+#include "ObjectIcons.h"
 
 // Orbit camera with smoothing
 struct SOrbit
@@ -21,7 +22,8 @@ class UIBigPreview
 public:
     UIBigPreview();
 
-    // The window grows from the rectangle and returns to it when closed
+    // The window grows from the rectangle and returns to it when closed.
+    // The key is a name of a library object, or a key with a kind (see CObjectIcons), or "tex:name" for a texture.
     void Open(LPCSTR key, const ImVec2 &min, const ImVec2 &max);
     void Close();
     void CloseImmediately();
@@ -33,7 +35,20 @@ private:
     void DrawContent(ImDrawList *list, const ImVec2 &min, const ImVec2 &max, float alpha);
     void DrawInfo(const ImVec2 &min, const ImVec2 &max, float alpha);
 
+    void Release();
+    void DrawMotions(const ImVec2 &min, const ImVec2 &max, float alpha);
+    CPreviewDrawable *Drawable();
+    LPCSTR Name() const { return m_Name.c_str(); }
+
     CPreviewObject m_Object;
+    CPreviewVisual m_Visual;
+    CPreviewGroup m_Group;
+    IDirect3DTexture9 *m_Texture; // a texture is shown flat
+    ImVec2 m_TextureSize;
+    int m_Kind; // 0 object, 1 model, 2 particles, 3 group, 4 texture
+    xr_string m_Key;
+    xr_vector<shared_str> m_Motions; // of a skeleton
+    xr_string m_Name;
     CObjectPreview m_Preview;
     CObjectPreview::SOptions m_Options;
     SOrbit m_Orbit;

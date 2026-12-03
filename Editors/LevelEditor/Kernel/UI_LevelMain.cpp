@@ -1119,6 +1119,8 @@ char *CLevelMain::GetCaption()
 
 bool CLevelMain::ApplyShortCut(DWORD Key, TShiftState Shift)
 {
+    if (TUI *workspace = Workspaces::Delegate())
+        return workspace->ApplyShortCut(Key, Shift);
     if (IsInGame()) return true;
     // Keys belong to the dragged gizmo
     if (Gizmo.Dragging()) return true;
@@ -1141,6 +1143,8 @@ bool CLevelMain::ApplyShortCut(DWORD Key, TShiftState Shift)
 
 bool CLevelMain::ApplyGlobalShortCut(DWORD Key, TShiftState Shift)
 {
+    if (TUI *workspace = Workspaces::Delegate())
+        return workspace->ApplyGlobalShortCut(Key, Shift);
     if (IsInGame()) return true;
     if (Key == VK_F5 && Shift == ssNone && !ImGui::GetIO().WantTextInput &&
         !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId))
@@ -1363,6 +1367,11 @@ bool CLevelMain::SelectionFrustum(CFrustum &frustum)
 //----------------------------------------------------
 void CLevelMain::RealUpdateScene()
 {
+    if (TUI *workspace = Workspaces::Delegate())
+    {
+        workspace->UpdateSceneOf();
+        return;
+    }
     inherited::RealUpdateScene();
     if (GetEState() == esEditScene)
     {

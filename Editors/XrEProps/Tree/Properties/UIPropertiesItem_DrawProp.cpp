@@ -308,7 +308,19 @@ void UIPropertiesItem::DrawProp()
 			v_speed *= sens * acceleration;
 		}
 
-		if (ImGui::DragFloat3("##value", vector, v_speed, 0.0f, 0.0f, fmt))
+		const bool vectorChanged = ImGui::DragFloat3("##value", vector, v_speed, 0.0f, 0.0f, fmt);
+		{
+			// X, Y and Z are marked with the colors of the axes
+			const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+			const float gap = ImGui::GetStyle().ItemInnerSpacing.x, field = (b.x - a.x - gap * 2.f) / 3.f;
+			static const ImU32 axes[3] = {IM_COL32(232, 76, 76, 255), IM_COL32(110, 196, 84, 255), IM_COL32(76, 140, 240, 255)};
+			for (int i = 0; i < 3; ++i)
+			{
+				const float x = a.x + (field + gap) * i;
+				ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(x + 1.f, a.y + 3.f), ImVec2(x + 3.f, b.y - 3.f), axes[i], 1.f);
+			}
+		}
+		if (vectorChanged)
 		{
 			for (int i = 0; i < 3; i++)
 			{

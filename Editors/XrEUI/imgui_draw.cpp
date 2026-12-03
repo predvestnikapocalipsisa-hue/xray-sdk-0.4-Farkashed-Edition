@@ -1755,6 +1755,20 @@ void ImDrawList::AddText(const ImFont *font, float font_size, const ImVec2 &pos,
         clip_rect.z = ImMin(clip_rect.z, cpu_fine_clip_rect->z);
         clip_rect.w = ImMin(clip_rect.w, cpu_fine_clip_rect->w);
     }
+    // SDK: on Liquid Glass the text lies over whatever is behind the glass, a soft shadow keeps it readable.
+    // Light text gets a dark shadow, dark text a light one.
+    if (GImGui && GImGui->Style.LiquidGlass > 0.f)
+    {
+        const float r = float((col >> IM_COL32_R_SHIFT) & 0xFF), g = float((col >> IM_COL32_G_SHIFT) & 0xFF), b = float((col >> IM_COL32_B_SHIFT) & 0xFF);
+        const bool light = (r * .299f + g * .587f + b * .114f) > 110.f;
+        const float a = float((col >> IM_COL32_A_SHIFT) & 0xFF) * (light ? .55f : .30f) * ImMin(1.f, GImGui->Style.LiquidGlass);
+        if (a >= 4.f)
+        {
+            const ImU32 shadow = (light ? IM_COL32(0, 0, 0, 0) : IM_COL32(255, 255, 255, 0)) | (ImU32(a) << IM_COL32_A_SHIFT);
+            const float offset = ImMax(1.f, ImFloor(font_size / 15.f));
+            font->RenderText(this, font_size, ImVec2(pos.x, pos.y + offset), shadow, clip_rect, text_begin, text_end, wrap_width, cpu_fine_clip_rect != NULL);
+        }
+    }
     font->RenderText(this, font_size, pos, col, clip_rect, text_begin, text_end, wrap_width, cpu_fine_clip_rect != NULL);
 }
 

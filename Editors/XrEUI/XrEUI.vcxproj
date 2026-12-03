@@ -69,6 +69,7 @@
     <ClInclude Include="SDKBackdrop.h" />
     <ClInclude Include="SDKLoading.h" />
     <ClInclude Include="SDKPanel.h" />
+    <ClInclude Include="ModernPanel.h" />
   </ItemGroup>
   <ItemGroup>
     <Natvis Include="imgui.natvis" />

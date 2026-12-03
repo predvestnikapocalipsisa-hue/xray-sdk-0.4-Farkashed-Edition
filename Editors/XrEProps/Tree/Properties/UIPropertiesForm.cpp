@@ -90,16 +90,16 @@ void UIPropertiesForm::Draw()
 		}
 	}
 
-	static ImGuiTableFlags flags = ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_Resizable | ImGuiTableFlags_RowBg | ImGuiTableFlags_PadOuterX;
-
-	if (ImGui::BeginTable("PropertiesGrid", 2, flags))
-	{
-		ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_NoHide | ImGuiTableColumnFlags_WidthStretch, .55f);
-		ImGui::TableSetupColumn("Prop", ImGuiTableColumnFlags_WidthStretch, .45f);
-		ImGui::TableHeadersRow();
-		m_Root.DrawRoot();
-		ImGui::EndTable();
-	}
+	// SDK: sections instead of a two-column tree table. Names are on the left,
+	// values are in one column on the right, whatever the depth of the row.
+	const float dpi = ImGui::GetIO().FontGlobalScale;
+	const float available = ImGui::GetContentRegionAvail().x;
+	const float label = _max(70.f * dpi, _min(floorf(available * .40f), available - 100.f * dpi));
+	m_ValueX = ImGui::GetCursorScreenPos().x + label;
+	const ImVec2 spacing = ImGui::GetStyle().ItemSpacing;
+	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(spacing.x, 3.f * dpi));
+	m_Root.DrawRoot();
+	ImGui::PopStyleVar();
 }
 
 bool UIPropertiesForm::PassFilter(LPCSTR name) const

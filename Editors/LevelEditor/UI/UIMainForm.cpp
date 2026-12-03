@@ -8,6 +8,31 @@
 #include "UIMarkerInfo.h"
 
 UIMainForm* MainForm = nullptr;
+
+namespace
+{
+// The Level Editor as the host workspace: its frame is drawn by UIMainForm itself
+class CLevelWorkspace : public CWorkspace
+{
+public:
+    LPCSTR Name() const override { return "level"; }
+    LPCSTR Title() const override { return "Level"; }
+    LPCSTR Icon() const override { return "Scene"; }
+    bool Create() override { return true; }
+    void Destroy() override {}
+    void DrawMenu() override {}
+    void DrawToolbar() override {}
+    void DrawPanels() override {}
+    const char *const *Panels(int side) const override
+    {
+        static const char *left[] = {"Tools###LeftBar", "Object List", nullptr};
+        static const char *right[] = {"Inspector###Properties", "Level###Level", nullptr};
+        static const char *bottom[] = {"Content Browser", "Log", nullptr};
+        return side == 0 ? left : side == 1 ? right : bottom;
+    }
+};
+CLevelWorkspace levelWorkspace;
+}
 void PollOGSRPreview();
 bool DrawOGSRPreviewViewport();
 void RegisterSDKScriptScene();
@@ -35,6 +60,17 @@ UIMainForm::UIMainForm()
     m_MarkerInfo = xr_new<UIMarkerInfo>();
 
     m_Render->SetContextMenuEvent(TOnRenderContextMenu(this, &UIMainForm::DrawContextMenu));
+    // The scene is the main window: it takes the whole workspace, the panels are drawers over it
+    m_Render->SetFillWorkspace(true);
+    XrUIManager::SetDockSpaceEnabled(false);
+    // One window: panels stay in the editor window and never become windows of their own
+    ImGui::GetIO().ConfigFlags &= ~ImGuiConfigFlags_ViewportsEnable;
+
+    // Level is the first workspace, the other editors come from their modules
+    Workspaces::Register(&levelWorkspace);
+    Workspaces::LoadModules();
+    Workspaces::ActivateFromCommandLine();
+    XrUIManager::TitleWidgets = Workspaces::DrawTabs;
 
     if (dynamic_cast<CLevelPreferences*>(EPrefs)->OpenObjectList)
         UIObjectList::Show();
@@ -45,6 +81,9 @@ UIMainForm::UIMainForm()
 
 UIMainForm::~UIMainForm()
 {
+    // Other workspaces go first, then the host is active again
+    XrUIManager::TitleWidgets = nullptr;
+    Workspaces::DestroyAll();
     LUI->StopInGame();
     dynamic_cast<CLevelPreferences*>(EPrefs)->OpenProperties = !m_Properties->IsClosed();
     dynamic_cast<CLevelPreferences*>(EPrefs)->OpenObjectList = UIObjectList::IsOpen();
@@ -64,6 +103,13 @@ UIMainForm::~UIMainForm()
 
 void UIMainForm::Draw()
 {
+    // A tab clicked during the last frame: the switch happens between frames
+    Workspaces::Update();
+    if (!Workspaces::HostActive())
+    {
+        DrawWorkspace();
+        return;
+    }
     if (LUI->IsInGame())
     {
         XrUIManager::SetStatusBarVisible(false);
@@ -71,28 +117,53 @@ void UIMainForm::Draw()
         return;
     }
     UIWorkspace::ApplyLayout();
+    // The drawers before any panel: a panel submitted before its drawer is undocked by ImGui
+    UIDrawers::Draw();
     m_MainMenu->Draw(); 
 
     m_TopBar->Draw();
     if (LUI->IsInGame()) return;
-    m_LeftBar->Draw();
-    m_Properties->Draw();
 
-    ImGui::SetNextWindowSize(ImVec2(400, 100), ImGuiCond_FirstUseEver); 
-    
-    if (ImGui::Begin("Scene Manager")) 
-    {
-        UISceneTabBar::Draw(); 
-    }
-    ImGui::End();
-
+    // The scene first: everything else floats over it
     if (!DrawOGSRPreviewViewport())
     {
+        float left, right, bottom;
+        UIDrawers::GetCovered(left, right, bottom);
+        m_Render->SetSafeInsets(left, 0.f, right, bottom);
         m_Render->Draw();
         m_MarkerInfo->Draw();
         m_Welcome->Draw();
     }
+    m_LeftBar->Draw();
+    m_Properties->Draw();
     m_StatusBar->Draw();
+    UIDrawers::DrawTabs();
+    UICommandPalette::Draw();
+
+    // Ctrl+Shift+F12: ImGui metrics, they show which window takes the mouse
+    static bool metrics = false;
+    const ImGuiIO &io = ImGui::GetIO();
+    if (io.KeyCtrl && io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_F12, false))
+        metrics = !metrics;
+    if (metrics)
+        ImGui::ShowMetricsWindow(&metrics);
+}
+
+// Another editor is active: the host gives it the menus, the toolbar and the drawers, and keeps the scene view
+void UIMainForm::DrawWorkspace()
+{
+    CWorkspace *workspace = Workspaces::Active();
+    UIDrawers::Draw();
+    workspace->DrawMenu();
+    // One toolbar for the SDK: the editor adds its buttons to it
+    m_TopBar->Draw();
+    float left, right, bottom;
+    UIDrawers::GetCovered(left, right, bottom);
+    m_Render->SetSafeInsets(left, 0.f, right, bottom);
+    m_Render->Draw();
+    workspace->DrawPanels();
+    workspace->DrawOverlays();
+    UIDrawers::DrawTabs();
     UICommandPalette::Draw();
 }
 
@@ -106,6 +177,9 @@ bool UIMainForm::Frame()
 
 void UIMainForm::DrawContextMenu()
 {
+    // The menu of the scene belongs to the Level
+    if (!Workspaces::HostActive())
+        return;
     if (ImGui::BeginMenu("Edit"))
     {
         if (ImGui::MenuItem("Copy"))    ExecCommand(COMMAND_COPY);

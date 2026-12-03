@@ -4,6 +4,7 @@
 #include "ViewportEffects.h"
 #include "UI_ToolsCustom.h"
 #include "ui_main.h"
+#include "D3DUtils.h"
 
 ECORE_API CViewportEffects ViewportEffects;
 
@@ -483,17 +484,29 @@ void CViewportEffects::UpdateShadows()
     if (!Settings.lighting || !Settings.shadows || !CreateShadowMap())
         return;
 
-    const float distance = Settings.shadowDistance;
+    float distance = Settings.shadowDistance;
     const Fvector sun = SunDirection(Settings);
     Fvector direction;
     direction.invert(sun);
 
-    // Most of the map covers the area in front of the camera.
-    Fvector forward = EDevice.m_Camera.GetDirection();
-    forward.y = 0;
-    forward.normalize_safe();
-    Fvector center = EDevice.m_Camera.GetPosition();
-    center.mad(forward, distance * 0.7f);
+    Fvector center, focus;
+    float radius = 0.f, floor = 0.f;
+    m_ShadowFocused = Tools && Tools->ShadowFocus(focus, radius, floor) && _valid(radius) && radius > EPS_L;
+    if (m_ShadowFocused)
+    {
+        // A model: the whole map is spent on it and on its shadow on the floor
+        distance = _max(radius * 2.2f, 1.f);
+        center = focus;
+    }
+    else
+    {
+        // Most of the map covers the area in front of the camera.
+        Fvector forward = EDevice.m_Camera.GetDirection();
+        forward.y = 0;
+        forward.normalize_safe();
+        center = EDevice.m_Camera.GetPosition();
+        center.mad(forward, distance * 0.7f);
+    }
 
     // The center moves by steps of whole texels, otherwise edges crawl with the camera.
     Fvector up;
@@ -502,13 +515,17 @@ void CViewportEffects::UpdateShadows()
     view.build_camera_dir(Fvector().set(0, 0, 0), direction, up);
     Fvector light;
     view.transform_tiny(light, center);
-    const float step = 2.f * distance / float(ShadowMapSize) * 64.f;
-    light.x = floorf(light.x / step) * step;
-    light.y = floorf(light.y / step) * step;
-    light.z = floorf(light.z / 32.f) * 32.f;
+    if (!m_ShadowFocused)
+    {
+        const float step = 2.f * distance / float(ShadowMapSize) * 64.f;
+        light.x = floorf(light.x / step) * step;
+        light.y = floorf(light.y / step) * step;
+        light.z = floorf(light.z / 32.f) * 32.f;
+    }
 
     const u32 time = EDevice.dwTimeGlobal;
-    if (m_ShadowValid && m_ShadowCenter.similar(light) && m_ShadowSun.similar(sun) && fsimilar(m_ShadowDistance, distance) &&
+    // An animated model moves every frame: its shadow follows it
+    if (!m_ShadowFocused && m_ShadowValid && m_ShadowCenter.similar(light) && m_ShadowSun.similar(sun) && fsimilar(m_ShadowDistance, distance) &&
         time - m_ShadowTime < ShadowRefreshTime)
         return;
 
@@ -656,6 +673,23 @@ void CViewportEffects::Draw(EShader shader, IDirect3DSurface9 *target, u32 width
         {-1.f + ox, -1.f + oy, 0, 1, 0, 1},
         {1.f + ox, -1.f + oy, 0, 1, 1, 1}};
     HW.pDevice->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, quad, sizeof(SVertex));
+}
+
+void CViewportEffects::RenderFloor(float height)
+{
+    // Big enough to reach the horizon; slightly below the grid, which is drawn over it
+    const float size = 2000.f, y = height - 0.004f;
+    Fvector quad[4];
+    quad[0].set(-size, y, -size);
+    quad[1].set(-size, y, size);
+    quad[2].set(size, y, size);
+    quad[3].set(size, y, -size);
+    RCache.set_xform_world(Fidentity);
+    EDevice.SetShader(EDevice.m_WireShader);
+    const u32 fill = EDevice.dwFillMode;
+    EDevice.SetRS(D3DRS_FILLMODE, D3DFILL_SOLID);
+    DU_impl.DrawPrimitiveL(D3DPT_TRIANGLEFAN, 2, quad, 4, 0xFF5F6268, FALSE, FALSE);
+    EDevice.SetRS(D3DRS_FILLMODE, fill);
 }
 
 void CViewportEffects::RenderSky(IDirect3DSurface9 *target, IDirect3DSurface9 *depth)

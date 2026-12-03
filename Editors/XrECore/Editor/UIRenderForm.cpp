@@ -213,7 +213,8 @@ void SViewportHud::Draw(const ImVec2 &origin, const ImVec2 &size, bool busy)
 
 	// ---- orientation
 	const float radius = 36.f * dpi;
-	const ImVec2 center(origin.x + size.x - radius - 16.f * dpi, origin.y + radius + 16.f * dpi);
+	// Clear of the tab of the right drawer at the edge
+	const ImVec2 center(origin.x + size.x - radius - 44.f * dpi, origin.y + radius + 16.f * dpi);
 	min[count] = ImVec2(center.x - radius - 8.f * dpi, center.y - radius - 8.f * dpi);
 	max[count] = ImVec2(center.x + radius + 8.f * dpi, center.y + radius + 8.f * dpi);
 	const bool over = Contains(mouse) && mouse.x > min[count].x && mouse.y > min[count].y && mouse.x < max[count].x && mouse.y < max[count].y;
@@ -336,9 +337,27 @@ void UIRenderForm::Draw()
 {
 
 	// The scene takes the whole panel, controls float over it
-	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(1.f, 1.f));
-	const bool visible = ImGui::Begin("Render", nullptr, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
-	ImGui::PopStyleVar();
+	ImGuiWindowFlags flags = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
+	if (m_FillWorkspace)
+	{
+		// The workspace is the place between the toolbars and the status bar
+		if (ImGuiWindow *workspace = ImGui::FindWindowByName("Master DockSpace"))
+		{
+			ImGui::SetNextWindowPos(workspace->Pos);
+			ImGui::SetNextWindowSize(workspace->Size);
+		}
+		ImGui::SetNextWindowDockID(0);
+		flags |= ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
+			ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoSavedSettings;
+	}
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, m_FillWorkspace ? ImVec2(0.f, 0.f) : ImVec2(1.f, 1.f));
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, m_FillWorkspace ? 0.f : ImGui::GetStyle().WindowRounding);
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, m_FillWorkspace ? 0.f : ImGui::GetStyle().WindowBorderSize);
+	const bool visible = ImGui::Begin("Render", nullptr, flags);
+	ImGui::PopStyleVar(3);
+	// Filling the workspace, the scene is always behind every panel and drawer
+	if (m_FillWorkspace)
+		ImGui::BringWindowToDisplayBack(ImGui::GetCurrentWindow());
 	if (!visible || !UI || !UI->RT->pSurface)
 	{
 		if (UI && m_mouse_down)
@@ -465,6 +484,7 @@ void UIRenderForm::Draw()
 		}
 
 		draw_list->AddImage(UI->RT->pSurface, canvas_pos, ImVec2(canvas_pos.x + canvas_size.x, canvas_pos.y + canvas_size.y));
+		XrUIManager::SetGlassAmbient(canvas_pos.x, canvas_pos.y, canvas_pos.x + canvas_size.x, canvas_pos.y + canvas_size.y);
 
 		static void* sdk_overlay_texture = nullptr;
         static bool overlayAttempted = false;
@@ -487,8 +507,8 @@ void UIRenderForm::Draw()
 			const ImVec2 overlay_size = { overlay_width, overlay_height };
 			const ImVec2 overlay_pos =
 			{
-				canvas_pos.x + canvas_size.x - overlay_size.x - margin,
-				canvas_pos.y + canvas_size.y - overlay_size.y - margin
+				canvas_pos.x + canvas_size.x - m_Insets[2] - overlay_size.x - margin,
+				canvas_pos.y + canvas_size.y - m_Insets[3] - overlay_size.y - margin
 			};
 
 			draw_list->AddImage((ImTextureID)sdk_overlay_texture, overlay_pos,
@@ -497,7 +517,10 @@ void UIRenderForm::Draw()
 		}
 		DrawMarkerTexts(draw_list, canvas_pos, canvas_size);
 		Tools->GizmoDraw(draw_list);
-		m_Hud.Draw(canvas_pos, canvas_size, m_mouse_down || gizmo_dragged);
+		// The controls of the view keep out of the panels over the scene
+		const ImVec2 safe_pos(canvas_pos.x + m_Insets[0], canvas_pos.y + m_Insets[1]);
+		const ImVec2 safe_size(_max(1.f, canvas_size.x - m_Insets[0] - m_Insets[2]), _max(1.f, canvas_size.y - m_Insets[1] - m_Insets[3]));
+		m_Hud.Draw(safe_pos, safe_size, m_mouse_down || gizmo_dragged);
 	}
 	ImGui::End();
 }

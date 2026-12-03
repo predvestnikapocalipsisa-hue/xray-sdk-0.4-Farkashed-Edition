@@ -11,6 +11,7 @@ public:
 private:
 	void DrawTools(LPCSTR filter);
 	void DrawSnapList();
+	void DrawToolCard();
 
 	bool m_UseSnapList;
 	bool m_SnapListMode;

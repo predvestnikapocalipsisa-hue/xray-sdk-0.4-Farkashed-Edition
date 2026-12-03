@@ -249,6 +249,12 @@ public:
     virtual ~CActorTools();
 
     virtual void Render();
+    virtual bool SupportsViewportEffects();
+    virtual void RenderShadowCasters();
+    virtual bool ShadowFocus(Fvector &center, float &radius, float &floor);
+    void RenderModel();
+    // The gizmo of the SDK moves the model
+    virtual IGizmoTarget *GizmoTarget();
     virtual void RenderEnvironment();
     virtual void OnFrame();
 

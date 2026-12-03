@@ -163,6 +163,7 @@
     <ClCompile Include="UI\UIBigPreview.cpp" />
     <ClCompile Include="UI\UICommandPalette.cpp" />
     <ClCompile Include="UI\UIStatusBar.cpp" />
+    <ClCompile Include="UI\UIDrawers.cpp" />
     <ClCompile Include="UI\UIMarkerInfo.cpp" />
     <ClCompile Include="UI\UIGizmo.cpp" />
     <ClCompile Include="UI\UIWelcome.cpp" />
@@ -263,6 +264,7 @@
     <ClInclude Include="UI\UIBigPreview.h" />
     <ClInclude Include="UI\UICommandPalette.h" />
     <ClInclude Include="UI\UIStatusBar.h" />
+    <ClInclude Include="UI\UIDrawers.h" />
     <ClInclude Include="UI\UIMarkerInfo.h" />
     <ClInclude Include="UI\UIGizmo.h" />
     <ClInclude Include="UI\UIWelcome.h" />

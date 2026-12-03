@@ -1119,6 +1119,7 @@ ImGuiStyle::ImGuiStyle()
     MotionSpeed = 1.0f;
     ShadowSize = 0.0f;
     SmoothScroll = true;
+    LiquidGlass = 0.0f;
     AntiAliasedLines = true;                  // Enable anti-aliased lines/borders. Disable if you are really tight on CPU/GPU.
     AntiAliasedLinesUseTex = true;            // Enable anti-aliased lines/borders using textures where possible. Require backend to render with bilinear filtering (NOT point/nearest filtering).
     AntiAliasedFill = true;                   // Enable anti-aliased filled shapes (rounded rectangles, circles, etc.).
@@ -6503,6 +6504,19 @@ void ImGui::RenderWindowDecorations(ImGuiWindow *window, const ImRect &title_bar
 
     // SDK: floating windows and popups are lifted above the workspace
     const bool popup_like = (flags & (ImGuiWindowFlags_Popup | ImGuiWindowFlags_Tooltip)) != 0;
+    // SDK: liquid glass. Every window is glass, child windows are inside a glass window already.
+    // Floating windows and popups blur what is behind them: it is copied before their shadow.
+    // Docked panels and fixed parts of the workspace (caption, toolbars, status bar) have nothing behind them,
+    // they take the ambient light of the scene. Hosts of dock nodes are covered by their panels and draw no background.
+    // SDK: panels docked in the drawers of the Level Editor (UIDrawers) lie on the glass of the drawer, they have no background
+    const bool in_drawer = window->DockIsActive && window->DockNode && window->DockNode->HostWindow &&
+        strncmp(window->DockNode->HostWindow->Name, "##Drawer", 8) == 0;
+    const bool glass = style.LiquidGlass > 0.0f && !window->Collapsed && !window->ViewportOwned && !in_drawer &&
+        !(flags & (ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_ChildWindow));
+    const bool glass_ambient = glass && (window->DockIsActive || (flags & (ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_DockNodeHost)));
+    const bool glass_host = glass && (flags & ImGuiWindowFlags_DockNodeHost);
+    if (glass && !glass_ambient)
+        ModernUI::GlassCapture(window->DrawList);
     if (style.ShadowSize > 0.0f && !window->DockIsActive && !window->ViewportOwned && !(flags & ImGuiWindowFlags_NoBackground) &&
         (popup_like || !(flags & (ImGuiWindowFlags_ChildWindow | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_DockNodeHost))))
     {
@@ -6569,7 +6583,13 @@ void ImGui::RenderWindowDecorations(ImGuiWindow *window, const ImRect &title_bar
             if (window->DockIsActive)
                 window->DockNode->LastBgColor = bg_col;
 
-            bg_draw_list->AddRectFilled(window->Pos + ImVec2(0, window->TitleBarHeight()), window->Pos + window->Size, bg_col, window_rounding, (flags & ImGuiWindowFlags_NoTitleBar) ? 0 : ImDrawFlags_RoundCornersBottom);
+            if (glass_host || in_drawer)
+                ; // the panels of the node are glass themselves, a drawer is the glass of its panels
+            else if (glass)
+                ModernUI::GlassSurface(bg_draw_list, window->Pos, window->Pos + window->Size, window_rounding, ImDrawFlags_RoundCornersAll, bg_col,
+                    style.LiquidGlass, window->Viewport->Pos, window->Viewport->Size, glass_ambient);
+            else
+                bg_draw_list->AddRectFilled(window->Pos + ImVec2(0, window->TitleBarHeight()), window->Pos + window->Size, bg_col, window_rounding, (flags & ImGuiWindowFlags_NoTitleBar) ? 0 : ImDrawFlags_RoundCornersBottom);
 
             if (window->DockIsActive || (flags & ImGuiWindowFlags_DockNodeHost))
                 bg_draw_list->ChannelsSetCurrent(1);
@@ -6582,7 +6602,8 @@ void ImGui::RenderWindowDecorations(ImGuiWindow *window, const ImRect &title_bar
         // in order for their pos/size to be matching their undocking state.)
         if (!(flags & ImGuiWindowFlags_NoTitleBar) && !window->DockIsActive)
         {
-            ImU32 title_bar_col = GetColorU32(title_bar_is_highlight ? ImGuiCol_TitleBgActive : ImGuiCol_TitleBg);
+            // The glass shows through the title bar too
+            ImU32 title_bar_col = GetColorU32(title_bar_is_highlight ? ImGuiCol_TitleBgActive : ImGuiCol_TitleBg, glass ? 1.0f - 0.6f * style.LiquidGlass : 1.0f);
             window->DrawList->AddRectFilled(title_bar_rect.Min, title_bar_rect.Max, title_bar_col, window_rounding, ImDrawFlags_RoundCornersTop);
         }
 
@@ -15933,10 +15954,16 @@ static void ImGui::DockNodeUpdateTabBar(ImGuiDockNode *node, ImGuiWindow *host_w
     // Title bar
     if (is_focused)
         node->LastFrameFocused = g.FrameCount;
+    // SDK: the tab bar of a docked panel lets its glass show through
     ImU32 title_bar_col = GetColorU32(host_window->Collapsed ? ImGuiCol_TitleBgCollapsed : is_focused ? ImGuiCol_TitleBgActive
-                                                                                                      : ImGuiCol_TitleBg);
+                                                                                                      : ImGuiCol_TitleBg,
+        g.Style.LiquidGlass > 0.0f ? 1.0f - 0.6f * g.Style.LiquidGlass : 1.0f);
     ImDrawFlags rounding_flags = CalcRoundingFlagsForRectInRect(title_bar_rect, host_window->Rect(), DOCKING_SPLITTER_SIZE);
-    host_window->DrawList->AddRectFilled(title_bar_rect.Min, title_bar_rect.Max, title_bar_col, host_window->WindowRounding, rounding_flags);
+    // SDK: in a drawer the tabs lie on its glass, a thin line separates them from the panel
+    if (strncmp(host_window->Name, "##Drawer", 8) == 0)
+        host_window->DrawList->AddLine(ImVec2(title_bar_rect.Min.x + 6.0f, title_bar_rect.Max.y - 0.5f), ImVec2(title_bar_rect.Max.x - 6.0f, title_bar_rect.Max.y - 0.5f), GetColorU32(ImGuiCol_Border, 0.6f));
+    else
+        host_window->DrawList->AddRectFilled(title_bar_rect.Min, title_bar_rect.Max, title_bar_col, host_window->WindowRounding, rounding_flags);
 
     // Docking/Collapse button
     if (has_window_menu_button)

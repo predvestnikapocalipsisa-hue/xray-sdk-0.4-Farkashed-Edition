@@ -1,6 +1,8 @@
 #include "stdafx.h"
 #include "UIDOTool.h"
 #include "Tools/Details/ESceneDOTools.h"
+#include "../../../XrEUI/ModernPanel.h"
+namespace MP = ModernUI::Panel;
 
 UIDOTool::UIDOTool()
 {
@@ -29,176 +31,153 @@ u32 UIDOTool::GetBrushColor() const
 
 void UIDOTool::Draw()
 {
-	ImGui::SetNextItemOpen(true, ImGuiCond_FirstUseEver);
-	if (ImGui::TreeNode("Commands"))
+	if (MP::BeginSection("Slots", "cls_details"))
 	{
-		ImGui::Unindent(ImGui::GetStyle().IndentSpacing);
+		if (MP::Action("First Initialize", "Wand", "Create the slots of the details over the level", MP::Primary))
 		{
-			if (ImGui::Button("First Initialize", ImVec2(-1, 0)))
+			if (DM->Initialize())
+				Scene->UndoSave();
+		}
+		MP::BeginRow(2);
+		if (MP::Action("Reinitialize All", "Refresh", "Build the slots and their objects again"))
+		{
+			if (DM->Reinitialize())
+				Scene->UndoSave();
+		}
+		if (MP::Action("Objects Only", "Refresh", "Reinitialize objects only"))
+		{
+			if (DM->UpdateObjects(true, false))
+				Scene->UndoSave();
+		}
+		if (MP::Action("Selected Slots", "Refresh", "Reinitialize the objects of the selected slots"))
+		{
+			if (DM->UpdateObjects(false, true))
+				Scene->UndoSave();
+		}
+		if (MP::Action("Update Renderer", "Render", "Rebuild the render cache of the details"))
+		{
+			DM->InvalidateCache();
+			Scene->UndoSave();
+		}
+		MP::EndRow();
+		if (MP::Action("Object List...", "List", "Objects of the details and their order"))
+		{
+			m_DOShuffle = true;
+			UIDOShuffle::Show(DM);
+		}
+		MP::BeginRow(2);
+		if (MP::Action("Clear Slots", "Delete", "Reset every slot", MP::Danger))
+		{
+			if (ELog.DlgMsg(mtConfirmation, mbYes | mbNo, "Are you sure to reset slots?") == mrYes)
 			{
-				if (DM->Initialize())
-					Scene->UndoSave();
-			}
-			if (ImGui::Button("Reinitialize All", ImVec2(-1, 0)))
-			{
-				if (DM->Reinitialize())
-					Scene->UndoSave();
-			}
-			if (ImGui::Button("Reinitialize Objects Only", ImVec2(-1, 0)))
-			{
-				if (DM->UpdateObjects(true, false))
-					Scene->UndoSave();
-			}
-			if (ImGui::Button("Reinitialize Selected Slot Objects", ImVec2(-1, 0)))
-			{
-				if (DM->UpdateObjects(false, true))
-					Scene->UndoSave();
-			}
-			ImGui::Separator();
-			if (ImGui::Button("Update Renderer", ImVec2(-1, 0)))
-			{
-				DM->InvalidateCache();
+				DM->ClearSlots();
 				Scene->UndoSave();
 			}
-			ImGui::Separator();
-			if (ImGui::Button("Clear Slots", ImVec2(-1, 0)))
+		}
+		if (MP::Action("Clear Details", "Delete", "Remove the details of the level", MP::Danger))
+		{
+			if (ELog.DlgMsg(mtConfirmation, mbYes | mbNo, "Are you sure to clear details?") == mrYes)
 			{
-				if (ELog.DlgMsg(mtConfirmation, mbYes | mbNo, "Are you sure to reset slots?") == mrYes)
-				{
-					DM->ClearSlots();
-					Scene->UndoSave();
-				}
-			}
-			if (ImGui::Button("Clear Details", ImVec2(-1, 0)))
-			{
-				if (ELog.DlgMsg(mtConfirmation, mbYes | mbNo, "Are you sure to clear details?") == mrYes)
-				{
-					ExecCommand(COMMAND_UPDATE_PROPERTIES);
-					DM->Clear();
-					Scene->UndoSave();
-				}
-			}
-			ImGui::Separator();
-			if (ImGui::Button("Object List", ImVec2(-1, 0)))
-			{
-				m_DOShuffle = true;
-				UIDOShuffle::Show(DM);
+				ExecCommand(COMMAND_UPDATE_PROPERTIES);
+				DM->Clear();
+				Scene->UndoSave();
 			}
 		}
-
-		ImGui::Indent(ImGui::GetStyle().IndentSpacing);
-		ImGui::TreePop();
+		MP::EndRow();
+		MP::EndSection();
 	}
 
-	ImGui::SetNextItemOpen(true, ImGuiCond_FirstUseEver);
-	if (ImGui::TreeNode("Brush Painting (3D Viewport)"))
+	if (MP::BeginSection("Brush Painting", "Brush"))
 	{
-		ImGui::Unindent(ImGui::GetStyle().IndentSpacing);
+		const bool painting = LTools->GetAction() == etaAdd;
+		if (painting)
 		{
-			bool is_painting = (LTools->GetAction() == etaAdd);
-			if (is_painting)
-			{
-				ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.2f, 0.7f, 0.2f, 1.0f));
-				if (ImGui::Button("Painting Mode: ACTIVE [Click to Stop]", ImVec2(-1, 0)))
-				{
-					LTools->SetAction(etaSelect);
-				}
-				ImGui::PopStyleColor();
-			}
-			else
-			{
-				if (ImGui::Button("Start Painting Brush [Viewport]", ImVec2(-1, 0)))
-				{
-					LTools->SetAction(etaAdd);
-				}
-			}
-
-			ImGui::SliderFloat("Brush Radius (m)", &m_BrushRadius, 0.5f, 50.0f, "%.1f m");
-			ImGui::ColorEdit4("Brush Color", m_BrushColor);
-			ImGui::Checkbox("Eraser Mode (or Shift+Drag)", &m_EraserMode);
-
-			ImGui::TextColored(ImVec4(0.8f, 0.8f, 0.8f, 1.0f), "Tip: Drag LMB in viewport to paint.");
-			ImGui::TextColored(ImVec4(0.8f, 0.8f, 0.8f, 1.0f), "Hold Shift + Drag to erase.");
+			if (MP::Action("Painting... click to stop", "Stop", "The brush paints in the viewport now", MP::Active))
+				LTools->SetAction(etaSelect);
 		}
-		ImGui::Indent(ImGui::GetStyle().IndentSpacing);
-		ImGui::TreePop();
+		else if (MP::Action("Start Painting", "Brush", "Paint the map of the details in the viewport", MP::Primary))
+			LTools->SetAction(etaAdd);
+		MP::Field("Radius");
+		ImGui::SliderFloat("##brush radius", &m_BrushRadius, 0.5f, 50.0f, "%.1f m");
+		MP::Field("Color");
+		ImGui::ColorEdit4("##brush color", m_BrushColor, ImGuiColorEditFlags_NoLabel);
+		MP::Toggle("Eraser", &m_EraserMode, "The brush erases. Shift+drag erases too");
+		MP::Hint("Drag LMB in the viewport to paint, Shift+drag to erase.");
+		MP::EndSection();
 	}
 
-	ImGui::SetNextItemOpen(true, ImGuiCond_FirstUseEver);
-	if (ImGui::TreeNode("Texture Transform"))
+	if (MP::BeginSection("Texture Transform", "Transform", nullptr, false))
 	{
-		ImGui::Unindent(ImGui::GetStyle().IndentSpacing);
+		bool changed = false;
+		MP::Field("Offset X");
+		if (ImGui::DragFloat("##offset x", &DM->m_Base.m_Offset.x, 0.5f, -10000.f, 10000.f, "%.2f m")) changed = true;
+		MP::Field("Offset Z");
+		if (ImGui::DragFloat("##offset z", &DM->m_Base.m_Offset.y, 0.5f, -10000.f, 10000.f, "%.2f m")) changed = true;
+		MP::Field("Angle");
+		if (ImGui::DragFloat("##angle", &DM->m_Base.m_Angle, 1.0f, -360.f, 360.f, "%.1f deg")) changed = true;
+
+		if (changed)
 		{
-			bool changed = false;
-			if (ImGui::DragFloat("Offset X (m)", &DM->m_Base.m_Offset.x, 0.5f, -10000.f, 10000.f, "%.2f")) changed = true;
-			if (ImGui::DragFloat("Offset Z (m)", &DM->m_Base.m_Offset.y, 0.5f, -10000.f, 10000.f, "%.2f")) changed = true;
-			if (ImGui::DragFloat("Angle (deg)", &DM->m_Base.m_Angle, 1.0f, -360.f, 360.f, "%.1f")) changed = true;
-
-			if (changed)
+			if (DM->m_Base.Valid())
 			{
-				if (DM->m_Base.Valid())
-				{
-					DM->m_Base.CreateRMFromObjects(DM->GetBBox(), *DM->GetSnapList());
-					UI->RedrawScene();
-				}
-			}
-
-			if (ImGui::Button("Reset Transform", ImVec2(-1, 0)))
-			{
-				DM->m_Base.m_Offset.set(0.f, 0.f);
-				DM->m_Base.m_Angle = 0.f;
-				if (DM->m_Base.Valid())
-				{
-					DM->m_Base.CreateRMFromObjects(DM->GetBBox(), *DM->GetSnapList());
-					UI->RedrawScene();
-				}
+				DM->m_Base.CreateRMFromObjects(DM->GetBBox(), *DM->GetSnapList());
+				UI->RedrawScene();
 			}
 		}
-		ImGui::Indent(ImGui::GetStyle().IndentSpacing);
-		ImGui::TreePop();
+
+		if (MP::Action("Reset Transform", "Refresh", "Zero offset and angle"))
+		{
+			DM->m_Base.m_Offset.set(0.f, 0.f);
+			DM->m_Base.m_Angle = 0.f;
+			if (DM->m_Base.Valid())
+			{
+				DM->m_Base.CreateRMFromObjects(DM->GetBBox(), *DM->GetSnapList());
+				UI->RedrawScene();
+			}
+		}
+		MP::EndSection();
 	}
 
-	ImGui::SetNextItemOpen(true, ImGuiCond_FirstUseEver);
-	if (ImGui::TreeNode("Vegetation Map Creation"))
+	if (MP::BeginSection("Vegetation Map", "Image", nullptr, false))
 	{
-		ImGui::Unindent(ImGui::GetStyle().IndentSpacing);
+		MP::Field("Name");
+		ImGui::InputText("##map name", m_NewMapName, sizeof(m_NewMapName));
+		const char *resolutions[] = {"256x256", "512x512", "1024x1024", "2048x2048"};
+		MP::Field("Resolution");
+		ImGui::Combo("##resolution", &m_NewMapResolution, resolutions, 4);
+
+		u32 res_val = 1024;
+		if (m_NewMapResolution == 0) res_val = 256;
+		else if (m_NewMapResolution == 1) res_val = 512;
+		else if (m_NewMapResolution == 2) res_val = 1024;
+		else if (m_NewMapResolution == 3) res_val = 2048;
+
+		MP::Field("Fill");
+		ImGui::ColorEdit4("##fill color", m_NewMapColor, ImGuiColorEditFlags_NoLabel);
+
+		if (MP::Action("Create Blank Map", "Plus", "A new map filled with the color, painting starts at once"))
 		{
-			ImGui::InputText("Map Name", m_NewMapName, sizeof(m_NewMapName));
-			const char* resolutions[] = { "256x256", "512x512", "1024x1024", "2048x2048" };
-			ImGui::Combo("Resolution", &m_NewMapResolution, resolutions, 4);
-
-			u32 res_val = 1024;
-			if (m_NewMapResolution == 0) res_val = 256;
-			else if (m_NewMapResolution == 1) res_val = 512;
-			else if (m_NewMapResolution == 2) res_val = 1024;
-			else if (m_NewMapResolution == 3) res_val = 2048;
-
-			ImGui::ColorEdit4("Fill Color", m_NewMapColor);
-
-			if (ImGui::Button("Create Blank Map", ImVec2(-1, 0)))
+			u32 clr = color_rgba_f(m_NewMapColor[0], m_NewMapColor[1], m_NewMapColor[2], m_NewMapColor[3]);
+			if (DM->CreateNewBaseTexture(m_NewMapName, res_val, res_val, clr))
 			{
-				u32 clr = color_rgba_f(m_NewMapColor[0], m_NewMapColor[1], m_NewMapColor[2], m_NewMapColor[3]);
-				if (DM->CreateNewBaseTexture(m_NewMapName, res_val, res_val, clr))
-				{
-					Scene->UndoSave();
-					LTools->SetAction(etaAdd);
-				}
-			}
-
-			ImGui::Separator();
-			ImGui::Text("Auto-Generate from Terrain:");
-			ImGui::SliderFloat("Max Slope (deg)", &m_AutoSlopeDeg, 0.0f, 60.0f, "%.1f deg");
-			ImGui::ColorEdit4("Grass Color", m_AutoGrassColor);
-
-			if (ImGui::Button("Auto-Generate Map", ImVec2(-1, 0)))
-			{
-				u32 g_clr = color_rgba_f(m_AutoGrassColor[0], m_AutoGrassColor[1], m_AutoGrassColor[2], m_AutoGrassColor[3]);
-				if (DM->AutoGenerateBaseTexture(m_NewMapName, res_val, res_val, m_AutoSlopeDeg, g_clr))
-					Scene->UndoSave();
+				Scene->UndoSave();
+				LTools->SetAction(etaAdd);
 			}
 		}
-		ImGui::Indent(ImGui::GetStyle().IndentSpacing);
-		ImGui::TreePop();
+
+		MP::Caption("Auto-generate from terrain");
+		MP::Field("Max slope");
+		ImGui::SliderFloat("##max slope", &m_AutoSlopeDeg, 0.0f, 60.0f, "%.1f deg");
+		MP::Field("Grass");
+		ImGui::ColorEdit4("##grass color", m_AutoGrassColor, ImGuiColorEditFlags_NoLabel);
+
+		if (MP::Action("Auto-Generate Map", "Wand", "Grass grows where the terrain is not steeper than the slope", MP::Primary))
+		{
+			u32 g_clr = color_rgba_f(m_AutoGrassColor[0], m_AutoGrassColor[1], m_AutoGrassColor[2], m_AutoGrassColor[3]);
+			if (DM->AutoGenerateBaseTexture(m_NewMapName, res_val, res_val, m_AutoSlopeDeg, g_clr))
+				Scene->UndoSave();
+		}
+		MP::EndSection();
 	}
 }
 

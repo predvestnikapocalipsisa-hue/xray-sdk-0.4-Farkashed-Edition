@@ -17,3 +17,6 @@
 #define IDR_SDK_7ZIP_DLL 116
 #define IDR_SDK_7ZIP_LICENSE 117
 #define IDR_SDK_7ZIP_README 118
+// Faces of the SDK font: IDR_LAUNCHER_FONT is Roboto Regular
+#define IDR_FONT_BOLD 119
+#define IDR_FONT_THIN 120

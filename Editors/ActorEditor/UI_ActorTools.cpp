@@ -1,6 +1,7 @@
 ﻿//---------------------------------------------------------------------------
 
 #include "stdafx.h"
+#include "../XrECore/Editor/ViewportEffects.h"
 #pragma hdrstop
 #define dSINGLE
 #include "animation_blend.h"
@@ -179,11 +180,93 @@ const u32 color_bone_sel_cm = 0xFFFF0000;
 const u32 color_bone_norm_cm = 0xFF700000;
 const float joint_size = 0.025f;
 
+bool CActorTools::SupportsViewportEffects()
+{
+    return m_bReady && EDevice.dwFillMode == D3DFILL_SOLID;
+}
+
+bool CActorTools::ShadowFocus(Fvector &center, float &radius, float &floor)
+{
+    if (!m_bReady || !m_pEditObject)
+        return false;
+    Fbox box = m_pEditObject->GetBox();
+    if (!box.is_valid())
+        return false;
+    if (!IsPhysics())
+        box.xform(m_AVTransform);
+    Fvector half;
+    box.getcenter(center);
+    box.getradius(half);
+    radius = half.magnitude();
+    // A model standing on the ground keeps it; one hanging below zero gets the floor under it
+    floor = _min(0.f, box.min.y);
+    return true;
+}
+
+void CActorTools::RenderModel()
+{
+    if (!m_pEditObject)
+        return;
+    if (m_RenderObject.IsRenderable() && MainForm->GetLeftBarForm()->GetRenderMode() == UILeftBarForm::Render_Engine)
+        ::Render->model_RenderSingle(m_RenderObject.m_pVisual, m_RenderObject.ObjectXFORM(), m_RenderObject.m_fLOD);
+    else
+        m_pEditObject->RenderSkeletonSingle(IsPhysics() ? Fidentity : m_AVTransform);
+    RCache.set_xform_world(Fidentity);
+}
+
+namespace
+{
+// The preview transform of the model: position, rotation and scale of the edited object
+class CActorGizmoTarget : public IGizmoTarget
+{
+public:
+    bool GizmoGet(Fvector &position, Fmatrix &rotation, Fvector &scale) override
+    {
+        CEditableObject *object = ATools->CurrentObject();
+        if (!object || ATools->IsPhysics())
+            return false;
+        position.set(object->a_vPosition);
+        rotation.setHPB(object->a_vRotate.y, object->a_vRotate.x, object->a_vRotate.z);
+        scale.set(object->t_vScale);
+        return true;
+    }
+    void GizmoSet(const Fvector &position, const Fmatrix &rotation, const Fvector &scale) override
+    {
+        CEditableObject *object = ATools->CurrentObject();
+        if (!object)
+            return;
+        object->a_vPosition.set(position);
+        float h, p, b;
+        rotation.getHPB(h, p, b);
+        object->a_vRotate.set(p, h, b);
+        object->t_vScale.set(scale);
+        UI->RedrawScene();
+    }
+    void GizmoCommit() override { ExecCommand(COMMAND_UPDATE_PROPERTIES); }
+};
+CActorGizmoTarget ActorGizmoTarget;
+}
+
+IGizmoTarget *CActorTools::GizmoTarget()
+{
+    return m_bReady && m_pEditObject && !IsPhysics() ? &ActorGizmoTarget : nullptr;
+}
+
+void CActorTools::RenderShadowCasters()
+{
+    if (m_bReady)
+        RenderModel();
+}
+
 void CActorTools::Render()
 {
     if (!m_bReady)
         return;
     PrepareLighting();
+    Fvector focus;
+    float radius, floor;
+    if (UI->IsViewportEffectsPending() && ShadowFocus(focus, radius, floor))
+        ViewportEffects.RenderFloor(floor);
     m_PreviewObject.Render();
     if (m_pEditObject)
     {
@@ -228,6 +311,9 @@ void CActorTools::Render()
             m_pEditObject->RenderSkeletonSingle(World);
         }
     }
+    // Light, shadows and antialiasing for the model; helpers stay sharp and unlit
+    if (UI->IsViewportEffectsPending())
+        UI->ApplyViewportEffects();
 
     inherited::Render();
 }
