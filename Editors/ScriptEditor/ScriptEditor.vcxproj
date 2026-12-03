@@ -27,6 +27,7 @@
     </ProjectConfiguration>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="AiAssist.cpp" />
     <ClCompile Include="CodeEditor.cpp" />
     <ClCompile Include="ConfigApi.cpp" />
     <ClCompile Include="ConfigIde.cpp" />
@@ -40,11 +41,14 @@
     <ClCompile Include="ScriptApiFetch.cpp" />
     <ClCompile Include="ScriptIde.cpp" />
     <ClCompile Include="ScriptLint.cpp" />
+    <ClCompile Include="ScriptPerf.cpp" />
+    <ClCompile Include="ScriptPerfPanel.cpp" />
     <ClCompile Include="ScriptProject.cpp" />
     <ClCompile Include="ScriptWorkspace.cpp" />
     <ClCompile Include="stdafx.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="AiAssist.h" />
     <ClInclude Include="CodeEditor.h" />
     <ClInclude Include="ConfigApi.h" />
     <ClInclude Include="ConfigIde.h" />
@@ -56,6 +60,7 @@
     <ClInclude Include="ScriptApiFetch.h" />
     <ClInclude Include="ScriptIde.h" />
     <ClInclude Include="ScriptLint.h" />
+    <ClInclude Include="ScriptPerf.h" />
     <ClInclude Include="ScriptProject.h" />
     <ClInclude Include="stdafx.h" />
   </ItemGroup>

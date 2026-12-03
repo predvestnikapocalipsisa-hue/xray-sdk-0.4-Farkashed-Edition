@@ -56,6 +56,7 @@ public:
 		int col = -1;		  // -1: the whole line
 		int length = 0;		  // bytes
 		bool warning = false; // yellow: the code runs, but something is likely wrong
+		bool perf = false;	  // violet: the code is likely slow
 	};
 
 	CodeEditor();

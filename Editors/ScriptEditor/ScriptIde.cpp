@@ -3,6 +3,7 @@
 #include "ScriptLint.h"
 #include "../XrECore/Editor/Workspace.h"
 #include "../XrEUI/ModernUI.h"
+#include "../XrEUI/imgui_internal.h"
 #include <commdlg.h>
 #include <shobjidl.h>
 #include <shellapi.h>
@@ -610,6 +611,12 @@ void ScriptIde::LoadSettings()
 			m_Token = value;
 		else if (key == "font")
 			m_FontScale = std::max(0.6f, std::min(2.5f, float(atof(value.c_str()))));
+		else if (key == "ai_model" && !value.empty())
+			m_AiModel = value;
+		else if (key == "ai_language" && !value.empty())
+			m_AiLanguage = value;
+		else if (key == "perf_marks")
+			m_PerfMarks = value != "0";
 		else if (key == "recent" && m_Recent.size() < 12)
 			m_Recent.push_back(Widen(value));
 	}
@@ -625,6 +632,9 @@ void ScriptIde::SaveSettings()
 	char font[32];
 	sprintf_s(font, "%.2f", m_FontScale);
 	text += std::string("font=") + font + "\r\n";
+	text += "ai_model=" + m_AiModel + "\r\n";
+	text += "ai_language=" + m_AiLanguage + "\r\n";
+	text += std::string("perf_marks=") + (m_PerfMarks ? "1" : "0") + "\r\n";
 	for (const std::wstring &r : m_Recent)
 		text += "recent=" + Narrow(r) + "\r\n";
 	ScriptProject::Encoding encoding;
@@ -947,7 +957,7 @@ void ScriptIde::Check(Document &doc, bool now)
 			doc.errors.push_back(marker);
 		}
 	}
-	doc.editor.SetMarkers(doc.errors);
+	ApplyMarkers(doc);
 }
 
 void ScriptIde::UpdateOutline(Document &doc)
@@ -2035,6 +2045,10 @@ void ScriptIde::DrawCentral(const ImVec2 &min, const ImVec2 &max)
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.f);
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.f);
+	// the whole work area in the colour of the editor: the margins kept free for the drawers and their tabs too
+	if (ImGuiWindow *area = ImGui::FindWindowByName("Master DockSpace"))
+		ImGui::GetBackgroundDrawList()->AddRectFilled(area->Pos, ImVec2(area->Pos.x + area->Size.x, area->Pos.y + area->Size.y),
+			ImGui::ColorConvertFloat4ToU32(ImVec4(0.086f, 0.09f, 0.106f, 1.f)));
 	ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.086f, 0.09f, 0.106f, 1.f));
 	const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
 								   ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoScrollWithMouse |
@@ -2128,6 +2142,7 @@ void ScriptIde::DrawCentral(const ImVec2 &min, const ImVec2 &max)
 		if (!m_CompleteOpen)
 			DrawHover(*doc);
 		Check(*doc);
+		UpdatePerf(*doc);
 		DrawStatus(doc, ImVec2(min.x, max.y - statusHeight), max);
 	}
 	ImGui::End();
@@ -2316,6 +2331,7 @@ void ScriptIde::DrawPanels()
 	DrawReference();
 	DrawProblems();
 	DrawSearch();
+	DrawPerformance();
 }
 
 void ScriptIde::DrawFiles()

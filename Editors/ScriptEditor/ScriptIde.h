@@ -1,8 +1,10 @@
 #pragma once
 // The Script Editor: documents, the scripts of the game, the API of the engine, completion and checks
+#include "AiAssist.h"
 #include "CodeEditor.h"
 #include "ScriptApi.h"
 #include "ScriptApiFetch.h"
+#include "ScriptPerf.h"
 #include "ScriptProject.h"
 #include <memory>
 #include <unordered_map>
@@ -97,6 +99,10 @@ private:
 		std::vector<CodeEditor::Marker> errors;
 		std::vector<ScriptProject::Symbol> outline;
 		unsigned outlineVersion = ~0u;
+		// the cost of the script
+		ScriptPerf::Report perf;
+		unsigned perfVersion = ~0u;
+		std::vector<CodeEditor::Marker> perfMarkers;
 	};
 
 	struct Candidate
@@ -166,6 +172,16 @@ private:
 	void DrawApiDetails();
 	void DrawProblems();
 	void DrawSearch();
+	// ---- the cost of the scripts and the model that suggests how to make them faster (ScriptPerfPanel.cpp)
+	void UpdatePerf(Document &doc, bool now = false);
+	void ApplyMarkers(Document &doc);
+	void DrawPerformance();
+	void DrawPerfFile(Document *doc);
+	void DrawPerfProject();
+	void DrawAi(Document *doc);
+	void AskAi(Document &doc, int function, const std::string &question = std::string());
+	bool ReplaceFunction(Document &doc, const std::string &name, const std::string &code);
+	void StartPerfScan();
 	void DrawFindBar(Document &doc);
 	void DrawStatus(Document *doc, const ImVec2 &min, const ImVec2 &max);
 	void DrawWelcome(const ImVec2 &min, const ImVec2 &max);
@@ -235,6 +251,20 @@ private:
 	char m_SearchText[256] = {};
 	bool m_SearchCase = false, m_SearchWord = false, m_SearchFocus = false;
 	std::string m_SearchDone;
+
+	// the cost of the scripts
+	bool m_PerfMarks = true;
+	int m_PerfMode = 0; // 0 this script, 1 all the scripts
+	int m_PerfSelected = -1;
+	ScriptPerf::Scanner m_PerfScanner;
+	std::vector<ScriptPerf::FileResult> m_PerfRows;
+	// the model
+	AiAssist::Client m_Ai;
+	std::string m_AiModel = "qwen2.5-coder:7b", m_AiLanguage = "Russian";
+	int m_AiDoc = -1;		   // the id of the document the answer is about
+	std::string m_AiFunction; // the function it is about
+	bool m_AiProbed = false;
+	char m_AiQuestion[512] = {};
 
 	bool m_ShowToken = false;
 	char m_TokenText[128] = {};

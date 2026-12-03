@@ -1885,6 +1885,10 @@ void DialogIde::DrawCentral(const ImVec2 &min, const ImVec2 &max)
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.f);
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.f);
+	// the whole work area in the colour of the editor: the margins kept free for the drawers and their tabs too
+	if (ImGuiWindow *area = ImGui::FindWindowByName("Master DockSpace"))
+		ImGui::GetBackgroundDrawList()->AddRectFilled(area->Pos, ImVec2(area->Pos.x + area->Size.x, area->Pos.y + area->Size.y),
+			ImGui::ColorConvertFloat4ToU32(ImVec4(0.078f, 0.082f, 0.098f, 1.f)));
 	ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.078f, 0.082f, 0.098f, 1.f));
 	const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
 								   ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoScrollWithMouse |

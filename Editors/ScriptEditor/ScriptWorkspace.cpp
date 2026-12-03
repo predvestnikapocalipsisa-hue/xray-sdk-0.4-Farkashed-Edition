@@ -151,7 +151,7 @@ public:
 	{
 		static const char *left[] = {"Scripts###ScriptFiles", "Outline###ScriptOutline", nullptr};
 		static const char *right[] = {"API###ScriptApi", nullptr};
-		static const char *bottom[] = {"Problems###ScriptProblems", "Find in Files###ScriptSearch", "Log", nullptr};
+		static const char *bottom[] = {"Problems###ScriptProblems", "Find in Files###ScriptSearch", "Performance###ScriptPerf", "Log", nullptr};
 		return side == 0 ? left : side == 1 ? right : bottom;
 	}
 

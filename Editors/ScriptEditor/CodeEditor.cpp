@@ -1571,7 +1571,7 @@ void CodeEditor::Render(const char *id, const ImVec2 &size)
 			x0 = m_OriginX + Visual(m.line, start == std::string::npos ? 0 : int(start)) * m_CharWidth;
 			x1 = std::max(x0 + m_CharWidth * 3, m_OriginX + Visual(m.line, int(s.size())) * m_CharWidth);
 		}
-		const ImU32 wave = m.warning ? IM_COL32(230, 190, 70, 230) : IM_COL32(240, 80, 80, 230);
+		const ImU32 wave = m.perf ? IM_COL32(190, 130, 250, 220) : m.warning ? IM_COL32(230, 190, 70, 230) : IM_COL32(240, 80, 80, 230);
 		const float y = m_OriginY + (m.line + 1) * m_LineHeight - 2.f;
 		for (float x = x0; x < x1; x += 4.f)
 			draw->AddLine(ImVec2(x, y), ImVec2(x + 2.f, y - 2.f), wave, 1.2f), draw->AddLine(ImVec2(x + 2.f, y - 2.f), ImVec2(x + 4.f, y), wave, 1.2f);
@@ -1599,17 +1599,17 @@ void CodeEditor::Render(const char *id, const ImVec2 &size)
 		char number[16];
 		sprintf_s(number, "%d", l + 1);
 		const float w = font->CalcTextSizeA(fontSize, FLT_MAX, 0.f, number).x;
-		bool error = false, warning = false;
+		bool error = false, warning = false, perf = false;
 		for (const Marker &m : m_Markers)
 			if (m.line == l)
-				(m.warning ? warning : error) = true;
-		const ImU32 mark = error ? IM_COL32(240, 80, 80, 255) : IM_COL32(230, 190, 70, 255);
+				(m.perf ? perf : m.warning ? warning : error) = true;
+		const ImU32 mark = error ? IM_COL32(240, 80, 80, 255) : warning ? IM_COL32(230, 190, 70, 255) : IM_COL32(190, 130, 250, 255);
 		const ImU32 color = error	  ? IM_COL32(240, 90, 90, 255)
 							: warning ? IM_COL32(230, 190, 70, 255)
 							: l == m_Cursor.line ? IM_COL32(220, 222, 228, 255)
 												 : IM_COL32(110, 114, 124, 255);
 		draw->AddText(font, fontSize, ImVec2(windowPos.x + m_Gutter - w - m_CharWidth, y + (m_LineHeight - fontSize) * 0.5f), color, number);
-		if (error || warning)
+		if (error || warning || perf)
 			draw->AddCircleFilled(ImVec2(windowPos.x + m_CharWidth * 0.8f, y + m_LineHeight * 0.5f), 3.f, mark);
 	}
 	draw->PopClipRect();
@@ -1627,7 +1627,9 @@ void CodeEditor::Render(const char *id, const ImVec2 &size)
 				if (!open)
 					ImGui::BeginTooltip();
 				open = true;
-				ImGui::PushStyleColor(ImGuiCol_Text, m.warning ? ImVec4(0.95f, 0.8f, 0.35f, 1.f) : ImVec4(1.f, 0.55f, 0.55f, 1.f));
+				ImGui::PushStyleColor(ImGuiCol_Text, m.perf		 ? ImVec4(0.8f, 0.65f, 1.f, 1.f)
+														 : m.warning ? ImVec4(0.95f, 0.8f, 0.35f, 1.f)
+																	 : ImVec4(1.f, 0.55f, 0.55f, 1.f));
 				ImGui::TextUnformatted(m.message.c_str());
 				ImGui::PopStyleColor();
 			}
