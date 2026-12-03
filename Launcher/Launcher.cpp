@@ -597,7 +597,7 @@ namespace
                 }
                 const float ty = y - lift / dpi + height * .5f;
                 Text(draw, x + 66.f, ty - 19.f, "LAUNCH X-RAY SDK", alpha, 16.f, width - 150.f, false, true);
-                Text(draw, x + 66.f, ty + 2.f, "Level, Actor, Shader, Particle, Script and Config editors in one window", alpha * .7f, 12.5f, width - 150.f);
+                Text(draw, x + 66.f, ty + 2.f, "Level, Actor, Shader, Particle, Script, Config and Dialog editors in one window", alpha * .7f, 12.5f, width - 150.f);
                 // the arrow slides with the hover
                 const float as = 18.f * dpi, ax = max.x - (34.f - 7.f * animation.hover) * dpi, ay = min.y + (max.y - min.y - as) * .5f;
                 ModernUI::DrawPath(ModernUI::IconPath("ArrowRight"), ImVec2(ax, ay), as, Tint(palette.text, alpha * (.55f + .45f * animation.hover)), draw);
@@ -621,7 +621,8 @@ namespace
                 { L"shader", 3, "Shader", "Materials" },
                 { L"particle", 2, "Particle", "Effects" },
                 { L"script", 4, "Script", "Lua code", "Script" },
-                { L"config", 4, "Config", "LTX files", "Config" } }; // 4: no picture, the icon is drawn
+                { L"config", 4, "Config", "LTX files", "Config" },
+                { L"dialog", 4, "Dialog", "Conversations", "Chat" } }; // 4: no picture, the icon is drawn
             const int tileCount = int(sizeof(tiles) / sizeof(tiles[0]));
             const float gap = 10.f, tileWidth = (width - gap * float(tileCount - 1)) / float(tileCount), tileHeight = 82.f, tileY = captionY + 20.f;
             ImFont* bold = ModernUI::BoldFont();

@@ -170,6 +170,7 @@ extern "C" __declspec(dllexport) CWorkspace *__cdecl SDKCreateWorkspace()
 }
 
 CWorkspace *CreateConfigWorkspace();
+CWorkspace *CreateDialogWorkspace();
 
 // Every workspace of the module by its number, nullptr past the last one
 extern "C" __declspec(dllexport) CWorkspace *__cdecl SDKCreateWorkspaceEx(int index)
@@ -180,6 +181,8 @@ extern "C" __declspec(dllexport) CWorkspace *__cdecl SDKCreateWorkspaceEx(int in
 		return SDKCreateWorkspace();
 	case 1:
 		return CreateConfigWorkspace();
+	case 2:
+		return CreateDialogWorkspace();
 	default:
 		return nullptr;
 	}

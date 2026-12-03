@@ -32,4 +32,6 @@ void SetPinned(Side side, bool pinned);
 
 // How much of the scene the drawers cover now, from each edge of the workspace (animated)
 void GetCovered(float &left, float &right, float &bottom);
+// What the drawers and their tabs take from the edges: the editors drawn instead of the scene keep it free
+void GetInsets(float &left, float &right, float &bottom);
 } // namespace UIDrawers

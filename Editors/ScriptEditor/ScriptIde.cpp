@@ -1990,8 +1990,26 @@ void ScriptIde::DrawWelcome(const ImVec2 &min, const ImVec2 &max)
 	ImGui::EndGroup();
 }
 
+namespace
+{
+std::wstring g_OpenPath;
+int g_OpenLine = -1;
+} // namespace
+
+void ScriptIde::RequestOpen(const std::wstring &path, int line)
+{
+	g_OpenPath = path;
+	g_OpenLine = line;
+}
+
 void ScriptIde::DrawCentral(const ImVec2 &min, const ImVec2 &max)
 {
+	if (!g_OpenPath.empty())
+	{
+		const std::wstring path = g_OpenPath;
+		g_OpenPath.clear();
+		Open(path, g_OpenLine);
+	}
 	// the background work
 	if (std::shared_ptr<ScriptProject::Index> index = m_Indexer.Take())
 	{

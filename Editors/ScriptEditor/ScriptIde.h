@@ -72,6 +72,8 @@ public:
 	void DrawToolbarExtras();
 	void DrawPanels();
 	void DrawCentral(const ImVec2 &min, const ImVec2 &max);
+	// Another editor (the dialogs) asks to show a script at a line: done on the next frame of the Script Editor
+	static void RequestOpen(const std::wstring &path, int line);
 	void DrawOverlays();
 
 	void Undo();

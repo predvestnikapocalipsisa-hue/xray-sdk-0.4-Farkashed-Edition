@@ -7804,6 +7804,17 @@ static void ImGui::TabBarLayout(ImGuiTabBar* tab_bar)
     // Update scrolling
     if (scroll_to_tab_id != 0)
         TabBarScrollToTab(tab_bar, scroll_to_tab_id, sections);
+    // [SDK] The mouse wheel over the tabs scrolls them, when they don't fit
+    {
+        const float wheel = g.IO.MouseWheel != 0.0f ? g.IO.MouseWheel : -g.IO.MouseWheelH;
+        if (wheel != 0.0f && tab_bar->WidthAllTabs > tab_bar->BarRect.GetWidth() && g.HoveredWindow == g.CurrentWindow &&
+            IsMouseHoveringRect(tab_bar->BarRect.Min, tab_bar->BarRect.Max) && g.ActiveId == 0)
+        {
+            tab_bar->ScrollingTarget -= wheel * g.FontSize * 8.0f;
+            tab_bar->ScrollingTargetDistToVisibility = 0.0f;
+            g.IO.MouseWheel = g.IO.MouseWheelH = 0.0f; // nothing else scrolls with it
+        }
+    }
     tab_bar->ScrollingAnim = TabBarScrollClamp(tab_bar, tab_bar->ScrollingAnim);
     tab_bar->ScrollingTarget = TabBarScrollClamp(tab_bar, tab_bar->ScrollingTarget);
     if (tab_bar->ScrollingAnim != tab_bar->ScrollingTarget)

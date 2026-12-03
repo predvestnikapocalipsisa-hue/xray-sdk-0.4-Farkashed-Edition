@@ -23,6 +23,7 @@ struct Drawer
 	int parked = 0;   // ordinary frames drawn out of the screen while hidden
 	ImVec2 parkedFor; // size of the workspace when it was parked
 	float covered = 0.f; // from the edge of the workspace, follows the slide
+	float inset = 0.f;	 // covered, and the tab beyond it: what the editors without a scene keep free
 	// Panels which were in the drawer last frame. A panel coming into a closed drawer is news on its tab
 	// until the drawer opens.
 	ImVector<ImGuiID> known;
@@ -310,6 +311,13 @@ void GetCovered(float &left, float &right, float &bottom)
 	bottom = drawers[Bottom].covered;
 }
 
+void GetInsets(float &left, float &right, float &bottom)
+{
+	left = drawers[Left].inset;
+	right = drawers[Right].inset;
+	bottom = drawers[Bottom].inset;
+}
+
 void SetPinned(Side side, bool pinned)
 {
 	drawers[side].pinned = pinned;
@@ -511,6 +519,7 @@ void Draw()
 
 		// The tab at the outer edge of the drawer: it moves together with the drawer
 		d.hasPanels = !empty;
+		d.inset = d.covered;
 		if (empty)
 		{
 			d.tabHovered = false;
@@ -537,6 +546,8 @@ void Draw()
 		}
 		d.tabMin = tmin;
 		d.tabMax = tmax;
+		const float gap = 4.f * dpi;
+		d.inset = side == Left ? tmax.x - wmin.x + gap : side == Right ? wmax.x - tmin.x + gap : wmax.y - tmin.y + gap;
 	}
 }
 

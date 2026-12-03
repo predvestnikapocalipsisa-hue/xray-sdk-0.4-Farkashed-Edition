@@ -31,6 +31,9 @@
     <ClCompile Include="ConfigApi.cpp" />
     <ClCompile Include="ConfigIde.cpp" />
     <ClCompile Include="ConfigWorkspace.cpp" />
+    <ClCompile Include="DialogIde.cpp" />
+    <ClCompile Include="DialogModel.cpp" />
+    <ClCompile Include="DialogWorkspace.cpp" />
     <ClCompile Include="LtxLint.cpp" />
     <ClCompile Include="LtxProject.cpp" />
     <ClCompile Include="ScriptApi.cpp" />
@@ -45,6 +48,8 @@
     <ClInclude Include="CodeEditor.h" />
     <ClInclude Include="ConfigApi.h" />
     <ClInclude Include="ConfigIde.h" />
+    <ClInclude Include="DialogIde.h" />
+    <ClInclude Include="DialogModel.h" />
     <ClInclude Include="LtxLint.h" />
     <ClInclude Include="LtxProject.h" />
     <ClInclude Include="ScriptApi.h" />
