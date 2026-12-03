@@ -34,6 +34,10 @@ public:
 	virtual void DrawPanels() = 0;
 	// Dialogs and windows over everything
 	virtual void DrawOverlays() {}
+	// An editor without a 3D scene (Script Editor): the host draws no viewport and no scene tools,
+	// the workspace fills the place of the viewport itself, between the drawers
+	virtual bool HasViewport() const { return true; }
+	virtual void DrawCentral(const ImVec2 &min, const ImVec2 &max) {}
 
 	// Names of the panels living in a drawer (0 left, 1 right, 2 bottom), null-terminated list
 	virtual const char *const *Panels(int side) const = 0;
@@ -90,3 +94,5 @@ namespace Workspaces
 
 // Exported by every editor DLL that can live in the SDK
 typedef CWorkspace *(__cdecl *SDKCreateWorkspaceProc)();
+// Or, for a module of several workspaces, every one by its number and nullptr past the last
+typedef CWorkspace *(__cdecl *SDKCreateWorkspaceExProc)(int index);

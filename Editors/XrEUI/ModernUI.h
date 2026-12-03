@@ -25,6 +25,8 @@ inline ImFont* FindFont(const char* name)
 }
 inline ImFont* BoldFont() { ImFont* font = FindFont("Roboto Bold"); return font ? font : ImGui::GetFont(); }
 inline ImFont* ThinFont() { ImFont* font = FindFont("Roboto Thin"); return font ? font : ImGui::GetFont(); }
+// Monospaced, for code
+inline ImFont* MonoFont() { ImFont* font = FindFont("Consolas"); return font ? font : ImGui::GetFont(); }
 
 inline const char* IconPath(const char* name)
 {
@@ -94,6 +96,7 @@ inline const char* IconPath(const char* name)
         {"Exit", "M 14 4 L 4 4 L 4 20 L 14 20 M 9 12 L 21 12 M 17 8 L 21 12 L 17 16"},
         {"Build", "M 14 6 L 18 2 L 22 6 L 18 10 Z M 15 9 L 5 19 L 2 22 M 5 19 L 8 22"},
         {"Script", "M 8 6 L 2 12 L 8 18 M 16 6 L 22 12 L 16 18 M 14 4 L 10 20"},
+        {"Config", "M 4 6 L 20 6 M 4 12 L 20 12 M 4 18 L 20 18 M 9 4 L 9 8 M 15 10 L 15 14 M 7 16 L 7 20"},
         {"Image", "M 3 4 L 21 4 L 21 20 L 3 20 Z O 8 9 2 M 3 17 L 9 12 L 13 16 L 17 11 L 21 15"},
         {"Book", "M 12 5 L 8 3 L 2 3 L 2 20 L 8 20 L 12 22 L 16 20 L 22 20 L 22 3 L 16 3 Z M 12 5 L 12 22"},
         {"Star", "M 12 2 L 15 9 L 22 9 L 16 14 L 19 21 L 12 17 L 5 21 L 8 14 L 2 9 L 9 9 Z"},

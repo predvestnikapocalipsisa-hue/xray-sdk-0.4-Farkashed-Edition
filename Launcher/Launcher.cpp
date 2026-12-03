@@ -597,7 +597,7 @@ namespace
                 }
                 const float ty = y - lift / dpi + height * .5f;
                 Text(draw, x + 66.f, ty - 19.f, "LAUNCH X-RAY SDK", alpha, 16.f, width - 150.f, false, true);
-                Text(draw, x + 66.f, ty + 2.f, "Level, Actor, Shader and Particle editors in one window", alpha * .7f, 12.5f, width - 150.f);
+                Text(draw, x + 66.f, ty + 2.f, "Level, Actor, Shader, Particle, Script and Config editors in one window", alpha * .7f, 12.5f, width - 150.f);
                 // the arrow slides with the hover
                 const float as = 18.f * dpi, ax = max.x - (34.f - 7.f * animation.hover) * dpi, ay = min.y + (max.y - min.y - as) * .5f;
                 ModernUI::DrawPath(ModernUI::IconPath("ArrowRight"), ImVec2(ax, ay), as, Tint(palette.text, alpha * (.55f + .45f * animation.hover)), draw);
@@ -614,16 +614,19 @@ namespace
             const float captionY = y + 82.f, appearCaption = Appear(.2f);
             Text(draw, x + 2.f, captionY, "OPEN DIRECTLY IN", appearCaption * .45f, 11.f, 300.f, false, true);
             draw->AddLine(Position(x + 118.f, captionY + 7.f), Position(x + width, captionY + 7.f), Tint(palette.text, .08f * appearCaption), 1.f);
-            struct Tile { const wchar_t* workspace; size_t icon; const char* label; const char* hint; };
+            struct Tile { const wchar_t* workspace; size_t icon; const char* label; const char* hint; const char* drawn; };
             static const Tile tiles[] = {
                 { L"", 1, "Level", "Scenes" },
                 { L"actor", 0, "Actor", "Models" },
                 { L"shader", 3, "Shader", "Materials" },
-                { L"particle", 2, "Particle", "Effects" } };
-            const float gap = 10.f, tileWidth = (width - gap * 3.f) / 4.f, tileHeight = 82.f, tileY = captionY + 20.f;
+                { L"particle", 2, "Particle", "Effects" },
+                { L"script", 4, "Script", "Lua code", "Script" },
+                { L"config", 4, "Config", "LTX files", "Config" } }; // 4: no picture, the icon is drawn
+            const int tileCount = int(sizeof(tiles) / sizeof(tiles[0]));
+            const float gap = 10.f, tileWidth = (width - gap * float(tileCount - 1)) / float(tileCount), tileHeight = 82.f, tileY = captionY + 20.f;
             ImFont* bold = ModernUI::BoldFont();
             ImFont* font = ImGui::GetFont();
-            for (int i = 0; i < 4; ++i)
+            for (int i = 0; i < tileCount; ++i)
             {
                 const Tile& tile = tiles[i];
                 const float tx = x + float(i) * (tileWidth + gap), appear = Appear(.22f + .06f * float(i));
@@ -657,7 +660,12 @@ namespace
                 // icon
                 const float plate = 34.f * dpi, py = min.y + 10.f * dpi;
                 draw->AddRectFilled(ImVec2(cx - plate * .5f, py), ImVec2(cx + plate * .5f, py + plate), Tint(palette.accent, alpha * (.14f + .2f * animation.hover)), 9.f * dpi);
-                if (const Texture* icon = smallIcons[tile.icon].get())
+                if (tile.icon >= smallIcons.size())
+                {
+                    const float s = 19.f * dpi * (1.f + animation.hover * .1f - animation.pressed * .06f);
+                    ModernUI::DrawPath(ModernUI::IconPath(tile.drawn ? tile.drawn : "Script"), ImVec2(std::round(cx - s * .5f), std::round(py + (plate - s) * .5f)), s, Tint(palette.text, alpha), draw);
+                }
+                else if (const Texture* icon = smallIcons[tile.icon].get())
                 {
                     const float scale = 1.f + animation.hover * .1f - animation.pressed * .06f;
                     const float w = float(icon->width) * scale, h = float(icon->height) * scale;

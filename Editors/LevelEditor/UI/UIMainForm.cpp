@@ -159,8 +159,17 @@ void UIMainForm::DrawWorkspace()
     m_TopBar->Draw();
     float left, right, bottom;
     UIDrawers::GetCovered(left, right, bottom);
-    m_Render->SetSafeInsets(left, 0.f, right, bottom);
-    m_Render->Draw();
+    if (workspace->HasViewport())
+    {
+        m_Render->SetSafeInsets(left, 0.f, right, bottom);
+        m_Render->Draw();
+    }
+    else if (ImGuiWindow *area = ImGui::FindWindowByName("Master DockSpace"))
+    {
+        // The place of the viewport, without what the drawers cover
+        const ImVec2 min(area->Pos.x + left, area->Pos.y), max(area->Pos.x + area->Size.x - right, area->Pos.y + area->Size.y - bottom);
+        workspace->DrawCentral(min, max);
+    }
     workspace->DrawPanels();
     workspace->DrawOverlays();
     UIDrawers::DrawTabs();

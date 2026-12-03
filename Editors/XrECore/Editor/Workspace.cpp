@@ -113,7 +113,7 @@ void Register(CWorkspace *workspace)
 
 void LoadModules()
 {
-	static const char *names[] = {"ActorEditor.dll", "ShaderEditor.dll", "ParticleEditor.dll"};
+	static const char *names[] = {"ActorEditor.dll", "ShaderEditor.dll", "ParticleEditor.dll", "ScriptEditor.dll"};
 	for (const char *name : names)
 	{
 		HMODULE module = LoadLibraryA(name);
@@ -122,16 +122,29 @@ void LoadModules()
 			Msg("! Workspace module [%s] is not found", name);
 			continue;
 		}
+		// a module may hold several workspaces: SDKCreateWorkspaceEx gives them by number
+		SDKCreateWorkspaceExProc createEx = (SDKCreateWorkspaceExProc)GetProcAddress(module, "SDKCreateWorkspaceEx");
 		SDKCreateWorkspaceProc create = (SDKCreateWorkspaceProc)GetProcAddress(module, "SDKCreateWorkspace");
-		CWorkspace *workspace = create ? create() : nullptr;
-		if (!workspace)
+		std::vector<CWorkspace *> found;
+		if (createEx)
+			for (int i = 0; i < 16; ++i)
+			{
+				CWorkspace *workspace = createEx(i);
+				if (!workspace)
+					break;
+				found.push_back(workspace);
+			}
+		else if (CWorkspace *workspace = create ? create() : nullptr)
+			found.push_back(workspace);
+		if (found.empty())
 		{
 			Msg("! [%s] is not a workspace module", name);
 			FreeLibrary(module);
 			continue;
 		}
 		modules.push_back(module);
-		Register(workspace);
+		for (CWorkspace *workspace : found)
+			Register(workspace);
 	}
 }
 

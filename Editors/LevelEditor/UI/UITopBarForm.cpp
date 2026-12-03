@@ -177,6 +177,9 @@ void UITopBarForm::Draw()
 #define TOOL_TOGGLE(Name) \
         if (ModernUI::ToolButton(#Name, m_b##Name)) { m_b##Name = !m_b##Name; Click##Name(); } \
         ShowTopBarTooltipIfHovered(#Name); ImGui::SameLine();
+        // An editor without a scene (scripts): only history and its own buttons
+        CWorkspace *activeWorkspace = Workspaces::Active();
+        const bool scene = !activeWorkspace || activeWorkspace->HasViewport();
         // The gizmo replaces old modes and axes: their buttons fold up
         const float oldTarget = Gizmo.Active() ? 0.f : 1.f;
         m_Old = m_Old < 0.f ? oldTarget : ModernUI::Step(m_Old, oldTarget, 13.f);
@@ -198,6 +201,7 @@ void UITopBarForm::Draw()
             TOOL_SIMPLE(Undo) TOOL_SIMPLE(Redo)
             group.End();
         }
+        if (scene)
         {
             ToolSegment group("action");
             group.Highlight(m_bSelect ? 0 : m_bAdd ? 1 : m_bMove ? 2 : m_bRotate ? 3 : m_bScale ? 4 : -1, accent);
@@ -205,23 +209,26 @@ void UITopBarForm::Draw()
             folded(93.f * dpi, [&]() { TOOL_MODE(Move, nullptr) TOOL_MODE(Rotate, nullptr) TOOL_MODE(Scale, nullptr) });
             group.End();
         }
-        folded(136.f * dpi, [&]() {
+        if (scene) folded(136.f * dpi, [&]() {
             ToolSegment group("axis");
             group.Highlight(m_bX ? 0 : m_bY ? 1 : m_bZ ? 2 : m_bZX ? 3 : -1, m_bX ? red : m_bY ? green : m_bZ ? blue : accent);
             TOOL_MODE(X, &red) TOOL_MODE(Y, &green) TOOL_MODE(Z, &blue) TOOL_MODE(ZX, nullptr)
             group.End();
         });
+        if (scene)
         {
             ToolSegment group("space");
             TOOL_TOGGLE(CsLocal)
             folded(31.f * dpi, [&]() { TOOL_TOGGLE(NuScale) });
             group.End();
         }
+        if (scene)
         {
             ToolSegment group("snap");
             TOOL_TOGGLE(GSnap) TOOL_TOGGLE(OSnap) TOOL_TOGGLE(MoveToSnap) TOOL_TOGGLE(NSnap) TOOL_TOGGLE(VSnap) TOOL_TOGGLE(ASnap) TOOL_TOGGLE(MSnap)
             group.End();
         }
+        if (scene)
         {
             ToolSegment group("view");
             TOOL_SIMPLE(Zoom) TOOL_SIMPLE(ZoomSel)

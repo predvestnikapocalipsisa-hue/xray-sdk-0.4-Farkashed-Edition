@@ -1080,6 +1080,20 @@ void XrUIManager::Initialize(HWND hWnd, IDirect3DDevice9* device, const char* in
     ImFont* font = addFace(IDR_LAUNCHER_FONT, "Roboto Regular", 16.f, true);
     addFace(IDR_FONT_BOLD, "Roboto Bold", 16.f, true);
     addFace(IDR_FONT_THIN, "Roboto Thin", 28.f, false);
+    // Consolas: the code of the Script Editor. Every Windows has it, with Cyrillic.
+    {
+        char monoPath[MAX_PATH] = {};
+        GetWindowsDirectoryA(monoPath, MAX_PATH);
+        strcat_s(monoPath, "\\Fonts\\consola.ttf");
+        if (GetFileAttributesA(monoPath) != INVALID_FILE_ATTRIBUTES)
+        {
+            ImFontConfig mono;
+            mono.OversampleH = 3;
+            mono.OversampleV = 2;
+            strcpy_s(mono.Name, "Consolas");
+            io.Fonts->AddFontFromFileTTF(monoPath, 15.f, &mono, io.Fonts->GetGlyphRangesCyrillic());
+        }
+    }
     if (!font)
         font = io.Fonts->AddFontDefault();
     io.FontDefault = font;
