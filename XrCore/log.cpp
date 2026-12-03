@@ -18,6 +18,49 @@ static xrCriticalSection logCS;
 xr_vector<shared_str> *LogFile = NULL;
 static LogCallback LogCB = 0;
 
+static const char* option_value(const char* option)
+{
+	const char* command = GetCommandLineA();
+	const char* found = strstr(command ? command : "", option);
+	if (!found || (found != command && found[-1] != ' ' && found[-1] != '\t')) return 0;
+	found += xr_strlen(option);
+	return *found == '=' ? found + 1 : 0;
+}
+
+static bool list_matches(const char* option, const char* value)
+{
+	const char* list = option_value(option);
+	if (!list || !*list) return true;
+	const u32 length = xr_strlen(value);
+	while (*list && *list != ' ' && *list != '\t' && *list != '"')
+	{
+		const char* end = list;
+		while (*end && *end != ',' && *end != ' ' && *end != '\t' && *end != '"') ++end;
+		if ((u32)(end - list) == length && _strnicmp(list, value, length) == 0) return true;
+		if (!*end || *end != ',') break;
+		list = end + 1;
+	}
+	return false;
+}
+
+static bool log_enabled(LogLevel level, const char* category, const char* subsystem)
+{
+	const char* minimum = option_value("-log-level");
+	int threshold = LogLevel_Info;
+	if (minimum)
+	{
+		const char* end = minimum;
+		while (*end && *end != ' ' && *end != '\t' && *end != '"') ++end;
+		const size_t length = end - minimum;
+		if (length == 5 && _strnicmp(minimum, "debug", length) == 0) threshold = LogLevel_Debug;
+		else if (length == 7 && _strnicmp(minimum, "warning", length) == 0) threshold = LogLevel_Warning;
+		else if (length == 5 && _strnicmp(minimum, "error", length) == 0) threshold = LogLevel_Error;
+		else if (length == 5 && _strnicmp(minimum, "fatal", length) == 0) threshold = LogLevel_Fatal;
+	}
+	return level >= threshold && list_matches("-log-categories", category) &&
+		list_matches("-log-subsystems", subsystem);
+}
+
 void FlushLog()
 {
 	if (!no_log)
@@ -93,6 +136,28 @@ void Log(const char *s)
 	}
 	split[j] = 0;
 	AddOne(split);
+}
+
+void LogEx(LogLevel level, LPCSTR category, LPCSTR subsystem, LPCSTR message)
+{
+	if (!message || level < LogLevel_Debug || level > LogLevel_Fatal ||
+		!log_enabled(level, category ? category : "General", subsystem ? subsystem : "Core")) return;
+	static const char* names[] = { "DEBUG", "INFO", "WARNING", "ERROR", "FATAL" };
+	string2048 line;
+	xr_sprintf(line, sizeof(line), "[%s][%s][%s] %s", names[(int)level],
+		category ? category : "General", subsystem ? subsystem : "Core", message);
+	Log(line);
+}
+
+void __cdecl LogExF(LogLevel level, LPCSTR category, LPCSTR subsystem, LPCSTR format, ...)
+{
+	string2048 message;
+	va_list args;
+	va_start(args, format);
+	_vsnprintf(message, sizeof(message) - 1, format, args);
+	message[sizeof(message) - 1] = 0;
+	va_end(args);
+	LogEx(level, category, subsystem, message);
 }
 
 void __cdecl Msg(const char *format, ...)

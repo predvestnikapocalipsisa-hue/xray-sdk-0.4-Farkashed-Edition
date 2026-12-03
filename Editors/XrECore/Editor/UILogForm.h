@@ -24,7 +24,6 @@ private:
 	static bool bAutoScroll;
 	static u32 nErrors, nWarnings;
 	static xr_string LastErrorText;
-	static int Level; // 0 - everything, 1 - warnings, 2 - errors
 	static int selectedLine;
 };
 //---------------------------------------------------------------------------
