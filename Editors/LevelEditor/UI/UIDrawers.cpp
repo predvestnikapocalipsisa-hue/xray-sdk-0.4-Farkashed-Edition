@@ -28,9 +28,41 @@ struct Drawer
 	ImVector<ImGuiID> known;
 	bool knownReady = false;
 	ImVector<ImGuiWindow *> fresh;
+	ImVec2 openMin, openMax; // where the drawer is when it is open, measured by Draw()
 };
 
 Drawer drawers[SideCount];
+// The workspace as Draw() measured it
+ImVec2 area0, area1;
+// The tab of a drawer carried by the mouse: dropped on another side, the drawers swap their panels
+int carrying = -1;
+// Swap the panels of these drawers at the beginning of the next frame, out of any Begin()
+int swapFrom = -1, swapTo = -1;
+// The side every panel was in the last time it was docked: a panel left floating goes back there
+ImGuiStorage lastSide;
+// A panel carried by the mouse and the drawer it is over: dropped there it is docked there,
+// even where ImGui itself found no place for it
+ImVector<ImGuiID> carriedPanels;
+int panelTarget = -1;
+
+// ---- animation
+float hints = 0.f;                 // the drop zones fade in while something is carried
+float hotness[SideCount] = {};     // the zone under the mouse grows and lights up
+ImVec2 ghostPos;                   // the carried tab follows the mouse with a little lag
+float ghostShow = 0.f, ghostAcross = 0.f; // it appears, and turns along the edge it is over
+int ghostSide = -1;                // the drawer the ghost stands for, while it shows
+// A drop nowhere: the ghost flies back to its tab
+bool ghostReturning = false;
+// The swap: the two drawers fly to each other's place, then slide out with what they hold now
+struct Flight
+{
+	int a = -1, b = -1;
+	double start = -1.;
+	ImRect fromA, fromB;
+	ImVector<ImGuiWindow *> windowsA, windowsB; // what flies from a to b and from b to a
+} flight;
+const double kFlightTime = .42;
+bool Flying() { return flight.a >= 0 && ImGui::GetTime() - flight.start < kFlightTime; }
 // imgui.cpp knows the drawers by this prefix: panels docked in them have no background of their own
 const char *hostNames[SideCount] = {"##DrawerLeft", "##DrawerRight", "##DrawerBottom"};
 const char *tabNames[SideCount] = {"##DrawerTabLeft", "##DrawerTabRight", "##DrawerTabBottom"};
@@ -65,6 +97,77 @@ void CollectWindows(ImGuiDockNode *node, ImVector<ImGuiWindow *> &windows)
 	CollectWindows(node->ChildNodes[1], windows);
 }
 
+// A panel is dragged by its tab or by its title: it may be docked into any drawer
+bool PanelDragged()
+{
+	ImGuiContext &g = *GImGui;
+	return g.DragDropActive && g.DragDropPayload.IsDataType(IMGUI_PAYLOAD_TYPE_WINDOW);
+}
+
+// The strip along the edge of the workspace which stands for a drawer while something is carried to it
+ImRect EdgeZone(int side)
+{
+	const float zone = 64.f * XrUIManager::GetUIScale();
+	if (side == Left)
+		return ImRect(area0, ImVec2(area0.x + zone, area1.y));
+	if (side == Right)
+		return ImRect(ImVec2(area1.x - zone, area0.y), area1);
+	return ImRect(ImVec2(area0.x + zone, area1.y - zone), ImVec2(area1.x - zone, area1.y));
+}
+
+// The drawer under the mouse: an open drawer itself, the tab of one or the strip of its edge
+int HotSide(const ImVec2 &mouse)
+{
+	for (int side = 0; side < SideCount; ++side)
+		if (drawers[side].phase > .4f && ImRect(drawers[side].openMin, drawers[side].openMax).Contains(mouse))
+			return side;
+	for (int side = 0; side < SideCount; ++side)
+		if (drawers[side].hasPanels && ImRect(drawers[side].tabMin, drawers[side].tabMax).Contains(mouse))
+			return side;
+	for (int side = 0; side < SideCount; ++side)
+		if (EdgeZone(side).Contains(mouse))
+			return side;
+	return -1;
+}
+
+const char *SideName(int side) { return side == Left ? "left" : side == Right ? "right" : "bottom"; }
+
+// The panels of two drawers change places, the pin goes with them
+void Swap(int a, int b)
+{
+	ImVector<ImGuiWindow *> wa, wb;
+	CollectWindows(ImGui::DockBuilderGetNode(DockId(a)), wa);
+	CollectWindows(ImGui::DockBuilderGetNode(DockId(b)), wb);
+	for (ImGuiWindow *window : wa)
+	{
+		ImGui::DockBuilderDockWindow(window->Name, DockId(b));
+		lastSide.SetInt(window->ID, b + 1);
+	}
+	for (ImGuiWindow *window : wb)
+	{
+		ImGui::DockBuilderDockWindow(window->Name, DockId(a));
+		lastSide.SetInt(window->ID, a + 1);
+	}
+	ImSwap(drawers[a].pinned, drawers[b].pinned);
+	// The flight: from where each drawer is (or would be, when hidden) to the place of the other
+	flight.a = a;
+	flight.b = b;
+	flight.start = ImGui::GetTime();
+	flight.fromA = ImRect(drawers[a].openMin, drawers[a].openMax);
+	flight.fromB = ImRect(drawers[b].openMin, drawers[b].openMax);
+	flight.windowsA = wa;
+	flight.windowsB = wb;
+	for (int side : {a, b})
+	{
+		Drawer &d = drawers[side];
+		// the drawers hide at once, the flight takes their place; they slide out when it lands
+		d.open = false;
+		d.phase = 0.f;
+		d.fresh.clear();
+		d.knownReady = false; // what came is not news
+	}
+}
+
 // Something inside the drawer is in use: a field is edited, a value is dragged
 bool IsBusy(int side)
 {
@@ -90,8 +193,19 @@ void DrawTab(int side, const ImVec2 &min, const ImVec2 &max, const ImVector<ImGu
 	ImGui::Begin(tabNames[side], nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoSavedSettings |
 		ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoMove);
 	ImGui::InvisibleButton("tab", size);
-	d.tabHovered = ImGui::IsItemHovered();
-	if (ImGui::IsItemClicked())
+	d.tabHovered = ImGui::IsItemHovered() && carrying < 0;
+	// Pulled away, the tab carries the drawer: dropped on another side the two drawers swap their panels.
+	// A click without pulling pins the drawer.
+	if (ImGui::IsItemActive() && carrying < 0 && !Flying() && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 8.f * dpi))
+	{
+		carrying = side;
+		ghostSide = side;
+		ghostReturning = false;
+		ghostPos = ImVec2((min.x + max.x) * .5f, (min.y + max.y) * .5f);
+		ghostAcross = side == Bottom ? 1.f : 0.f;
+	}
+	// The drop of a carried tab is handled by DrawTabs() when the mouse is released
+	if (ImGui::IsItemDeactivated() && carrying != side)
 	{
 		d.pinned = !d.pinned;
 		d.open = true;
@@ -101,6 +215,9 @@ void DrawTab(int side, const ImVec2 &min, const ImVec2 &max, const ImVector<ImGu
 	ImGuiStorage *storage = ImGui::GetStateStorage();
 	const float over = ModernUI::AnimateState(storage, ImGui::GetID("over"), d.tabHovered || d.open);
 	const float pin = ModernUI::AnimateState(storage, ImGui::GetID("pin"), d.pinned, 14.f);
+	// Its ghost is carried away: only a trace of the tab stays at the edge
+	const float lifted = ModernUI::AnimateState(storage, ImGui::GetID("lifted"), ghostSide == side && ghostShow > .01f, 16.f);
+	ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * (1.f - .7f * lifted));
 	ImDrawList *draw = ImGui::GetWindowDrawList();
 	const ImVec4 accent = style.Colors[ImGuiCol_CheckMark];
 	ImVec4 surface = ModernUI::Mix(style.Colors[ImGuiCol_WindowBg], style.Colors[ImGuiCol_Text], .06f + .06f * over);
@@ -140,7 +257,8 @@ void DrawTab(int side, const ImVec2 &min, const ImVec2 &max, const ImVector<ImGu
 			draw->AddText(ImGui::GetFont(), font, ImVec2(floorf(dot.x - ts.x * .5f), floorf(dot.y - ts.y * .5f)), IM_COL32(255, 255, 255, int(255 * news)), text);
 		}
 	}
-	if (d.tabHovered)
+	ImGui::PopStyleVar(); // the alpha of the lifted tab
+	if (d.tabHovered && !ImGui::IsItemActive())
 	{
 		ImGui::BeginTooltip();
 		for (ImGuiWindow *window : d.fresh)
@@ -154,6 +272,7 @@ void DrawTab(int side, const ImVec2 &min, const ImVec2 &max, const ImVector<ImGu
 		for (ImGuiWindow *window : windows)
 			ImGui::TextUnformatted(window->Name, ImGui::FindRenderedTextEnd(window->Name));
 		ImGui::TextDisabled(d.pinned ? "Click to unpin" : "Click to pin open");
+		ImGui::TextDisabled("Drag to another side to swap the drawers");
 		ImGui::EndTooltip();
 	}
 	ImGui::End();
@@ -200,17 +319,73 @@ void SetPinned(Side side, bool pinned)
 
 void Draw()
 {
-	// A panel which floats (it was undocked or never docked) goes back to its drawer:
-	// in the Level Editor every panel lives in a drawer
+	// The tab of a drawer was dropped on another side
+	if (swapFrom >= 0 && swapTo >= 0)
+		Swap(swapFrom, swapTo);
+	swapFrom = swapTo = -1;
+	// The flight of the swap has landed: both drawers slide out for a moment to show what they hold now
+	if (flight.a >= 0 && !Flying())
+	{
+		for (int side : {flight.a, flight.b})
+		{
+			drawers[side].open = true;
+			drawers[side].leftAt = ImGui::GetTime() + .7;
+		}
+		flight.a = flight.b = -1;
+		flight.windowsA.clear();
+		flight.windowsB.clear();
+	}
+
+	// A panel carried by the mouse: which drawer it is over. Released there and still floating (ImGui found
+	// no dock target in it), it is docked there all the same.
+	{
+		ImGuiContext &ctx = *GImGui;
+		if (PanelDragged())
+		{
+			carriedPanels.clear();
+			ImGuiWindow *payload = *(ImGuiWindow **)ctx.DragDropPayload.Data;
+			if (payload && payload->DockNodeAsHost)
+			{
+				for (ImGuiWindow *window : payload->DockNodeAsHost->Windows)
+					carriedPanels.push_back(window->ID);
+			}
+			else if (payload)
+				carriedPanels.push_back(payload->ID);
+			panelTarget = HotSide(ImGui::GetIO().MousePos);
+		}
+		else if (!carriedPanels.empty())
+		{
+			if (panelTarget >= 0)
+				for (ImGuiID id : carriedPanels)
+					if (ImGuiWindow *window = ImGui::FindWindowByID(id))
+						if (window->DockId == 0)
+							lastSide.SetInt(id, panelTarget + 1);
+			carriedPanels.clear();
+			panelTarget = -1;
+		}
+	}
+
+	// A panel which floats (it was undocked or never docked) goes back to its drawer, the one it was in last:
+	// in the Level Editor every panel lives in a drawer. Not while it is carried: it may be dropped into another drawer.
+	const ImGuiContext &g = *GImGui;
+	const bool dragging = g.MovingWindow || g.DragDropActive || ImGui::IsMouseDown(ImGuiMouseButton_Left);
 	if (CWorkspace *workspace = Workspaces::Active())
-		for (int side = 0; side < SideCount; ++side)
-			for (const char *const *name = workspace->Panels(side); name && *name; ++name)
-				if (ImGuiWindow *window = ImGui::FindWindowByName(*name))
-					if (window->DockId == 0 && !window->DockIsActive)
-						ImGui::DockBuilderDockWindow(*name, DockId(side));
+		if (!dragging)
+			for (int side = 0; side < SideCount; ++side)
+				for (const char *const *name = workspace->Panels(side); name && *name; ++name)
+					if (ImGuiWindow *window = ImGui::FindWindowByName(*name))
+						if (window->DockId == 0 && !window->DockIsActive)
+						{
+							const int home = lastSide.GetInt(window->ID, side + 1) - 1;
+							ImGui::DockBuilderDockWindow(*name, DockId(home >= 0 && home < SideCount ? home : side));
+						}
 	const float dpi = XrUIManager::GetUIScale();
 	ImVec2 wmin, wmax;
 	Workspace(wmin, wmax);
+	area0 = wmin;
+	area1 = wmax;
+	// A panel carried by the mouse opens the drawer it is over, even an empty one, so it can be docked there
+	const int dropSide = PanelDragged() ? HotSide(ImGui::GetIO().MousePos) : -1;
 	const float margin = 8.f * dpi, tabThick = 20.f * dpi, tabLong = 92.f * dpi, rounding = 14.f * dpi;
 	const ImGuiIO &io = ImGui::GetIO();
 	const ImVec2 mouse = io.MousePos;
@@ -222,6 +397,8 @@ void Draw()
 			d.size = DefaultSize(side) * dpi;
 		ImVector<ImGuiWindow *> windows;
 		CollectWindows(ImGui::DockBuilderGetNode(DockId(side)), windows);
+		for (ImGuiWindow *window : windows)
+			lastSide.SetInt(window->ID, side + 1);
 		const bool vertical = side != Bottom;
 		const float width = wmax.x - wmin.x, height = wmax.y - wmin.y;
 		d.size = vertical ? ImClamp(d.size, 200.f * dpi, ImMax(200.f * dpi, width * .45f)) : ImClamp(d.size, 140.f * dpi, ImMax(140.f * dpi, height * .6f));
@@ -244,19 +421,26 @@ void Draw()
 			omax = ImVec2(wmax.x - margin - drawers[Right].covered, wmax.y - margin);
 		}
 
+		d.openMin = omin;
+		d.openMax = omax;
+
 		// Open while the mouse is over the tab or over the drawer, or while something inside is in use
 		const bool empty = windows.empty();
+		const bool dropHere = dropSide == side;
 		const ImRect shown(ImVec2(omin.x - 4.f * dpi, omin.y - 4.f * dpi), ImVec2(omax.x + 4.f * dpi, omax.y + 4.f * dpi));
-		const bool overDrawer = d.phase > .4f && shown.Contains(mouse);
-		const bool want = !empty && (d.pinned || d.tabHovered || overDrawer || (d.open && IsBusy(side)));
+		const bool overDrawer = d.phase > .4f && shown.Contains(mouse) && carrying < 0;
+		const bool want = dropHere || (!empty && (d.pinned || d.tabHovered || overDrawer || (d.open && IsBusy(side) && dropSide < 0)));
 		if (want)
 		{
 			d.open = true;
 			d.leftAt = now;
 		}
-		else if (d.open && now - d.leftAt > .35)
+		else if (d.open && now - d.leftAt > (dropSide >= 0 ? .15 : .35))
 			d.open = false;
-		if (empty)
+		if (empty && !dropHere && !(d.open && PanelDragged()))
+			d.open = false;
+		// The flight of a swap takes the place of both drawers
+		if (Flying() && (side == flight.a || side == flight.b))
 			d.open = false;
 		d.phase = ModernUI::Step(d.phase, d.open ? 1.f : 0.f, 13.f);
 
@@ -356,6 +540,8 @@ void Draw()
 	}
 }
 
+void DrawDropHints();
+
 void DrawTabs()
 {
 	for (int side = 0; side < SideCount; ++side)
@@ -382,6 +568,234 @@ void DrawTabs()
 		if (d.phase > .9f)
 			d.fresh.clear();
 		DrawTab(side, d.tabMin, d.tabMax, windows);
+	}
+	DrawDropHints();
+}
+
+namespace
+{
+ImU32 Color(const ImVec4 &c) { return ImGui::ColorConvertFloat4ToU32(c); } // no style alpha: the foreground list is ours
+
+float EaseInOut(float t)
+{
+	t = ImSaturate(t);
+	return t < .5f ? 4.f * t * t * t : 1.f - powf(-2.f * t + 2.f, 3.f) * .5f;
+}
+
+ImVec2 Lerp(const ImVec2 &a, const ImVec2 &b, float t) { return ImVec2(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t); }
+
+// The carried tab: a pill of glass with the icons of the panels of its drawer
+void DrawPill(ImDrawList *draw, const ImVec2 &min, const ImVec2 &max, const ImVector<ImGuiWindow *> &windows, bool across, float alpha)
+{
+	const ImGuiStyle &style = ImGui::GetStyle();
+	const float dpi = XrUIManager::GetUIScale();
+	const float rounding = ImMin(max.x - min.x, max.y - min.y) * .5f;
+	ImVec4 surface = ModernUI::Mix(style.Colors[ImGuiCol_WindowBg], style.Colors[ImGuiCol_Text], .1f);
+	surface.w = .95f * alpha;
+	draw->AddRectFilled(ImVec2(min.x + 3.f * dpi, min.y + 7.f * dpi), ImVec2(max.x + 3.f * dpi, max.y + 7.f * dpi), IM_COL32(0, 0, 0, int(80 * alpha)), rounding);
+	draw->AddRectFilled(min, max, Color(surface), rounding);
+	draw->AddRect(min, max, Color(ModernUI::Alpha(style.Colors[ImGuiCol_CheckMark], alpha)), rounding, 0, 1.6f * dpi);
+	const float icon = 13.f * dpi, step = icon + 7.f * dpi;
+	const int count = ImMin(windows.Size, 3);
+	const ImVec2 c((min.x + max.x) * .5f, (min.y + max.y) * .5f);
+	for (int i = 0; i < count; ++i)
+	{
+		const float at = (i - (count - 1) * .5f) * step;
+		const ImVec2 center = across ? ImVec2(c.x + at, c.y) : ImVec2(c.x, c.y + at);
+		if (const char *path = ModernUI::CaptionIcon(windows[i]->Name, true))
+			ModernUI::DrawPath(path, ImVec2(center.x - icon * .5f, center.y - icon * .5f), icon, Color(ModernUI::Alpha(style.Colors[ImGuiCol_Text], alpha)), draw);
+	}
+}
+
+// A drawer in flight: its glass with the names of its panels
+void DrawCard(ImDrawList *draw, const ImRect &r, const ImVector<ImGuiWindow *> &windows, float alpha)
+{
+	const ImGuiStyle &style = ImGui::GetStyle();
+	const float dpi = XrUIManager::GetUIScale();
+	const float rounding = 14.f * dpi;
+	ImVec4 surface = ModernUI::Mix(style.Colors[ImGuiCol_WindowBg], style.Colors[ImGuiCol_Text], .07f);
+	surface.w = .93f * alpha;
+	draw->AddRectFilled(ImVec2(r.Min.x + 4.f * dpi, r.Min.y + 10.f * dpi), ImVec2(r.Max.x + 4.f * dpi, r.Max.y + 10.f * dpi), IM_COL32(0, 0, 0, int(70 * alpha)), rounding);
+	draw->AddRectFilled(r.Min, r.Max, Color(surface), rounding);
+	draw->AddRect(r.Min, r.Max, Color(ModernUI::Alpha(style.Colors[ImGuiCol_CheckMark], .8f * alpha)), rounding, 0, 1.5f * dpi);
+	draw->PushClipRect(r.Min, r.Max, true);
+	const float icon = 14.f * dpi, row = ImGui::GetFontSize() + 12.f * dpi;
+	ImVec2 p(r.Min.x + 14.f * dpi, r.Min.y + 12.f * dpi);
+	for (ImGuiWindow *window : windows)
+	{
+		if (p.y + row > r.Max.y)
+			break;
+		if (const char *path = ModernUI::CaptionIcon(window->Name, true))
+			ModernUI::DrawPath(path, ImVec2(p.x, p.y + (row - icon) * .5f - 3.f * dpi), icon, Color(ModernUI::Alpha(style.Colors[ImGuiCol_CheckMark], alpha)), draw);
+		draw->AddText(ImVec2(p.x + icon + 8.f * dpi, p.y + (row - ImGui::GetFontSize()) * .5f - 3.f * dpi), Color(ModernUI::Alpha(style.Colors[ImGuiCol_Text], alpha)),
+			window->Name, ImGui::FindRenderedTextEnd(window->Name));
+		p.y += row;
+	}
+	draw->PopClipRect();
+}
+
+void DrawLabel(ImDrawList *draw, const ImVec2 &at, const char *text, float alpha)
+{
+	const ImGuiStyle &style = ImGui::GetStyle();
+	const float dpi = XrUIManager::GetUIScale();
+	const ImVec2 ts = ImGui::CalcTextSize(text);
+	ImVec4 surface = ModernUI::Mix(style.Colors[ImGuiCol_WindowBg], style.Colors[ImGuiCol_Text], .1f);
+	surface.w = .95f * alpha;
+	draw->AddRectFilled(ImVec2(at.x - 9.f * dpi, at.y - 5.f * dpi), ImVec2(at.x + ts.x + 9.f * dpi, at.y + ts.y + 5.f * dpi), Color(surface), 8.f * dpi);
+	draw->AddText(at, Color(ModernUI::Alpha(style.Colors[ImGuiCol_Text], alpha)), text);
+}
+} // namespace
+
+// While a panel or the tab of a drawer is carried: the edges it can go to, the carried tab itself,
+// and the flight of the drawers when they swap
+void DrawDropHints()
+{
+	const float dpi = XrUIManager::GetUIScale();
+	const ImGuiIO &io = ImGui::GetIO();
+	const ImVec2 mouse = io.MousePos;
+	const bool panel = PanelDragged();
+	const ImGuiStyle &style = ImGui::GetStyle();
+	const ImVec4 accent = style.Colors[ImGuiCol_CheckMark];
+	ImDrawList *draw = ImGui::GetForegroundDrawList(ImGui::GetMainViewport());
+
+	// The carried tab is dropped: on another side the drawers swap (next frame, out of any Begin), elsewhere it flies back
+	if (carrying >= 0 && !ImGui::IsMouseDown(ImGuiMouseButton_Left))
+	{
+		const int target = HotSide(mouse);
+		if (target >= 0 && target != carrying)
+		{
+			swapFrom = carrying;
+			swapTo = target;
+			ghostSide = -1; // the flight takes over
+			ghostShow = 0.f;
+		}
+		else
+			ghostReturning = true;
+		carrying = -1;
+	}
+
+	const bool active = carrying >= 0 || panel;
+	const int hot = active ? HotSide(mouse) : -1;
+	hints = ModernUI::Step(hints, active ? 1.f : 0.f, active ? 12.f : 9.f);
+	for (int side = 0; side < SideCount; ++side)
+		hotness[side] = ModernUI::Step(hotness[side], side == hot && side != carrying ? 1.f : 0.f, 16.f);
+
+	// ---- the zones at the edges: they slide in, the one under the mouse grows and lights up
+	if (hints > .005f)
+	{
+		const float pulse = .5f + .5f * sinf(float(ImGui::GetTime()) * 4.f);
+		const float slide = (1.f - ModernUI::EaseOut(hints)) * 28.f * dpi;
+		for (int side = 0; side < SideCount; ++side)
+		{
+			if (side == carrying || side == ghostSide)
+				continue;
+			const Drawer &d = drawers[side];
+			const float h = hotness[side];
+			// An open drawer is a target itself: its edge lights up instead of the zone
+			if (d.phase > .05f)
+			{
+				const float a = hints * h * ImSaturate(d.phase);
+				if (a > .01f)
+					draw->AddRect(d.openMin, d.openMax, Color(ModernUI::Alpha(accent, .9f * a)), 14.f * dpi, 0, 2.f * dpi);
+			}
+			const float a = hints * (1.f - ImSaturate(d.phase * 2.f));
+			if (a < .01f)
+				continue;
+			ImRect zone = EdgeZone(side);
+			zone.Expand(-6.f * dpi);
+			const float grow = 12.f * dpi * h;
+			if (side == Left)
+			{
+				zone.Max.x += grow;
+				zone.Translate(ImVec2(-slide, 0));
+			}
+			else if (side == Right)
+			{
+				zone.Min.x -= grow;
+				zone.Translate(ImVec2(slide, 0));
+			}
+			else
+			{
+				zone.Min.y -= grow;
+				zone.Translate(ImVec2(0, slide));
+			}
+			const float fill = (.07f + .04f * pulse) * (1.f - h) + .28f * h;
+			draw->AddRectFilled(zone.Min, zone.Max, Color(ModernUI::Alpha(accent, fill * a)), 12.f * dpi);
+			draw->AddRect(zone.Min, zone.Max, Color(ModernUI::Alpha(accent, (.35f + .55f * h) * a)), 12.f * dpi, 0, (1.f + h) * dpi);
+		}
+	}
+
+	// ---- the carried tab: it follows the mouse, turns along the edge it is over, and flies back when dropped nowhere
+	ImVec2 target = mouse;
+	float acrossTarget = ghostAcross;
+	if (carrying >= 0)
+	{
+		ghostShow = ModernUI::Step(ghostShow, 1.f, 14.f);
+		acrossTarget = (hot >= 0 && hot != carrying ? hot : carrying) == Bottom ? 1.f : 0.f;
+	}
+	else if (ghostReturning && ghostSide >= 0)
+	{
+		const Drawer &home = drawers[ghostSide];
+		target = ImVec2((home.tabMin.x + home.tabMax.x) * .5f, (home.tabMin.y + home.tabMax.y) * .5f);
+		acrossTarget = ghostSide == Bottom ? 1.f : 0.f;
+		const float dx = target.x - ghostPos.x, dy = target.y - ghostPos.y;
+		if (dx * dx + dy * dy < 9.f * dpi * dpi)
+			ghostShow = ModernUI::Step(ghostShow, 0.f, 14.f);
+	}
+	else
+		ghostShow = ModernUI::Step(ghostShow, 0.f, 14.f);
+	const float follow = 1.f - expf(-io.DeltaTime * (carrying >= 0 ? 30.f : 13.f));
+	ghostPos = Lerp(ghostPos, target, follow);
+	ghostAcross = ModernUI::Step(ghostAcross, acrossTarget, 12.f);
+	if (carrying < 0 && ghostShow <= .005f)
+	{
+		ghostSide = -1;
+		ghostReturning = false;
+	}
+	if (ghostSide >= 0 && ghostShow > .005f)
+	{
+		ImVector<ImGuiWindow *> windows;
+		CollectWindows(ImGui::DockBuilderGetNode(DockId(ghostSide)), windows);
+		const float thick = 22.f * dpi, along = 92.f * dpi;
+		const float scale = .8f + .2f * ModernUI::EaseOut(ghostShow) + (carrying >= 0 ? .06f : 0.f);
+		const float turn = EaseInOut(ghostAcross);
+		const ImVec2 size(ImLerp(thick, along, turn) * scale, ImLerp(along, thick, turn) * scale);
+		const ImVec2 min(ghostPos.x - size.x * .5f, ghostPos.y - size.y * .5f), max(min.x + size.x, min.y + size.y);
+		DrawPill(draw, min, max, windows, turn > .5f, ghostShow);
+		if (carrying >= 0)
+		{
+			char text[96];
+			if (hot >= 0 && hot != carrying)
+				ImFormatString(text, sizeof(text), drawers[hot].hasPanels ? "Swap with the %s drawer" : "Move to the %s", SideName(hot));
+			else
+				ImFormatString(text, sizeof(text), "Drop on another side");
+			DrawLabel(draw, ImVec2(max.x + 12.f * dpi, max.y + 6.f * dpi), text, ghostShow);
+		}
+	}
+	else if (panel && hot >= 0 && drawers[hot].phase < .6f)
+	{
+		char text[96];
+		ImFormatString(text, sizeof(text), "Dock into the %s drawer", SideName(hot));
+		DrawLabel(draw, ImVec2(mouse.x + 18.f * dpi, mouse.y + 22.f * dpi), text, hints);
+	}
+
+	// ---- the swap: each drawer flies to the place of the other, a little lifted on the way
+	if (Flying())
+	{
+		const float t = EaseInOut(float((ImGui::GetTime() - flight.start) / kFlightTime));
+		const float lift = sinf(t * IM_PI);
+		const auto fly = [&](const ImRect &from, const ImRect &to, const ImVector<ImGuiWindow *> &windows) {
+			if (windows.empty())
+				return;
+			ImRect r(Lerp(from.Min, to.Min, t), Lerp(from.Max, to.Max, t));
+			const ImVec2 c = r.GetCenter();
+			const float shrink = 1.f - .1f * lift;
+			r = ImRect(ImVec2(c.x - r.GetWidth() * .5f * shrink, c.y - r.GetHeight() * .5f * shrink - 10.f * dpi * lift),
+				ImVec2(c.x + r.GetWidth() * .5f * shrink, c.y + r.GetHeight() * .5f * shrink - 10.f * dpi * lift));
+			DrawCard(draw, r, windows, 1.f);
+		};
+		fly(flight.fromA, flight.fromB, flight.windowsA);
+		fly(flight.fromB, flight.fromA, flight.windowsB);
 	}
 }
 } // namespace UIDrawers

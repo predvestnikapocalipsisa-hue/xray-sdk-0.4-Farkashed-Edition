@@ -2,7 +2,9 @@
 
 // The scene takes the whole workspace. Panels live in rounded drawers at its edges: a drawer slides out while the
 // mouse is over its tab or over the drawer itself and hides again a moment after the mouse has left. A click on the
-// tab pins the drawer open. Every drawer is a dock space, so panels can be moved between drawers by their tabs.
+// tab pins the drawer open. Every drawer is a dock space, so panels can be moved between drawers by their tabs:
+// a panel carried to an edge opens the drawer there, even an empty one. The tab of a drawer carried to another
+// edge swaps the panels of the two drawers. A panel dropped nowhere goes back to the drawer it was in.
 namespace UIDrawers
 {
 enum Side
