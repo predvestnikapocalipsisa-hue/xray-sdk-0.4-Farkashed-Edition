@@ -69,6 +69,7 @@ UIMainForm::UIMainForm()
     // Level is the first workspace, the other editors come from their modules
     Workspaces::Register(&levelWorkspace);
     Workspaces::LoadModules();
+    Workspaces::ActivateFromCommandLine();
     XrUIManager::TitleWidgets = Workspaces::DrawTabs;
 
     if (dynamic_cast<CLevelPreferences*>(EPrefs)->OpenObjectList)

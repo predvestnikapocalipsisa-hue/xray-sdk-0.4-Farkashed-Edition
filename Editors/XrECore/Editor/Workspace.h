@@ -61,6 +61,8 @@ namespace Workspaces
 	ECORE_API void Register(CWorkspace *workspace);
 	// Loads the workspaces of the other editors: <Name>Editor.dll exporting SDKCreateWorkspace
 	ECORE_API void LoadModules();
+	// "--workspace <name>" of the launcher: that tab is opened on the first frame
+	ECORE_API void ActivateFromCommandLine();
 	ECORE_API int Count();
 	ECORE_API CWorkspace *Get(int index);
 	ECORE_API int ActiveIndex();

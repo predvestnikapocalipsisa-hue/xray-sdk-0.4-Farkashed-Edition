@@ -438,20 +438,20 @@ namespace
             historyDirty = false;
         }
 
-        void Launch(const std::wstring& editorId, const std::wstring& file, const std::wstring& directory)
+        void Launch(const std::wstring& editorId, const std::wstring& file, const std::wstring& directory, const std::wstring& workspace = std::wstring())
         {
             if (ResourceScreen() || SDKResources::Missing(directory)) return;
             const Editor* editor = FindEditor(editorId);
             if (!editor)
                 return;
             std::wstring launchError;
-            if (!platform.StartEditor(directory + L"\\" + editor->executable, file, launchError))
+            if (!platform.StartEditor(directory + L"\\" + editor->executable, file, launchError, workspace))
             {
                 error = Utf8(launchError);
                 showError = true;
                 return;
             }
-            status = std::string("Starting ") + editor->label + "...";
+            status = editorId == L"level" ? std::string("Starting X-RAY SDK...") : std::string("Starting ") + editor->label + "...";
             statusExpires = ImGui::GetTime() + 5.;
             if (minimizeOnLaunch)
                 ShowWindow(platform.window, SW_MINIMIZE);
@@ -526,6 +526,157 @@ namespace
                 launchTime = ImGui::GetTime();
                 const std::wstring id = editor.id;
                 pendingAction = [this, id] { Launch(id, L"", sdkDirectory); };
+            }
+        }
+
+        // The home: the SDK is one program, started as a whole or straight on one of its editors
+        void LaunchPanel(float x, float y, float width)
+        {
+            const float dpi = platform.dpiScale;
+            const bool sdk = available[LevelEditorIndex];
+            const bool enabled = sdk && !updates.Busy();
+            const int mainLaunch = int(Editors.size());
+            ImDrawList* draw = ImGui::GetWindowDrawList();
+            const auto running = [&](int index, const ImVec2& min, const ImVec2& max, float rounding) {
+                if (launching != index)
+                    return;
+                const float t = float(ImGui::GetTime() - launchTime);
+                if (t > 5.f)
+                    launching = -1;
+                const float run = std::fmod(t * .8f, 1.f) * 1.4f - .2f, left = min.x + rounding, length = max.x - min.x - rounding * 2.f;
+                const float a = (std::max)(0.f, (std::min)(1.f, run - .2f)), b = (std::max)(0.f, (std::min)(1.f, run + .2f));
+                draw->AddRectFilled(ImVec2(left, max.y - 3.f * dpi), ImVec2(left + length, max.y - 1.f * dpi), Tint(palette.accent, .2f), 1.f * dpi);
+                draw->AddRectFilled(ImVec2(left + length * a, max.y - 3.f * dpi), ImVec2(left + length * b, max.y - 1.f * dpi), Tint(palette.accent), 1.f * dpi);
+            };
+            const auto missing = [&]() {
+                if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) && !sdk)
+                    ImGui::SetTooltip("Missing: %s", Utf8(sdkDirectory + L"\\" + Editors[LevelEditorIndex].executable).c_str());
+            };
+
+            // ---- the main button
+            {
+                const float height = 64.f, appear = Appear(.12f);
+                ImGui::SetCursorPos(Position(x, y));
+                ImGui::BeginDisabled(!enabled);
+                const bool clicked = ImGui::InvisibleButton("launch sdk", Position(width, height));
+                const bool hovered = !platform.moving && ImGui::IsItemHovered();
+                const bool focused = ImGui::GetIO().NavVisible && ImGui::IsItemFocused();
+                auto& animation = animations[ImGui::GetID("launch sdk")];
+                animation.hover = Approach(animation.hover, (hovered || focused) && enabled ? 1.f : 0.f, 13.f);
+                animation.pressed = Approach(animation.pressed, ImGui::IsItemActive() && enabled ? 1.f : 0.f, 24.f);
+                ImGui::EndDisabled();
+                missing();
+                const float lift = animation.hover * 2.f - animation.pressed * 2.f + (1.f - appear) * -20.f;
+                const ImVec2 min = Position(x, y - lift), max = Position(x + width, y + height - lift);
+                const float rounding = 13.f * dpi, alpha = appear * (enabled ? 1.f : .45f);
+                if (animation.hover > .01f)
+                    ModernUI::Shadow(draw, min, max, rounding, 16.f * dpi, animation.hover * opacity);
+                ModernUI::GlassPanel(draw, min, max, Tint(ModernUI::Mix(palette.background, palette.accent, .42f + .16f * animation.hover - .08f * animation.pressed), alpha * .94f), rounding, alpha * opacity);
+                // light from the top: thin rounded layers that follow the shape of the button
+                for (int layer = 0; layer < 6; ++layer)
+                {
+                    const float inset = float(layer) * 3.f * dpi;
+                    draw->AddRectFilled(ImVec2(min.x + 1.f, min.y + 1.f), ImVec2(max.x - 1.f, min.y + (max.y - min.y) * .55f - inset),
+                        Tint(ImVec4(1, 1, 1, 1), .012f * alpha), rounding - 1.f, ImDrawFlags_RoundCornersTop);
+                }
+                if (animation.hover > .01f)
+                {
+                    const SDKBackdrop::Shape shape = { min, max, rounding };
+                    SDKBackdrop::Glow(draw, ImGui::GetIO().MousePos, 170.f * dpi, ModernUI::Mix(palette.accent, ImVec4(1, 1, 1, 1), .3f), .28f * animation.hover * opacity, &shape);
+                }
+                draw->AddRect(min, max, Tint(ModernUI::Mix(palette.accent, palette.text, .35f + .3f * animation.hover), alpha * (.55f + .35f * animation.hover)), rounding, 0, 1.f + animation.hover * .5f);
+                // icon on a plate
+                const float plate = 40.f * dpi, px = min.x + 13.f * dpi, py = min.y + (max.y - min.y - plate) * .5f;
+                draw->AddRectFilled(ImVec2(px, py), ImVec2(px + plate, py + plate), Tint(ImVec4(0, 0, 0, 1), alpha * .28f), 10.f * dpi);
+                if (const Texture* icon = icons[LevelEditorIndex].get())
+                {
+                    const float scale = 1.f + animation.hover * .08f - animation.pressed * .06f;
+                    const float w = float(icon->width) * scale, h = float(icon->height) * scale;
+                    const ImVec2 p0(std::round(px + (plate - w) * .5f), std::round(py + (plate - h) * .5f));
+                    Image(draw, icon, p0, ImVec2(p0.x + w, p0.y + h), alpha);
+                }
+                const float ty = y - lift / dpi + height * .5f;
+                Text(draw, x + 66.f, ty - 19.f, "LAUNCH X-RAY SDK", alpha, 16.f, width - 150.f, false, true);
+                Text(draw, x + 66.f, ty + 2.f, "Level, Actor, Shader and Particle editors in one window", alpha * .7f, 12.5f, width - 150.f);
+                // the arrow slides with the hover
+                const float as = 18.f * dpi, ax = max.x - (34.f - 7.f * animation.hover) * dpi, ay = min.y + (max.y - min.y - as) * .5f;
+                ModernUI::DrawPath(ModernUI::IconPath("ArrowRight"), ImVec2(ax, ay), as, Tint(palette.text, alpha * (.55f + .45f * animation.hover)), draw);
+                running(mainLaunch, min, max, rounding);
+                if (clicked && enabled)
+                {
+                    launching = mainLaunch;
+                    launchTime = ImGui::GetTime();
+                    pendingAction = [this] { Launch(L"level", L"", sdkDirectory); };
+                }
+            }
+
+            // ---- straight to an editor
+            const float captionY = y + 82.f, appearCaption = Appear(.2f);
+            Text(draw, x + 2.f, captionY, "OPEN DIRECTLY IN", appearCaption * .45f, 11.f, 300.f, false, true);
+            draw->AddLine(Position(x + 118.f, captionY + 7.f), Position(x + width, captionY + 7.f), Tint(palette.text, .08f * appearCaption), 1.f);
+            struct Tile { const wchar_t* workspace; size_t icon; const char* label; const char* hint; };
+            static const Tile tiles[] = {
+                { L"", 1, "Level", "Scenes" },
+                { L"actor", 0, "Actor", "Models" },
+                { L"shader", 3, "Shader", "Materials" },
+                { L"particle", 2, "Particle", "Effects" } };
+            const float gap = 10.f, tileWidth = (width - gap * 3.f) / 4.f, tileHeight = 82.f, tileY = captionY + 20.f;
+            ImFont* bold = ModernUI::BoldFont();
+            ImFont* font = ImGui::GetFont();
+            for (int i = 0; i < 4; ++i)
+            {
+                const Tile& tile = tiles[i];
+                const float tx = x + float(i) * (tileWidth + gap), appear = Appear(.22f + .06f * float(i));
+                ImGui::SetCursorPos(Position(tx, tileY));
+                ImGui::PushID(i);
+                ImGui::BeginDisabled(!enabled);
+                const bool clicked = ImGui::InvisibleButton("tile", Position(tileWidth, tileHeight));
+                const bool hovered = !platform.moving && ImGui::IsItemHovered();
+                const bool focused = ImGui::GetIO().NavVisible && ImGui::IsItemFocused();
+                auto& animation = animations[ImGui::GetID("tile")];
+                animation.hover = Approach(animation.hover, (hovered || focused) && enabled ? 1.f : 0.f, 14.f);
+                animation.pressed = Approach(animation.pressed, ImGui::IsItemActive() && enabled ? 1.f : 0.f, 24.f);
+                ImGui::EndDisabled();
+                missing();
+                if (hovered && enabled)
+                    ImGui::SetTooltip("Start the SDK on the %s tab", tile.label);
+                ImGui::PopID();
+                const float lift = animation.hover * 3.f - animation.pressed * 2.f + (1.f - appear) * -18.f;
+                const ImVec2 min = Position(tx, tileY - lift), max = Position(tx + tileWidth, tileY + tileHeight - lift);
+                const float rounding = 11.f * dpi, alpha = appear * (enabled ? 1.f : .45f);
+                if (animation.hover > .01f)
+                    ModernUI::Shadow(draw, min, max, rounding, 12.f * dpi, animation.hover * opacity);
+                ModernUI::GlassPanel(draw, min, max, Tint(ModernUI::Mix(palette.background, palette.text, .05f + .03f * animation.hover), alpha * .86f), rounding, alpha * opacity);
+                if (animation.hover > .01f)
+                {
+                    const SDKBackdrop::Shape shape = { min, max, rounding };
+                    SDKBackdrop::Glow(draw, ImGui::GetIO().MousePos, 110.f * dpi, palette.accent, .30f * animation.hover * opacity, &shape);
+                }
+                draw->AddRect(min, max, Tint(ModernUI::Mix(palette.text, palette.accent, animation.hover), alpha * (.12f + .55f * animation.hover)), rounding, 0, 1.f + animation.hover * .5f);
+                const float cx = (min.x + max.x) * .5f;
+                // icon
+                const float plate = 34.f * dpi, py = min.y + 10.f * dpi;
+                draw->AddRectFilled(ImVec2(cx - plate * .5f, py), ImVec2(cx + plate * .5f, py + plate), Tint(palette.accent, alpha * (.14f + .2f * animation.hover)), 9.f * dpi);
+                if (const Texture* icon = smallIcons[tile.icon].get())
+                {
+                    const float scale = 1.f + animation.hover * .1f - animation.pressed * .06f;
+                    const float w = float(icon->width) * scale, h = float(icon->height) * scale;
+                    const ImVec2 p0(std::round(cx - w * .5f), std::round(py + (plate - h) * .5f));
+                    Image(draw, icon, p0, ImVec2(p0.x + w, p0.y + h), alpha);
+                }
+                // label and hint, centered
+                const float labelSize = 13.5f * dpi, hintSize = 11.f * dpi;
+                const float lw = bold->CalcTextSizeA(labelSize, FLT_MAX, 0, tile.label).x, hw = font->CalcTextSizeA(hintSize, FLT_MAX, 0, tile.hint).x;
+                draw->AddText(bold, labelSize, ImVec2(std::round(cx - lw * .5f), py + plate + 7.f * dpi), Tint(palette.text, alpha), tile.label);
+                draw->AddText(font, hintSize, ImVec2(std::round(cx - hw * .5f), py + plate + 7.f * dpi + labelSize + 1.f * dpi), Tint(palette.text, alpha * .5f), tile.hint);
+                running(100 + i, min, max, rounding);
+                if (clicked && enabled)
+                {
+                    launching = 100 + i;
+                    launchTime = ImGui::GetTime();
+                    const std::wstring workspace = tile.workspace;
+                    pendingAction = [this, workspace] { Launch(L"level", L"", sdkDirectory, workspace); };
+                }
             }
         }
 
@@ -1299,7 +1450,7 @@ namespace
                     else
                         Text(draw, 90.f + shift, 130.f, "FARKASHED EDITION", 1.f, 32.f);
                     // One SDK: the Level Editor hosts the Actor, Shader and Particle editors as tabs of its window
-                    EditorCard(LevelEditorIndex, 24.f + shift, 290.f, 512.f, 192.f, "X-RAY SDK", "Level, Actor, Shader and Particle editors in one window");
+                    LaunchPanel(24.f + shift, 292.f, 512.f);
                     DrawRecentFiles(560.f + shift, 56.f, 316.f, 426.f);
                     opacity = fade;
                 }

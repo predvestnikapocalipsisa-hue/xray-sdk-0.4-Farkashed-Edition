@@ -135,6 +135,24 @@ void LoadModules()
 	}
 }
 
+void ActivateFromCommandLine()
+{
+	int count = 0;
+	LPWSTR *arguments = CommandLineToArgvW(GetCommandLineW(), &count);
+	if (!arguments)
+		return;
+	for (int i = 1; i + 1 < count; ++i)
+		if (!wcscmp(arguments[i], L"--workspace"))
+		{
+			char name[64] = {};
+			WideCharToMultiByte(CP_ACP, 0, arguments[i + 1], -1, name, sizeof(name) - 1, nullptr, nullptr);
+			if (name[0])
+				Activate(name);
+			break;
+		}
+	LocalFree(arguments);
+}
+
 int Count() { return int(list.size()); }
 CWorkspace *Get(int index) { return index >= 0 && index < int(list.size()) ? list[index] : nullptr; }
 int ActiveIndex() { return active; }

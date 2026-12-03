@@ -47,7 +47,8 @@ public:
     void SetBlur(bool enabled);
     std::wstring PickFile();
     std::wstring PickSDKDirectory(const wchar_t* title = L"Select the folder containing Launcher.exe and the SDK modules");
-    bool StartEditor(const std::wstring& executable, const std::wstring& file, std::wstring& error);
+    // workspace: the tab of the SDK to open first ("actor", "shader"...), empty for the level
+    bool StartEditor(const std::wstring& executable, const std::wstring& file, std::wstring& error, const std::wstring& workspace = std::wstring());
     void RevealFile(const std::wstring& file);
 
     static LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam);
