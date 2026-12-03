@@ -155,7 +155,8 @@ namespace
             alias = candidate;
             return true;
         }
-        void Prepare()
+        // flags: of the message box, they choose the sound
+        void Prepare(UINT flags = MB_ICONERROR)
         {
             wchar_t modulePath[MAX_PATH]{};
             GetModuleFileNameW(nullptr, modulePath, MAX_PATH);
@@ -174,7 +175,14 @@ namespace
                 return; // Missing/unplayable custom files stay silent.
             }
             if (!assets) return;
-            HRSRC resource = FindResourceW(assets, MAKEINTRESOURCEW(IDR_SDK_ERROR_SOUND), MAKEINTRESOURCEW(10));
+            const UINT icon = flags & MB_ICONMASK, type = flags & MB_TYPEMASK;
+            // "Save the changes?" before closing has its own sound
+            const int id = icon == MB_ICONERROR ? IDR_SFX_ERROR
+                : icon == MB_ICONWARNING ? (type == MB_YESNOCANCEL && !(flags & SDKDialogs::FourChoice) ? IDR_SFX_CLOSE_WARNING : IDR_SFX_WARNING)
+                : icon == MB_ICONINFORMATION ? IDR_SFX_INFO : IDR_SFX_DRAW;
+            HRSRC resource = FindResourceW(assets, MAKEINTRESOURCEW(id), MAKEINTRESOURCEW(10));
+            // an older asset library has only one sound
+            if (!resource) resource = FindResourceW(assets, MAKEINTRESOURCEW(IDR_SDK_ERROR_SOUND), MAKEINTRESOURCEW(10));
             HGLOBAL data = resource ? LoadResource(assets, resource) : nullptr;
             const DWORD size = resource ? SizeofResource(assets, resource) : 0;
             const void* bytes = data ? LockResource(data) : nullptr;
@@ -268,7 +276,7 @@ namespace
         // Keys are handled below: ImGui navigation would switch off the mouse until it moves
         Sound sound;
         // The supplied MP3 and the same SDK font come from the portable asset DLL.
-        sound.Prepare();
+        sound.Prepare(request.flags);
         HRSRC fontResource = sound.assets ? FindResourceW(sound.assets,
             MAKEINTRESOURCEW(IDR_LAUNCHER_FONT), MAKEINTRESOURCEW(10)) : nullptr;
         HGLOBAL fontData = fontResource ? LoadResource(sound.assets, fontResource) : nullptr;

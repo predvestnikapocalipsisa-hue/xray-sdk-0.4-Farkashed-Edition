@@ -20,3 +20,9 @@
 // Faces of the SDK font: IDR_LAUNCHER_FONT is Roboto Regular
 #define IDR_FONT_BOLD 119
 #define IDR_FONT_THIN 120
+// Sounds of the message boxes
+#define IDR_SFX_ERROR 121
+#define IDR_SFX_WARNING 122
+#define IDR_SFX_CLOSE_WARNING 123
+#define IDR_SFX_INFO 124
+#define IDR_SFX_DRAW 126
