@@ -42,7 +42,11 @@
 
 </p>
 
+<b>Необходимые зависимости</b>
 
+### DirectX End-User Runtimes (June 2010)
+### OpenAL
+### Visual C++ v14 (2017–2026) x64
 
 <b>Сборка</b>
 
