@@ -103,13 +103,6 @@ namespace
         return true;
     }
 
-    bool ReparsePoint(const fs::path& path)
-    {
-        const DWORD attributes = GetFileAttributesW(path.c_str());
-        Check(attributes != INVALID_FILE_ATTRIBUTES, "cannot inspect resource: " + path.u8string());
-        return (attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
-    }
-
     void WriteText(const fs::path& path, const std::string& value)
     {
         fs::create_directories(path.parent_path());
@@ -213,6 +206,20 @@ namespace
         CloseHandle(handle);
         Check(ok != FALSE, "cannot flush completed container");
     }
+
+    UINT_PTR CALLBACK SaveDialogHook(HWND window, UINT message, WPARAM, LPARAM parameter)
+    {
+        if (message == WM_NOTIFY)
+        {
+            const auto* notification = reinterpret_cast<const OFNOTIFYA*>(parameter);
+            if (notification->hdr.code == CDN_TYPECHANGE)
+            {
+                const char* extension = notification->lpOFN->nFilterIndex == 2 ? "level" : "xrl";
+                SendMessageA(GetParent(window), CDM_SETDEFEXT, 0, reinterpret_cast<LPARAM>(extension));
+            }
+        }
+        return 0;
+    }
 }
 
 bool IsContainer(const char* path)
@@ -258,6 +265,7 @@ bool PrepareStartup()
         Extract(archive, prepared->path, [&](const std::string& name, std::size_t index, std::size_t count) {
             progress.Update(name, index, count);
         });
+        Check(!ReadText(prepared->path / "manifest.json", 64 * 1024).empty(), "container has no manifest");
         const auto profile = ReadText(prepared->path / "scene/profile", 32);
         Check(profile == "soc\n" || profile == "cop\n", "unsupported scene profile");
         const auto scenePath = prepared->path / "scene/scene.level";
@@ -367,8 +375,9 @@ bool ChooseSceneFile(HWND window, bool save, xr_string& path)
         "X-Ray locations (*.xrl;*.level)\0*.xrl;*.level\0Portable X-Ray location (*.xrl)\0*.xrl\0Legacy X-Ray level (*.level)\0*.level\0\0";
     dialog.nFilterIndex = save && !path.empty() && !IsContainer(path.c_str()) ? 2 : 1;
     dialog.lpstrDefExt = save && dialog.nFilterIndex == 2 ? "level" : "xrl";
-    dialog.Flags = OFN_NOCHANGEDIR | OFN_PATHMUSTEXIST | OFN_HIDEREADONLY |
+    dialog.Flags = OFN_EXPLORER | OFN_NOCHANGEDIR | OFN_PATHMUSTEXIST | OFN_HIDEREADONLY |
         (save ? OFN_OVERWRITEPROMPT : OFN_FILEMUSTEXIST);
+    if (save) { dialog.Flags |= OFN_ENABLEHOOK; dialog.lpfnHook = SaveDialogHook; }
     if (!(save ? GetSaveFileNameA(&dialog) : GetOpenFileNameA(&dialog))) return false;
     path = buffer;
     return true;
@@ -433,20 +442,29 @@ bool SaveLocation(const char* filename, const void* scene, size_t bytes)
         {
             const auto& root = roots[i];
             if (!fs::exists(root)) continue; // An unused optional alias can legitimately be empty.
-            Check(fs::is_directory(root) && !ReparsePoint(root), "resource root is not a plain directory: " + root.u8string());
-            for (fs::recursive_directory_iterator it(root), end; it != end; ++it)
+            Check(fs::is_directory(root), "resource root is not a directory: " + root.u8string());
+            std::vector<fs::path> ancestors = { fs::canonical(root) };
+            for (fs::recursive_directory_iterator it(root, fs::directory_options::follow_directory_symlink), end; it != end; ++it)
             {
                 const auto path = it->path();
+                const auto physical = fs::canonical(path);
                 bool excluded = false;
-                for (const auto& skip : exclusions) if (Within(path, skip)) { excluded = true; break; }
+                for (const auto& skip : exclusions)
+                    if (Within(path, skip) || Within(physical, skip)) { excluded = true; break; }
                 // Never recursively pack previous locations or their save staging directories.
                 if (_wcsicmp(path.extension().c_str(), L".xrl") == 0) excluded = true;
                 if (excluded) { if (it->is_directory()) it.disable_recursion_pending(); continue; }
-                Check(!ReparsePoint(path), "resource junction/symlink must be replaced by real files: " + path.u8string());
-                if (it->is_directory()) continue;
+                if (it->is_directory())
+                {
+                    ancestors.resize(std::size_t(it.depth()) + 1);
+                    Check(std::find(ancestors.begin(), ancestors.end(), physical) == ancestors.end(),
+                        "cyclic resource junction/symlink: " + path.u8string());
+                    ancestors.push_back(physical);
+                    continue;
+                }
                 Check(it->is_regular_file(), "unsupported resource file: " + path.u8string());
                 const auto relative = path.lexically_relative(root).generic_u8string();
-                files.push_back({ "resources/" + std::to_string(i) + "/" + relative, path });
+                files.push_back({ "resources/" + std::to_string(i) + "/" + relative, physical });
             }
         }
         std::sort(files.begin() + 2, files.end(), [](const Input& a, const Input& b) { return a.name < b.name; });
