@@ -4,6 +4,7 @@
 
 #include "UI_ParticleMain.h"
 #include "UI_ParticleTools.h"
+#include "../XrECore/Editor/Workspace.h"
 #include "xr_input.h"
 #include "../../Launcher/RecentFiles.h"
 
@@ -35,9 +36,14 @@ CCommandVar CParticleTool::CommandEditPreviewProps(CCommandVar p1, CCommandVar p
 
 CCommandVar CParticleTool::CommandSaveXR(CCommandVar p1, CCommandVar p2)
 {
-    const bool saved = Save(true);
-    ExecCommand(COMMAND_UPDATE_CAPTION);
-    return saved ? TRUE : FALSE;
+    return Workspaces::ChooseFile({true, _game_data_, ".xr", "particles.xr",
+        [](const std::string &path) {
+            if (!path.empty() && Workspaces::Active() && strcmp(Workspaces::Active()->Name(), "particle") == 0)
+            {
+                PTools->SaveXR(path.c_str());
+                ExecCommand(COMMAND_UPDATE_CAPTION);
+            }
+        }}) ? TRUE : FALSE;
 }
 
 CCommandVar CParticleTool::CommandLoadXR(CCommandVar p1, CCommandVar p2)
@@ -45,8 +51,12 @@ CCommandVar CParticleTool::CommandLoadXR(CCommandVar p1, CCommandVar p2)
     xr_string temp_fn;
     if (p1.IsString())
         temp_fn = xr_string(p1);
-    else if (!EFS.GetOpenName(EDevice.m_hWnd, "$game_data$", temp_fn, false, NULL, 0))
-        return FALSE;
+    else
+        return Workspaces::ChooseFile({false, _game_data_, ".xr", "particles.xr",
+            [](const std::string &path) {
+                if (!path.empty() && Workspaces::Active() && strcmp(Workspaces::Active()->Name(), "particle") == 0)
+                    ExecCommand(COMMAND_LOAD_XR, xr_string(path.c_str()));
+            }}) ? TRUE : FALSE;
     if (!FS.exist(temp_fn.c_str()) || !IfModified())
         return FALSE;
 

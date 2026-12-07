@@ -3,6 +3,7 @@
 #pragma hdrstop
 
 #include "UI_ActorMain.h"
+#include "../XrECore/Editor/Workspace.h"
 
 //---------------------------------------------------------------------------
 CActorMain *AUI = (CActorMain *)UI;
@@ -36,12 +37,11 @@ CCommandVar CActorTools::CommandSave(CCommandVar p1, CCommandVar p2)
 {
     if (p2 == 1)
     {
-        xr_string temp_fn = ATools->m_LastFileName.c_str();
-        if (EFS.GetSaveName(_objects_, temp_fn))
-        {
-            temp_fn = EFS.ChangeFileExt(temp_fn, ".object");
-            return ExecCommand(COMMAND_SAVE, temp_fn, 0);
-        }
+        return Workspaces::ChooseFile({true, _objects_, ".object", ATools->m_LastFileName.c_str(),
+            [](const std::string &path) {
+                if (!path.empty() && Workspaces::Active() && strcmp(Workspaces::Active()->Name(), "actor") == 0)
+                    ExecCommand(COMMAND_SAVE, xr_string(path.c_str()), 0);
+            }}) ? TRUE : FALSE;
     }
     else
     {
@@ -462,9 +462,11 @@ CCommandVar CActorTools::CommandLoad(CCommandVar p1, CCommandVar p2)
     xr_string temp_fn = p1.IsString() ? xr_string(p1) : xr_string("");
     if (!p1.IsString())
     {
-        temp_fn = EFS.ChangeFileExt(m_LastFileName.c_str(), "");
-        if (!EFS.GetOpenName(EDevice.m_hWnd, _objects_, temp_fn))
-            return FALSE;
+        return Workspaces::ChooseFile({false, _objects_, ".object", m_LastFileName.c_str(),
+            [](const std::string &path) {
+                if (!path.empty() && Workspaces::Active() && strcmp(Workspaces::Active()->Name(), "actor") == 0)
+                    ExecCommand(COMMAND_LOAD, xr_string(path.c_str()));
+            }}) ? TRUE : FALSE;
     }
     if (temp_fn.size())
     {

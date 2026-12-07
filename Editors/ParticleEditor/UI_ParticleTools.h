@@ -149,6 +149,7 @@ public:
         return true;
     };
     bool Save(bool bAsXR);
+    bool SaveXR(LPCSTR path);
     virtual void Reload();
 
     virtual void OnDeviceCreate();

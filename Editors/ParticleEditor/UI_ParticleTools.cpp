@@ -486,6 +486,17 @@ bool CParticleTool::Save(bool bAsXR)
     return bRes;
 }
 
+bool CParticleTool::SaveXR(LPCSTR path)
+{
+    VERIFY(m_bReady);
+    if (m_Flags.is(flRemoveAction)) RealRemoveAction();
+    if (m_Flags.is(flCompileEffect)) RealCompileEffect();
+    if (!Validate(true)) return false;
+    const bool saved = ::Render->PSLibrary.Save(path);
+    if (saved) m_bModified = false;
+    return saved;
+}
+
 void CParticleTool::Reload()
 {
     VERIFY(m_bReady);
