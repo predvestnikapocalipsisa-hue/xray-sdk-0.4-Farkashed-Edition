@@ -1,6 +1,8 @@
 #pragma once
 
 #include "UI_MainCommand.h"
+#include <functional>
+#include <string>
 
 class TUI;
 class CToolCustom;
@@ -61,6 +63,14 @@ public:
 
 namespace Workspaces
 {
+	struct FileDialogRequest
+	{
+		bool save = false;
+		std::string directoryAlias, extension, initial;
+		std::function<void(const std::string &)> complete;
+	};
+	ECORE_API bool ChooseFile(FileDialogRequest request);
+	ECORE_API bool TakeFileDialog(FileDialogRequest &request);
 	// The host registers itself first, it is active from the start
 	ECORE_API void Register(CWorkspace *workspace);
 	// Loads the workspaces of the other editors: <Name>Editor.dll exporting SDKCreateWorkspace

@@ -94,16 +94,19 @@ struct Dialog
     int format = 0, sortColumn = 0;
     bool ascending = true, focusFilename = true, focusFolder = false;
     bool saving;
+	std::string filterExtension;
 
-    Dialog(bool save, const xr_string& initial) : saving(save)
+    Dialog(bool save, const xr_string& initial, const char* directoryAlias = _maps_, const char* extension = "")
+        : saving(save), filterExtension(extension ? extension : "")
     {
-        maps = fs::absolute(fs::path(FS.get_path(_maps_)->m_Path)).lexically_normal();
+        maps = fs::absolute(fs::path(FS.get_path(directoryAlias)->m_Path)).lexically_normal();
         desktop = KnownFolder(FOLDERID_Desktop);
         documents = KnownFolder(FOLDERID_Documents);
-        fs::path input = initial.empty() ? maps / (saving ? "untitled.xrl" : "") : fs::path(initial.c_str());
+        fs::path input = initial.empty() ? maps / (saving ? "untitled" + (filterExtension.empty() ? std::string(".xrl") : filterExtension) : "") : fs::path(initial.c_str());
         if (input.is_relative()) input = maps / input;
         auto name = input.filename();
-        if (saving) name.replace_extension(L".xrl");
+        if (saving && !filterExtension.empty()) name.replace_extension(fs::u8path(filterExtension));
+        else if (saving) name.replace_extension(L".xrl");
         Set(filename, name.u8string());
         std::error_code ec;
         auto parent = initial.empty() ? maps : input.parent_path();
@@ -162,7 +165,9 @@ struct Dialog
                     item.directory = (attributes.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
                     const bool xrl = _wcsicmp(item.path.extension().c_str(), L".xrl") == 0;
                     const bool level = _wcsicmp(item.path.extension().c_str(), L".level") == 0;
-                    const bool matches = saving ? (format == 0 ? xrl : level) :
+                    const bool matches = !filterExtension.empty() ?
+                        _stricmp(item.path.extension().u8string().c_str(), filterExtension.c_str()) == 0 :
+                        saving ? (format == 0 ? xrl : level) :
                         (format == 0 ? (xrl || level) : format == 1 ? xrl : level);
                     if (item.directory || matches)
                     {
@@ -232,15 +237,16 @@ struct Dialog
         if (fs::is_directory(path, ec)) { Navigate(path); return; }
         if (!path.has_extension())
         {
-            path.replace_extension(saving ? Extension() : format == 2 ? L".level" : L".xrl");
-            if (!saving && format == 0 && !fs::exists(path, ec)) path.replace_extension(L".level");
+            path.replace_extension(filterExtension.empty() ? fs::path(saving ? Extension() : format == 2 ? L".level" : L".xrl") : fs::u8path(filterExtension));
+            if (filterExtension.empty() && !saving && format == 0 && !fs::exists(path, ec)) path.replace_extension(L".level");
         }
-        if (_wcsicmp(path.extension().c_str(), L".xrl") && _wcsicmp(path.extension().c_str(), L".level"))
+        if (!filterExtension.empty() ? _stricmp(path.extension().u8string().c_str(), filterExtension.c_str()) != 0 :
+            (_wcsicmp(path.extension().c_str(), L".xrl") && _wcsicmp(path.extension().c_str(), L".level")))
         {
-            error = "Choose the .xrl or .level format.";
+            error = filterExtension.empty() ? "Choose the .xrl or .level format." : "Choose a file of the selected type.";
             return;
         }
-        if (!Xrl::ValidName(path.filename().u8string())) { error = "Invalid file name."; return; }
+        if (filterExtension.empty() && !Xrl::ValidName(path.filename().u8string())) { error = "Invalid file name."; return; }
         if (!fs::is_directory(path.parent_path(), ec)) { error = "The selected folder does not exist."; return; }
         if (EditorPath(path).empty()) { error = "The path is too long or contains characters unsupported by the editor."; return; }
         if (!saving)
@@ -405,9 +411,9 @@ struct Dialog
         ImGui::AlignTextToFramePadding();
         ImGui::TextUnformatted("File type:");
         ImGui::SameLine(label);
-        ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - actions - spacing);
+        if (filterExtension.empty()) ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - actions - spacing);
         const int previous = format;
-        if (ImGui::Combo("##format", &format, saving ?
+        if (filterExtension.empty() && ImGui::Combo("##format", &format, saving ?
             "Portable X-Ray location (*.xrl)\0Legacy X-Ray level (*.level)\0" :
             "X-Ray locations (*.xrl; *.level)\0Portable X-Ray location (*.xrl)\0Legacy X-Ray level (*.level)\0"))
         {
@@ -418,6 +424,10 @@ struct Dialog
                 Set(filename, name.u8string());
             }
             Refresh();
+        }
+        if (!filterExtension.empty())
+        {
+            ImGui::TextUnformatted(filterExtension.c_str());
         }
         if (!error.empty()) { ImGui::PushTextWrapPos(); ImGui::TextColored(ImGui::GetStyleColorVec4(ImGuiCol_CheckMark), "%s", error.c_str()); ImGui::PopTextWrapPos(); }
         if (accept) Accept();
@@ -461,6 +471,7 @@ struct Dialog
 
 std::unique_ptr<Dialog> active;
 std::function<void(bool)> continuation;
+std::function<void(const std::string&)> fileComplete;
 EScene* ownerScene = nullptr;
 bool requestPopup = false, finished = false, accepted = false, childWasOpen = false;
 }
@@ -476,6 +487,7 @@ void Open(bool save, const xr_string& path)
         finished = accepted = false;
         childWasOpen = false;
         continuation = {};
+        fileComplete = {};
     }
     catch (const std::exception&) { ELog.DlgMsg(mtError, "Cannot open the scene file dialog."); }
 }
@@ -486,6 +498,23 @@ void OnComplete(std::function<void(bool)> action) { if (active) continuation = s
 
 void Draw()
 {
+    if (!active)
+    {
+        Workspaces::FileDialogRequest request;
+        if (Workspaces::TakeFileDialog(request))
+        {
+            try
+            {
+                active = std::make_unique<Dialog>(request.save, xr_string(request.initial.c_str()),
+                    request.directoryAlias.c_str(), request.extension.c_str());
+                fileComplete = std::move(request.complete);
+                ownerScene = nullptr;
+                requestPopup = true;
+                finished = accepted = childWasOpen = false;
+            }
+            catch (const std::exception&) { request.complete({}); }
+        }
+    }
     if (!active || finished) return;
     const char* title = active->saving ? "Save###SceneFileDialog" : "Open###SceneFileDialog";
     if (requestPopup)
@@ -535,7 +564,9 @@ void Update()
     const std::string path = accepted ? EditorPath(active->result) : std::string();
     const bool sameScene = ownerScene == Scene;
     auto complete = std::move(continuation);
+    auto selectedFile = std::move(fileComplete);
     Shutdown();
+    if (selectedFile) { selectedFile(path); return; }
     bool success = false;
     if (sameScene && !path.empty())
         success = u32(ExecCommand(save ? COMMAND_SAVE : COMMAND_LOAD, xr_string(path.c_str()), 0)) != 0;
@@ -546,6 +577,7 @@ void Shutdown()
 {
     active.reset();
     continuation = {};
+    fileComplete = {};
     ownerScene = nullptr;
     requestPopup = finished = accepted = childWasOpen = false;
 }

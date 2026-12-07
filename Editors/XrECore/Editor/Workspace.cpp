@@ -18,6 +18,8 @@ namespace
 	xr_vector<HMODULE> modules;
 	int active = -1;
 	int wanted = -1;
+	FileDialogRequest fileDialog;
+	bool fileDialogPending = false;
 
 	// The state of the device and of the editor which belongs to the active workspace goes into it
 	void Store(CWorkspace *w)
@@ -96,6 +98,23 @@ namespace
 		ExecCommand(COMMAND_UPDATE_CAPTION);
 		ExecCommand(COMMAND_UPDATE_PROPERTIES);
 	}
+}
+
+bool ChooseFile(FileDialogRequest request)
+{
+	if (fileDialogPending || !request.complete) return false;
+	fileDialog = std::move(request);
+	fileDialogPending = true;
+	return true;
+}
+
+bool TakeFileDialog(FileDialogRequest &request)
+{
+	if (!fileDialogPending) return false;
+	request = std::move(fileDialog);
+	fileDialog = {};
+	fileDialogPending = false;
+	return true;
 }
 
 void Register(CWorkspace *workspace)
