@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "ConfigIde.h"
 #include "ScriptLint.h"
+#include "ExternalFileStamp.h"
 #include "../XrECore/Editor/Workspace.h"
 #include "../XrEUI/ModernUI.h"
 #include "../XrEUI/imgui_internal.h"
@@ -642,6 +643,7 @@ ConfigIde::Document *ConfigIde::Open(const std::wstring &path, int line, int col
 	}
 	std::unique_ptr<Document> doc(new Document());
 	doc->path = path;
+	doc->diskWriteTime = ExternalFileStamp(path);
 	doc->title = Narrow(ScriptProject::FileName(path));
 	doc->encoding = encoding;
 	doc->editor.SetText(text);
@@ -706,6 +708,7 @@ bool ConfigIde::Save(Document &doc, bool as)
 		return false;
 	}
 	doc.path = path;
+	doc.diskWriteTime = ExternalFileStamp(path);
 	doc.title = Narrow(ScriptProject::FileName(path));
 	doc.editor.SetSaved();
 	doc.parsedVersion = ~0u;
@@ -1833,8 +1836,51 @@ void ConfigIde::DrawWelcome(const ImVec2 &min, const ImVec2 &max)
 	ImGui::EndGroup();
 }
 
+void ConfigIde::ReloadExternalChanges()
+{
+	static double nextCheck = 0.0;
+	if (ImGui::GetTime() < nextCheck) return;
+	nextCheck = ImGui::GetTime() + 1.0;
+	static std::wstring watchedRoot;
+	static HANDLE watch = INVALID_HANDLE_VALUE;
+	if (watchedRoot != m_Root)
+	{
+		if (watch != INVALID_HANDLE_VALUE) FindCloseChangeNotification(watch);
+		watchedRoot = m_Root;
+		watch = m_Root.empty() ? INVALID_HANDLE_VALUE : FindFirstChangeNotificationW(m_Root.c_str(), TRUE,
+			FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME | FILE_NOTIFY_CHANGE_LAST_WRITE);
+	}
+	if (watch != INVALID_HANDLE_VALUE && WaitForSingleObject(watch, 0) == WAIT_OBJECT_0)
+	{
+		FindNextChangeNotification(watch);
+		if (!m_Indexer.Busy()) Reindex();
+	}
+	bool changed = false;
+	for (auto &entry : m_Docs)
+	{
+		Document &doc = *entry;
+		const auto stamp = ExternalFileStamp(doc.path);
+		if (!stamp || stamp == doc.diskWriteTime || doc.editor.IsModified()) continue;
+		std::string text;
+		ScriptProject::Encoding encoding;
+		if (!ScriptProject::ReadText(doc.path, text, encoding)) continue;
+		const CodeEditor::Coord cursor = doc.editor.Cursor();
+		doc.editor.SetText(text);
+		doc.editor.SetCursor(cursor);
+		doc.encoding = encoding;
+		doc.diskWriteTime = stamp;
+		doc.parsedVersion = ~0u;
+		doc.checked = ~0u;
+		Check(doc, true);
+		changed = true;
+		ELog.Msg(mtInformation, "Config Editor: reloaded %s", Narrow(doc.path).c_str());
+	}
+	if (changed) Reindex();
+}
+
 void ConfigIde::DrawCentral(const ImVec2 &min, const ImVec2 &max)
 {
+	ReloadExternalChanges();
 	if (std::shared_ptr<Ltx::Index> index = m_Indexer.Take())
 	{
 		m_Project = index;

@@ -89,6 +89,7 @@ private:
 	struct Document
 	{
 		std::wstring path; // empty: not saved yet
+		unsigned long long diskWriteTime = 0;
 		std::string title;
 		int id = 0;
 		CodeEditor editor;
@@ -150,6 +151,7 @@ private:
 	std::wstring ApiCache(const std::string &id) const;
 	void FetchApi();
 	void RecolorAll();
+	void ReloadExternalChanges();
 
 	// ---- understanding the code
 	CodeEditor::EColor Classify(const std::string &word, char before) const;

@@ -7,11 +7,75 @@
 #include "UIWelcome.h"
 #include "UIMarkerInfo.h"
 #include "UISceneFileDialog.h"
+#include "../UIContentBrowser.h"
+#include <vector>
 
 UIMainForm* MainForm = nullptr;
 
 namespace
 {
+// Directory notifications are cheap even for large asset trees. Reloads happen on the UI thread,
+// after writes have settled, so the renderer and scene never see half-written files.
+class AssetHotReload
+{
+    struct Watch { HANDLE handle; unsigned category; };
+    std::vector<Watch> watches;
+    unsigned pending = 0;
+    ULONGLONG lastChange = 0;
+    enum : unsigned { Textures = 1, Objects = 2, Sounds = 4 };
+
+    void Add(const char* alias, unsigned category)
+    {
+        const auto* path = FS.get_path(alias);
+        if (!path || !path->m_Path[0]) return;
+        HANDLE handle = FindFirstChangeNotificationA(path->m_Path, TRUE,
+            FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME |
+            FILE_NOTIFY_CHANGE_LAST_WRITE | FILE_NOTIFY_CHANGE_SIZE);
+        if (handle != INVALID_HANDLE_VALUE) watches.push_back({handle, category});
+    }
+
+public:
+    AssetHotReload()
+    {
+        Add(_textures_, Textures);
+        Add(_game_textures_, Textures);
+        Add(_objects_, Objects);
+        Add(_sounds_, Sounds);
+        Add(_game_sounds_, Sounds);
+    }
+    ~AssetHotReload()
+    {
+        for (const Watch& watch : watches) FindCloseChangeNotification(watch.handle);
+    }
+    void Poll(bool canReload)
+    {
+        for (const Watch& watch : watches)
+            if (WaitForSingleObject(watch.handle, 0) == WAIT_OBJECT_0)
+            {
+                pending |= watch.category;
+                lastChange = GetTickCount64();
+                FindNextChangeNotification(watch.handle);
+            }
+        if (!canReload || !pending || GetTickCount64() - lastChange < 500) return;
+        const unsigned changed = pending;
+        pending = 0;
+        if (changed & Textures)
+        {
+            ExecCommand(COMMAND_RELOAD_TEXTURES);
+            if (MainForm && MainForm->GetMainMenu() && MainForm->GetMainMenu()->GetContentBrowser())
+                MainForm->GetMainMenu()->GetContentBrowser()->Refresh();
+        }
+        if (changed & Objects)
+        {
+            if (MainForm && MainForm->GetMainMenu() && MainForm->GetMainMenu()->GetContentBrowser())
+                MainForm->GetMainMenu()->GetContentBrowser()->RefreshObjects();
+            else
+                ExecCommand(COMMAND_RELOAD_OBJECTS);
+        }
+        if ((changed & Sounds) && SndLib) SndLib->RefreshSounds(false);
+    }
+};
+
 // The Level Editor as the host workspace: its frame is drawn by UIMainForm itself
 class CLevelWorkspace : public CWorkspace
 {
@@ -105,6 +169,8 @@ UIMainForm::~UIMainForm()
 
 void UIMainForm::Draw()
 {
+    static AssetHotReload hotReload;
+    hotReload.Poll(Workspaces::HostActive() && !LUI->IsInGame());
     UISceneFileDialog::Update();
     // A tab clicked during the last frame: the switch happens between frames
     Workspaces::Update();

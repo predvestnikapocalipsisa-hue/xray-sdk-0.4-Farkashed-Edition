@@ -38,6 +38,7 @@ private:
 	struct Document
 	{
 		std::wstring path;
+		unsigned long long diskWriteTime = 0;
 		std::string title;
 		int id = 0;
 		CodeEditor editor;
@@ -80,6 +81,7 @@ private:
 	void Check(Document &doc, bool now = false);
 	void Activate(int index);
 	void RecolorAll();
+	void ReloadExternalChanges();
 
 	// ---- the folder
 	void SetRoot(const std::wstring &root);
