@@ -4,7 +4,6 @@
 #include <functional>
 #include "../../XrEUI/ModernUI.h"
 #include "UIStatusBar.h"
-#include "UISceneTabBar.h"
 #include "UICommandPalette.h"
 #include "UIGizmo.h"
 #include "../../XrECore/Editor/Workspace.h"
@@ -272,11 +271,6 @@ void UITopBarForm::Draw()
 #undef TOOL_TOGGLE
         // Another editor of the SDK: its own buttons; the game starts from the level only
         const bool host = Workspaces::HostActive();
-        if (host)
-        {
-            UISceneTabBar::Draw();
-            ImGui::SameLine(0.f, 12.f * dpi);
-        }
         if (!host)
             if (CWorkspace *workspace = Workspaces::Active())
                 workspace->DrawToolbarExtras();

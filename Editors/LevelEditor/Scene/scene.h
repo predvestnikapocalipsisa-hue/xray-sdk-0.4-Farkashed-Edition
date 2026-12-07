@@ -410,6 +410,8 @@ public:
 
 	bool Load(LPCSTR map_name, bool bUndo);
 	bool LoadStream(IReader& F, bool bUndo);
+	bool LoadXrl(LPCSTR map_name);
+	bool SaveXrl(LPCSTR map_name);
 
 	bool LoadLTX(LPCSTR map_name, bool bUndo);
 

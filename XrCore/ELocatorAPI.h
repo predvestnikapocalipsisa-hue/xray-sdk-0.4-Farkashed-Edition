@@ -50,6 +50,7 @@ public:
 
 	BOOL path_exist(LPCSTR path);
 	FS_Path *get_path(LPCSTR path);
+	void path_aliases(xr_vector<shared_str>& result) const;
 	FS_Path *append_path(LPCSTR path_alias, LPCSTR root, LPCSTR add, BOOL recursive);
 	LPCSTR update_path(string_path &dest, LPCSTR initial, LPCSTR src);
 

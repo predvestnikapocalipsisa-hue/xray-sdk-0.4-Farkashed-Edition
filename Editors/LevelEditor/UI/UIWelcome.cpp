@@ -3,6 +3,7 @@
 #include "UIStatusBar.h"
 #include "UISceneTabBar.h"
 #include "UICommandPalette.h"
+#include "../Scene/XrlWorkspace.h"
 #include "../../XrEUI/ModernUI.h"
 #include "../../XrEUI/imgui_internal.h"
 
@@ -100,8 +101,7 @@ void UIWelcome::Draw()
 		(mouse.x < pos.x || mouse.y < pos.y || mouse.x > max.x || mouse.y > max.y) && ImGui::GetCurrentContext()->HoveredWindow && ImGui::GetCurrentContext()->HoveredWindow->RootWindow == render->RootWindow)
 		m_Dismissed = true;
 
-	if (open && EFS.GetOpenName(EDevice.m_hWnd, _maps_, load) == false)
+    if (open && !Xrl::ChooseSceneFile(EDevice.m_hWnd, false, load))
 		load.clear();
-	if (!load.empty() && ExecCommand(COMMAND_LOAD, load))
-		UISceneTabBar::ReplaceActiveScene(load.c_str(), nullptr);
+    if (!load.empty()) ExecCommand(COMMAND_LOAD, load);
 }

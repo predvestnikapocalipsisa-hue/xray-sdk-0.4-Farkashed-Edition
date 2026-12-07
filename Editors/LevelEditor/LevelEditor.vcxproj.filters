@@ -289,6 +289,8 @@
     <ClCompile Include="Scene\SceneIO.cpp">
       <Filter>Scene</Filter>
     </ClCompile>
+    <ClCompile Include="Scene\XrlContainer.cpp"><Filter>Scene</Filter></ClCompile>
+    <ClCompile Include="Scene\XrlWorkspace.cpp"><Filter>Scene</Filter></ClCompile>
     <ClCompile Include="Scene\ScenePick.cpp">
       <Filter>Scene</Filter>
     </ClCompile>
@@ -670,6 +672,8 @@
     <ClInclude Include="Scene\scene.h">
       <Filter>Scene</Filter>
     </ClInclude>
+    <ClInclude Include="Scene\XrlContainer.h"><Filter>Scene</Filter></ClInclude>
+    <ClInclude Include="Scene\XrlWorkspace.h"><Filter>Scene</Filter></ClInclude>
     <ClInclude Include="Scene\SceneGraph.h">
       <Filter>Scene</Filter>
     </ClInclude>

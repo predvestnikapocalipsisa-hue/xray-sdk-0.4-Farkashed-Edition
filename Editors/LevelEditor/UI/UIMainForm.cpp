@@ -116,6 +116,7 @@ void UIMainForm::Draw()
         LUI->DrawInGame();
         return;
     }
+    UISceneTabBar::Update();
     UIWorkspace::ApplyLayout();
     // The drawers before any panel: a panel submitted before its drawer is undocked by ImGui
     UIDrawers::Draw();
@@ -124,12 +125,20 @@ void UIMainForm::Draw()
     m_TopBar->Draw();
     if (LUI->IsInGame()) return;
 
+    float tabsHeight = 0.f;
+    if (ImGuiWindow* area = ImGui::FindWindowByName("Master DockSpace"))
+    {
+        float left, right, bottom;
+        UIDrawers::GetInsets(left, right, bottom);
+        tabsHeight = UISceneTabBar::Draw(ImVec2(area->Pos.x + left, area->Pos.y),
+            ImVec2(area->Pos.x + area->Size.x - right, area->Pos.y + area->Size.y - bottom));
+    }
     // The scene first: everything else floats over it
     if (!DrawOGSRPreviewViewport())
     {
         float left, right, bottom;
         UIDrawers::GetCovered(left, right, bottom);
-        m_Render->SetSafeInsets(left, 0.f, right, bottom);
+        m_Render->SetSafeInsets(left, tabsHeight, right, bottom);
         m_Render->Draw();
         m_MarkerInfo->Draw();
         m_Welcome->Draw();

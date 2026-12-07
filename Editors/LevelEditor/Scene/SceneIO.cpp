@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "XrlWorkspace.h"
 
 namespace
 {
@@ -245,7 +246,8 @@ BOOL EScene::LoadLevelPartLTX(ESceneToolBase* M, LPCSTR mn)
     while (FS.exist(map_name))
     {
         IReader* R = FS.r_open(map_name);
-        VERIFY(R);
+        if (!R) return FALSE;
+        if (!R->length()) { FS.r_close(R); return FALSE; }
         char ch;
         R->r(&ch, sizeof(ch));
         bool b_is_inifile = (ch == '[');
@@ -265,10 +267,10 @@ BOOL EScene::LoadLevelPartLTX(ESceneToolBase* M, LPCSTR mn)
         if (guid != m_GUID)
         {
             ELog.DlgMsg(mtError, "invalid version of level part: '%s\\%s.part'", EFS.ExtractFileName(map_name).c_str(), M->ClassName());
-
+            return FALSE;
         }
         // read data
-        M->LoadLTX(ini);
+        if (!M->LoadLTX(ini)) return FALSE;
 
         ++fnidx;
         sprintf(map_name, "%s%d", mn, fnidx);
@@ -279,34 +281,37 @@ BOOL EScene::LoadLevelPartLTX(ESceneToolBase* M, LPCSTR mn)
 
 BOOL EScene::LoadLevelPart(ESceneToolBase* M, LPCSTR map_name)
 {
-    if (!Core.SocSdk)
-    {
-        if (M->can_use_inifile())
-            return LoadLevelPartLTX(M, map_name);
-    }
-
     if (FS.exist(map_name))
     {
         // check locking
         M->m_EditFlags.set(ESceneToolBase::flReadonly, FALSE);
 
         IReader* R = FS.r_open(map_name);
-        VERIFY(R);
+        if (!R) return FALSE;
+        if (!R->length()) { FS.r_close(R); return FALSE; }
+        const bool isLtx = *static_cast<const char*>(R->pointer()) == '[';
+        if (isLtx && M->can_use_inifile())
+        {
+            FS.r_close(R);
+            return LoadLevelPartLTX(M, map_name);
+        }
         // check level part GUID
-        R_ASSERT(R->find_chunk(CHUNK_TOOLS_GUID));
+        if (R->find_chunk(CHUNK_TOOLS_GUID) != sizeof(xrGUID)) { FS.r_close(R); return FALSE; }
         xrGUID guid;
         R->r(&guid, sizeof(guid));
 
         if (guid != m_GUID)
         {
             ELog.DlgMsg(mtError, "invalid version of level part: '%s\\%s.part'", EFS.ExtractFileName(map_name).c_str(), M->ClassName());
-
+            FS.r_close(R);
+            return FALSE;
         }
         // read data
+        bool loaded = false;
         IReader* chunk = R->open_chunk(CHUNK_TOOLS_DATA + M->FClassID);
         if (chunk != NULL)
         {
-            M->LoadStream(*chunk);
+            loaded = M->LoadStream(*chunk);
             chunk->close();
         }
         else
@@ -317,13 +322,24 @@ BOOL EScene::LoadLevelPart(ESceneToolBase* M, LPCSTR map_name)
         }
         // success
         FS.r_close(R);
-        return TRUE;
+        return loaded;
     }
     return TRUE;
 }
 
 BOOL EScene::LoadLevelPart(LPCSTR map_name, ObjClassID cls)
 {
+    if (Xrl::IsContainer(map_name))
+    {
+        CMemoryWriter data;
+        if (!Xrl::ReadScene(map_name, data)) return FALSE;
+        IReader sceneData(data.pointer(), data.size(), 0);
+        IReader* chunk = sceneData.open_chunk(CHUNK_TOOLS_DATA + cls);
+        if (!chunk) return FALSE;
+        const bool result = GetTool(cls)->LoadStream(*chunk);
+        chunk->close();
+        return result;
+    }
     xr_string pn = LevelPartName(map_name, cls);
     if (LoadLevelPart(GetTool(cls), pn.c_str()))
         return TRUE;
@@ -358,6 +374,7 @@ xr_string EScene::LevelPartName(LPCSTR map_name, ObjClassID cls)
 
 void EScene::SaveLTX(LPCSTR map_name, bool bForUndo, bool bForceSaveAll)
 {
+    if (!bForUndo && Xrl::IsContainer(map_name)) { SaveXrl(map_name); return; }
     VERIFY(map_name);
     R_ASSERT(!bForUndo);
 
@@ -552,6 +569,45 @@ void EScene::SaveStream(IWriter& F, bool bUndo, bool bForceSaveAll)
     }
 }
 
+bool EScene::SaveXrl(LPCSTR map_name)
+{
+    for (CCustomObject* object : ListObj(OBJCLASS_SCENEOBJECT))
+        if (!static_cast<CSceneObject*>(object)->GetReference())
+        {
+            ELog.DlgMsg(mtError, "Cannot create a portable location: object '%s' has no library model.", object->GetName());
+            return false;
+        }
+    // Full serialization is deliberately independent of Undo's changed-tool filter.
+    CMemoryWriter data;
+    SaveStream(data, false, false);
+    for (const auto& tool : m_SceneTools)
+    {
+        if (tool.first == OBJCLASS_DUMMY || !tool.second) continue;
+        data.open_chunk(CHUNK_TOOLS_DATA + tool.first);
+        tool.second->SaveStream(data);
+        data.close_chunk();
+    }
+    if (!Xrl::SaveLocation(map_name, data.pointer(), data.size())) return false;
+    m_RTFlags.set(flRT_Unsaved, FALSE);
+    return true;
+}
+
+bool EScene::LoadXrl(LPCSTR map_name)
+{
+    xr_string sceneFile;
+    if (!Xrl::ConsumePreparedScene(map_name, sceneFile))
+    {
+        ELog.DlgMsg(mtError, "Open this XRL location in its private editor session.");
+        return false;
+    }
+    IReader* data = FS.r_open(sceneFile.c_str());
+    if (!data) return false;
+    // All tool chunks are embedded; never fall back to adjacent .part files.
+    const bool result = LoadStream(*data, false);
+    FS.r_close(data);
+    return result;
+}
+
 void EScene::SaveBackup(LPCSTR map_name)
 {
     // A recovery copy must not mark the user's original scene as saved.
@@ -562,7 +618,9 @@ void EScene::SaveBackup(LPCSTR map_name)
         ~RestoreUnsavedFlag() { flags.set(EScene::flRT_Unsaved, unsaved); }
     } restore = { m_RTFlags, m_RTFlags.is(flRT_Unsaved) != FALSE };
 
-    if (Core.SocSdk)
+    if (Xrl::IsContainer(map_name))
+        SaveXrl(map_name);
+    else if (Core.SocSdk)
         Save(map_name, false, true);
     else
         SaveLTX(map_name, false, true);
@@ -570,6 +628,7 @@ void EScene::SaveBackup(LPCSTR map_name)
 
 void EScene::Save(LPCSTR map_name, bool bUndo, bool bForceSaveAll)
 {
+    if (!bUndo && Xrl::IsContainer(map_name)) { SaveXrl(map_name); return; }
     if (!Core.SocSdk)
         VERIFY(map_name);
 
@@ -872,6 +931,7 @@ bool EScene::OnLoadAppendObject(CCustomObject* O)
 //----------------------------------------------------
 bool EScene::LoadLTX(LPCSTR map_name, bool bUndo)
 {
+    if (!bUndo && Xrl::IsContainer(map_name)) return LoadXrl(map_name);
     CSceneObject::ResetMissingReferencePrompts();
     EParticlesObject::ResetMissingParticlePrompts();
     DWORD version = 0;
@@ -923,10 +983,10 @@ bool EScene::LoadLTX(LPCSTR map_name, bool bUndo)
             if (_I->second)
             {
                 {
-                    if (!bUndo && _I->second->IsEnabled() && (_I->first != OBJCLASS_DUMMY))
+                    if (!bUndo && (_I->first != OBJCLASS_DUMMY))
                     {
                         xr_string fn = LevelPartName(map_name, _I->first).c_str();
-                        LoadLevelPartLTX(_I->second, fn.c_str());
+                        if (!LoadLevelPartLTX(_I->second, fn.c_str())) return false;
                     }
                 }
             }
@@ -1026,7 +1086,7 @@ bool EScene::LoadStream(IReader& F, bool bUndo)
         obj_cnt = F.r_u32();
 
     SPBItem* pb = bUndo ? nullptr : UI->ProgressStart(obj_cnt, "Loading objects...");
-    ReadObjectsStream(F, CHUNK_OBJECT_LIST, TAppendObject(this, &EScene::OnLoadAppendObject), pb);
+    bool loaded = ReadObjectsStream(F, CHUNK_OBJECT_LIST, TAppendObject(this, &EScene::OnLoadAppendObject), pb);
     if (pb) UI->ProgressEnd(pb);
 
     SceneToolsMapPairIt _I = m_SceneTools.begin();
@@ -1038,7 +1098,7 @@ bool EScene::LoadStream(IReader& F, bool bUndo)
             IReader* chunk = F.open_chunk(CHUNK_TOOLS_DATA + _I->first);
             if (chunk)
             {
-                _I->second->LoadStream(*chunk);
+                if (!_I->second->LoadStream(*chunk)) loaded = false;
                 chunk->close();
             }
         }
@@ -1067,14 +1127,15 @@ bool EScene::LoadStream(IReader& F, bool bUndo)
     UI->UpdateScene(true);
     SynchronizeObjects();
 
-    if (!bUndo)
+    if (!bUndo && loaded)
         m_RTFlags.set(flRT_Unsaved | flRT_Modified, FALSE);
 
-    return true;
+    return loaded;
 }
 
 bool EScene::Load(LPCSTR map_name, bool bUndo)
 {
+    if (!bUndo && Xrl::IsContainer(map_name)) return LoadXrl(map_name);
     if (!map_name || (0 == map_name[0]))
         return false;
 
@@ -1101,12 +1162,12 @@ bool EScene::Load(LPCSTR map_name, bool bUndo)
             SceneToolsMapPairIt _E = m_SceneTools.end();
             for (; _I != _E; ++_I)
             {
-                if (_I->second && _I->second->IsEnabled() && (_I->first != OBJCLASS_DUMMY))
+                if (_I->second && (_I->first != OBJCLASS_DUMMY))
                 {
                     IReader* chunk = F ? F->open_chunk(CHUNK_TOOLS_DATA + _I->first) : nullptr;
                     if (!chunk)
                     {
-                        LoadLevelPart(_I->second, LevelPartName(map_name, _I->first).c_str());
+                        if (!LoadLevelPart(_I->second, LevelPartName(map_name, _I->first).c_str())) bRes = false;
                     }
                     if (chunk) chunk->close();
                 }

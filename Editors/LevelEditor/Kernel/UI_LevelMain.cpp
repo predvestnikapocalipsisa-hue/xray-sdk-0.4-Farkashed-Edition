@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "../UI/UIGizmo.h"
 #include "../UI/UISceneTabBar.h"
+#include "../Scene/XrlWorkspace.h"
 
 #ifdef _LEVEL_EDITOR
 //.    if (m_Cursor->GetVisible()) RedrawScene();
@@ -192,7 +193,7 @@ CCommandVar CommandLoad(CCommandVar p1, CCommandVar p2)
         if (!p1.IsString())
         {
             xr_string temp_fn = LTools->m_LastFileName.c_str();
-            if (EFS.GetOpenName(EDevice.m_hWnd, _maps_, temp_fn))
+            if (Xrl::ChooseSceneFile(EDevice.m_hWnd, false, temp_fn))
                 return ExecCommand(COMMAND_LOAD, temp_fn);
         }
         else
@@ -203,6 +204,12 @@ CCommandVar CommandLoad(CCommandVar p1, CCommandVar p2)
             if (!UISceneTabBar::CanSwitch()) return FALSE;
             if (UISceneTabBar::ActivatePath(temp_fn.c_str()))
                 return TRUE;
+
+            // Resource libraries are process-wide. A container gets its own session
+            // before those libraries are initialized, including shaders and particles.
+            if ((Xrl::IsContainer(temp_fn.c_str()) && !Xrl::HasPreparedScene(temp_fn.c_str())) ||
+                (Xrl::IsIsolated() && !Xrl::IsContainer(temp_fn.c_str())))
+                return Xrl::OpenInNewSession(temp_fn.c_str());
 
             IReader *R = FS.r_open(temp_fn.c_str());
             if (!R)
@@ -273,7 +280,7 @@ CCommandVar CommandLoad(CCommandVar p1, CCommandVar p2)
 CCommandVar CommandSaveBackup(CCommandVar p1, CCommandVar p2)
 {
     string_path fn;
-    strconcat(sizeof(fn), fn, Core.CompName, "_", Core.UserName, "_backup.level");
+    strconcat(sizeof(fn), fn, Core.CompName, "_", Core.UserName, Xrl::IsIsolated() ? "_backup.xrl" : "_backup.level");
     FS.update_path(fn, _maps_, fn);
     return ExecCommand(COMMAND_SAVE, xr_string(fn));
 }
@@ -290,7 +297,7 @@ CCommandVar CommandSave(CCommandVar p1, CCommandVar p2)
     {
         xr_string temp_fn = LTools->m_LastFileName.c_str();
 
-        if (EFS.GetSaveName(_maps_, temp_fn))
+        if (Xrl::ChooseSceneFile(EDevice.m_hWnd, true, temp_fn))
             return ExecCommand(COMMAND_SAVE, temp_fn, 0);
         else
             return FALSE;
@@ -314,7 +321,12 @@ CCommandVar CommandSave(CCommandVar p1, CCommandVar p2)
         }
     UI->SetStatus("Level saving...");
 
-    Scene->Save(temp_fn.c_str(), false, false);
+    if (Xrl::IsContainer(temp_fn.c_str()))
+    {
+        if (!Scene->SaveXrl(temp_fn.c_str())) { UI->ResetStatus(); return FALSE; }
+    }
+    else
+        Scene->Save(temp_fn.c_str(), false, true);
 
     UI->ResetStatus();
     // set new name

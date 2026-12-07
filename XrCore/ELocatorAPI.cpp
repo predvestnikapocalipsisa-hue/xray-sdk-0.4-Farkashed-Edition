@@ -602,6 +602,13 @@ FS_Path *ELocatorAPI::append_path(LPCSTR path_alias, LPCSTR root, LPCSTR add, BO
 	return P;
 }
 
+void ELocatorAPI::path_aliases(xr_vector<shared_str>& result) const
+{
+    result.clear();
+    for (const auto& path : pathes)
+        result.push_back(path.first);
+}
+
 FS_Path *ELocatorAPI::get_path(LPCSTR path)
 {
 	PathPairIt P = pathes.find(path);

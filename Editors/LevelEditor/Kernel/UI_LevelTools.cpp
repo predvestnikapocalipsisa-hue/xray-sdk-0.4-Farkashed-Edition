@@ -233,6 +233,14 @@ void CLevelTool::DetachScene()
 
 void CLevelTool::AttachScene(ObjClassID sceneTarget, int subTarget)
 {
+    // Dummy is a dispatch sentinel, not a selectable tool. Its ClassDesc()
+    // deliberately throws, so it must never become the restored UI target.
+    if (sceneTarget >= OBJCLASS_COUNT || !Scene->GetTool(sceneTarget) ||
+        !Scene->GetTool(sceneTarget)->IsEnabled())
+    {
+        sceneTarget = OBJCLASS_SCENEOBJECT;
+        subTarget = estDefault;
+    }
     RealSetTarget(sceneTarget, subTarget, true);
     UpdateProperties(true);
 }

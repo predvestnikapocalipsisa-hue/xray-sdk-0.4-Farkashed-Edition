@@ -201,7 +201,7 @@ void UIStatusBar::Draw()
 
 	// ---- left: what is edited and how
 	const ObjClassID target = LTools->GetTarget();
-	ESceneToolBase *tool = Scene->GetTool(target);
+	ESceneToolBase *tool = target == OBJCLASS_DUMMY ? nullptr : Scene->GetTool(target);
 	x += cell(x, ObjectClassIcon(target), tool ? tool->ClassDesc() : "All", style.Colors[ImGuiCol_CheckMark], "Edited class of objects", false).second;
 	LPCSTR actions[] = {"Select", "Add", "Move", "Rotate", "Scale"};
 	LPCSTR axis = "";

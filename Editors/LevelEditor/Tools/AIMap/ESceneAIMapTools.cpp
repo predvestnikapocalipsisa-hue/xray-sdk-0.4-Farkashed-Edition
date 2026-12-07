@@ -191,7 +191,8 @@ void ESceneAIMapTool::Clear(bool bOnlyNodes)
         // m_SnapObjects.clear	();
         m_AIBBox.invalidate();
         ExecCommand(COMMAND_REFRESH_SNAP_OBJECTS);
-        g_ainode_pool.clear();
+        // The pool is shared by all open scenes. Freed nodes remain reusable;
+        // releasing its blocks here would invalidate nodes in other levels.
         RealUpdateSnapList();
     }
 }

@@ -67,7 +67,7 @@ void UIMainMenuForm::Draw()
             if (ImGui::MenuItem("Save As...", CommandShortcutText(COMMAND_SAVE, 1).c_str()))
                 ExecCommand(COMMAND_SAVE, 0, 1);
             if (ImGui::MenuItem("Close Level", nullptr))
-                UISceneTabBar::CloseTab(UISceneTabBar::s_activeIdx);
+                UISceneTabBar::RequestClose(UISceneTabBar::s_activeIdx);
             ImGui::Separator();
             if (ImGui::BeginMenu("Compiled Level"))
             {

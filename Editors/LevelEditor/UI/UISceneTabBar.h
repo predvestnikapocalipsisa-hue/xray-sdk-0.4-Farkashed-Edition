@@ -31,10 +31,16 @@ public:
     static bool CloseTab(int idx);
     static bool IfModified();
     static void Shutdown();
-    static bool Draw();
+    // Apply tab actions between frames, before drawing any scene panels.
+    static void Update();
+    static void RequestClose(int idx);
+    static float Draw(const ImVec2& min, const ImVec2& max);
     static xr_string NameFromPath(const char* path);
 private:
     static unsigned s_nextTabId;
+    static unsigned s_selectTabId;
+    static unsigned s_activateTabId;
+    static unsigned s_closeTabId;
     static void RememberActive();
     static void SwitchToTab(int idx);
 };

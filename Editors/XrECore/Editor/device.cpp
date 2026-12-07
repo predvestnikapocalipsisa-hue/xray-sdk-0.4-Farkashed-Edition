@@ -534,7 +534,7 @@ LRESULT WINAPI WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
 		if (DragQueryFileA(hDrop, 0, filePath, MAX_PATH))
 		{
 			std::string path = filePath;
-			if (path.find(".level") != std::string::npos)
+			if (path.find(".level") != std::string::npos || path.find(".xrl") != std::string::npos)
 			{
 				if (xr_strcmp(UI->EditorName(), "level") == 0)
 				{

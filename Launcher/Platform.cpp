@@ -391,8 +391,8 @@ std::wstring LauncherPlatform::PickFile()
     if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog))))
         return {};
     const COMDLG_FILTERSPEC filters[] = {
-        { L"SDK projects and files", L"*.level;*.object;*.xr" },
-        { L"Level Editor scenes", L"*.level" }, { L"Actor Editor objects", L"*.object" },
+        { L"SDK projects and files", L"*.xrl;*.level;*.object;*.xr" },
+        { L"Level Editor scenes", L"*.xrl;*.level" }, { L"Actor Editor objects", L"*.object" },
         { L"Particle libraries", L"*.xr" }
     };
     dialog->SetFileTypes(UINT(sizeof(filters) / sizeof(filters[0])), filters);
