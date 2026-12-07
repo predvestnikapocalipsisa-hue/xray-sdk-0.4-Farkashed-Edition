@@ -48,9 +48,9 @@ bool Same(const fs::path& a, const fs::path& b)
     return CompareStringOrdinal(a.c_str(), -1, b.c_str(), -1, TRUE) == CSTR_EQUAL;
 }
 
-std::string EditorPath(const fs::path& path, bool utf8 = false)
+std::string EditorPath(const fs::path& path, bool utf8Path = false)
 {
-	if (utf8) return path.u8string();
+	if (utf8Path) return path.u8string();
     const bool utf8 = GetACP() == CP_UTF8;
     BOOL substituted = FALSE;
     const auto wide = path.wstring();
@@ -119,6 +119,7 @@ struct Dialog
     Dialog(bool save, const xr_string& initial, const char* directoryAlias = _maps_, const char* extension = "", bool utf8 = false)
         : saving(save), filterExtension(extension ? extension : ""), utf8Paths(utf8)
     {
+        if (!directoryAlias || !directoryAlias[0]) directoryAlias = _game_data_;
         maps = fs::absolute(directoryAlias[0] == '$' ? fs::path(FS.get_path(directoryAlias)->m_Path) : fs::u8path(directoryAlias)).lexically_normal();
         desktop = KnownFolder(FOLDERID_Desktop);
         documents = KnownFolder(FOLDERID_Documents);
@@ -130,7 +131,7 @@ struct Dialog
         {
             if (!MatchesExtension(name)) name.replace_extension(fs::u8path(DefaultExtension()));
         }
-        else if (saving) name.replace_extension(L".xrl");
+        else if (saving && filterExtension.empty()) name.replace_extension(L".xrl");
         Set(filename, name.u8string());
         std::error_code ec;
         auto parent = initial.empty() ? maps : input.parent_path();
@@ -536,7 +537,7 @@ void Draw()
                 requestPopup = true;
                 finished = accepted = childWasOpen = false;
             }
-            catch (const std::exception&) { request.complete({}); }
+            catch (const std::exception&) { Workspaces::FinishFileDialog(); request.complete({}); }
         }
     }
     if (!active || finished) return;
@@ -590,7 +591,7 @@ void Update()
     auto complete = std::move(continuation);
     auto selectedFile = std::move(fileComplete);
     Shutdown();
-    if (selectedFile) { selectedFile(path); return; }
+    if (selectedFile) { Workspaces::FinishFileDialog(); selectedFile(path); return; }
     bool success = false;
     if (sameScene && !path.empty())
         success = u32(ExecCommand(save ? COMMAND_SAVE : COMMAND_LOAD, xr_string(path.c_str()), 0)) != 0;
@@ -599,6 +600,7 @@ void Update()
 
 void Shutdown()
 {
+    if (fileComplete) Workspaces::FinishFileDialog();
     active.reset();
     continuation = {};
     fileComplete = {};

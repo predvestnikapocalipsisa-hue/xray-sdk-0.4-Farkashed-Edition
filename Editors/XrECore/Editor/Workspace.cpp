@@ -20,6 +20,7 @@ namespace
 	int wanted = -1;
 	FileDialogRequest fileDialog;
 	bool fileDialogPending = false;
+	bool fileDialogOpen = false;
 
 	// The state of the device and of the editor which belongs to the active workspace goes into it
 	void Store(CWorkspace *w)
@@ -102,7 +103,7 @@ namespace
 
 bool ChooseFile(FileDialogRequest request)
 {
-	if (fileDialogPending || !request.complete) return false;
+	if (fileDialogPending || fileDialogOpen || !request.complete) return false;
 	fileDialog = std::move(request);
 	fileDialogPending = true;
 	return true;
@@ -114,8 +115,11 @@ bool TakeFileDialog(FileDialogRequest &request)
 	request = std::move(fileDialog);
 	fileDialog = {};
 	fileDialogPending = false;
+	fileDialogOpen = true;
 	return true;
 }
+
+void FinishFileDialog() { fileDialogOpen = false; }
 
 void Register(CWorkspace *workspace)
 {
@@ -215,6 +219,7 @@ void Activate(LPCSTR name)
 
 void Update()
 {
+	if (fileDialogPending || fileDialogOpen) return;
 	if (wanted >= 0)
 	{
 		const int index = wanted;
@@ -225,6 +230,8 @@ void Update()
 
 void DestroyAll()
 {
+	fileDialog = {};
+	fileDialogPending = fileDialogOpen = false;
 	// The host is destroyed by its own form; every other created workspace is destroyed while it is active
 	for (int i = int(list.size()) - 1; i > 0; --i)
 	{

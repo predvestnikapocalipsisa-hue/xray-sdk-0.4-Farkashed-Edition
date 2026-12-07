@@ -72,6 +72,7 @@ namespace Workspaces
 	};
 	ECORE_API bool ChooseFile(FileDialogRequest request);
 	ECORE_API bool TakeFileDialog(FileDialogRequest &request);
+	ECORE_API void FinishFileDialog();
 	// The host registers itself first, it is active from the start
 	ECORE_API void Register(CWorkspace *workspace);
 	// Loads the workspaces of the other editors: <Name>Editor.dll exporting SDKCreateWorkspace
