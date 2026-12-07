@@ -125,7 +125,10 @@ struct Dialog
             (utf8Paths ? fs::u8path(initial.c_str()) : fs::path(initial.c_str()));
         if (input.is_relative()) input = maps / input;
         auto name = input.filename();
-        if (saving && !filterExtension.empty() && !MatchesExtension(name)) name.replace_extension(fs::u8path(DefaultExtension()));
+        if (saving && !filterExtension.empty())
+        {
+            if (!MatchesExtension(name)) name.replace_extension(fs::u8path(DefaultExtension()));
+        }
         else if (saving) name.replace_extension(L".xrl");
         Set(filename, name.u8string());
         std::error_code ec;
