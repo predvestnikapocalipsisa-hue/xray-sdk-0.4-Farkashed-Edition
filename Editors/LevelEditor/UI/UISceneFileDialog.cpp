@@ -103,6 +103,7 @@ struct Dialog
 	}
 	bool MatchesExtension(const fs::path& path) const
 	{
+		if (filterExtension == "*") return true;
 		const std::string extension = path.extension().u8string();
 		size_t start = 0;
 		while (start < filterExtension.size())
@@ -125,7 +126,7 @@ struct Dialog
             (utf8Paths ? fs::u8path(initial.c_str()) : fs::path(initial.c_str()));
         if (input.is_relative()) input = maps / input;
         auto name = input.filename();
-        if (saving && !filterExtension.empty())
+        if (saving && !filterExtension.empty() && filterExtension != "*")
         {
             if (!MatchesExtension(name)) name.replace_extension(fs::u8path(DefaultExtension()));
         }
@@ -259,7 +260,8 @@ struct Dialog
         if (fs::is_directory(path, ec)) { Navigate(path); return; }
         if (!path.has_extension())
         {
-            path.replace_extension(filterExtension.empty() ? fs::path(saving ? Extension() : format == 2 ? L".level" : L".xrl") : fs::u8path(DefaultExtension()));
+            if (filterExtension != "*")
+                path.replace_extension(filterExtension.empty() ? fs::path(saving ? Extension() : format == 2 ? L".level" : L".xrl") : fs::u8path(DefaultExtension()));
             if (filterExtension.empty() && !saving && format == 0 && !fs::exists(path, ec)) path.replace_extension(L".level");
         }
         if (!filterExtension.empty() ? !MatchesExtension(path) :

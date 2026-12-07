@@ -78,8 +78,16 @@ CCommandVar CActorTools::CommandSave(CCommandVar p1, CCommandVar p2)
 }
 CCommandVar CActorTools::CommandImport(CCommandVar p1, CCommandVar p2)
 {
+    if (!p1.IsString())
+    {
+        Workspaces::ChooseFile({false, _import_, "*", "", [](const std::string &path) {
+            if (!path.empty() && Workspaces::Active() && strcmp(Workspaces::Active()->Name(), "actor") == 0)
+                ExecCommand(COMMAND_IMPORT, xr_string(path.c_str()));
+        }});
+        return FALSE;
+    }
     xr_string temp_fn = p1.IsString() ? xr_string(p1) : xr_string("");
-    if (p1.IsString() || EFS.GetOpenName(EDevice.m_hWnd, _import_, temp_fn))
+    if (p1.IsString())
     {
         FS_Path *pp = FS.get_path(_import_);
 
@@ -110,9 +118,17 @@ CCommandVar CActorTools::CommandImport(CCommandVar p1, CCommandVar p2)
 }
 CCommandVar CActorTools::CommandExportDM(CCommandVar p1, CCommandVar p2)
 {
+    if (!p1.IsString())
+    {
+        Workspaces::ChooseFile({true, "$game_dm$", ".dm", "", [](const std::string &path) {
+            if (!path.empty() && Workspaces::Active() && strcmp(Workspaces::Active()->Name(), "actor") == 0)
+                ExecCommand(COMMAND_EXPORT_DM, xr_string(path.c_str()));
+        }});
+        return FALSE;
+    }
     CCommandVar res = FALSE;
     xr_string fn = p1.IsString() ? xr_string(p1) : xr_string("");
-    if (p1.IsString() || EFS.GetSaveName("$game_dm$", fn))
+    if (p1.IsString())
     {
         if (0 != (res = ExportDM(fn.c_str())))
             ELog.Msg(mtInformation, "Export complete.");
@@ -123,10 +139,18 @@ CCommandVar CActorTools::CommandExportDM(CCommandVar p1, CCommandVar p2)
 }
 CCommandVar CActorTools::CommandExportOBJ(CCommandVar p1, CCommandVar p2)
 {
+    if (!p1.IsString())
+    {
+        Workspaces::ChooseFile({true, _import_, ".obj", "", [](const std::string &path) {
+            if (!path.empty() && Workspaces::Active() && strcmp(Workspaces::Active()->Name(), "actor") == 0)
+                ExecCommand(COMMAND_EXPORT_OBJ, xr_string(path.c_str()));
+        }});
+        return FALSE;
+    }
     CCommandVar res = FALSE;
     xr_string fn = p1.IsString() ? xr_string(p1) : xr_string("");
 
-    if (p1.IsString() || EFS.GetSaveName("$import$", fn, 0, 5))
+    if (p1.IsString())
     {
         if (0 != (res = ExportOBJ(fn.c_str())))
             ELog.Msg(mtInformation, "Export complete.");
@@ -137,9 +161,17 @@ CCommandVar CActorTools::CommandExportOBJ(CCommandVar p1, CCommandVar p2)
 }
 CCommandVar CActorTools::CommandExportOGF(CCommandVar p1, CCommandVar p2)
 {
+    if (!p1.IsString())
+    {
+        Workspaces::ChooseFile({true, _game_meshes_, ".ogf", "", [](const std::string &path) {
+            if (!path.empty() && Workspaces::Active() && strcmp(Workspaces::Active()->Name(), "actor") == 0)
+                ExecCommand(COMMAND_EXPORT_OGF, xr_string(path.c_str()));
+        }});
+        return FALSE;
+    }
     CCommandVar res = FALSE;
     xr_string fn = p1.IsString() ? xr_string(p1) : xr_string("");
-    if (p1.IsString() || EFS.GetSaveName("$game_meshes$", fn, 0, 0))
+    if (p1.IsString())
     {
         if (0 != (res = ATools->ExportOGF(fn.c_str())))
             ELog.Msg(mtInformation, "Export complete.");
@@ -150,10 +182,18 @@ CCommandVar CActorTools::CommandExportOGF(CCommandVar p1, CCommandVar p2)
 }
 CCommandVar CActorTools::CommandExportOMF(CCommandVar p1, CCommandVar p2)
 {
+    if (!p1.IsString())
+    {
+        Workspaces::ChooseFile({true, _game_meshes_, ".omf", "", [](const std::string &path) {
+            if (!path.empty() && Workspaces::Active() && strcmp(Workspaces::Active()->Name(), "actor") == 0)
+                ExecCommand(COMMAND_EXPORT_OMF, xr_string(path.c_str()));
+        }});
+        return FALSE;
+    }
     CCommandVar res = FALSE;
     xr_string fn = p1.IsString() ? xr_string(p1) : xr_string("");
 
-    if (p1.IsString() || EFS.GetSaveName("$game_meshes$", fn, 0, 1))
+    if (p1.IsString())
     {
         if (0 != (res = ExportOMF(fn.c_str())))
             ELog.Msg(mtInformation, "Export complete.");
@@ -164,9 +204,17 @@ CCommandVar CActorTools::CommandExportOMF(CCommandVar p1, CCommandVar p2)
 }
 CCommandVar CActorTools::CommandExportCPP(CCommandVar p1, CCommandVar p2)
 {
+    if (!p1.IsString())
+    {
+        Workspaces::ChooseFile({true, _import_, ".cpp", "", [](const std::string &path) {
+            if (!path.empty() && Workspaces::Active() && strcmp(Workspaces::Active()->Name(), "actor") == 0)
+                ExecCommand(COMMAND_EXPORT_CPP, xr_string(path.c_str()));
+        }});
+        return FALSE;
+    }
     CCommandVar res = FALSE;
     xr_string fn = p1.IsString() ? xr_string(p1) : xr_string("");
-    if (p1.IsString() || EFS.GetSaveName(_import_, fn, 0, 7))
+    if (p1.IsString())
     {
         if (0 != (res = ExportCPP(fn.c_str())))
             ELog.Msg(mtInformation, "Export complete.");
@@ -206,9 +254,17 @@ CCommandVar CActorTools::CommandMakeThumbnail(CCommandVar p1, CCommandVar p2)
 }
 CCommandVar CActorTools::CommandBatchConvert(CCommandVar p1, CCommandVar p2)
 {
+    if (!p1.IsString())
+    {
+        Workspaces::ChooseFile({false, _import_, "*", "", [](const std::string &path) {
+            if (!path.empty() && Workspaces::Active() && strcmp(Workspaces::Active()->Name(), "actor") == 0)
+                ExecCommand(COMMAND_BATCH_CONVERT, xr_string(path.c_str()));
+        }});
+        return FALSE;
+    }
     CCommandVar res = FALSE;
-    xr_string fn;
-    if (EFS.GetOpenName(EDevice.m_hWnd, "$import$", fn, false, 0, 6))
+    xr_string fn = xr_string(p1);
+    if (p1.IsString())
     {
         if (0 != (res = BatchConvert(fn.c_str())))
             ELog.Msg(mtInformation, "Convert complete.");
