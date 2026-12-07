@@ -524,7 +524,8 @@ void EScene::UndoClear()
 {
 	m_RedoStack.clear();
 	m_UndoStack.clear();
-	SavedTools().clear();
+	for (const auto& tool : m_SceneTools)
+		SavedTools().erase(tool.second);
 }
 
 void EScene::UndoSave()

@@ -1,0 +1,6 @@
+
+C:\Program Files\Microsoft Visual Studio\18\Community\MSBuild\Microsoft\VC\v180\Microsoft.CppBuild.targets(1151,5): warning MSB8027: два или более файлов с именем bone.cpp выводят результаты в одно и то же расположение. Это может стать причиной неверного результата сборки.  Включенные файлы — Editor\bone.cpp, Engine\bone.cpp. [C:\xray-sdk-0.4-Farkashed-Edition\Editors\XrECore\XrECore.vcxproj]
+  XrAPI.lib(xrAPI.obj) : найден .netmodule MSIL или модуль, откомпилированный с параметром /GL; перезапускается компоновка с параметром /LTCG; добавьте /LTCG в командную строку компоновки для повышения производительности компоновщика
+     Создается библиотека C:\xray-sdk-0.4-Farkashed-Edition\\output\libraries_x64_Release\SDKRuntime.lib и объект C:\xray-sdk-0.4-Farkashed-Edition\\output\libraries_x64_Release\SDKRuntime.exp
+  Создание кода
+  Создание кода завершено

@@ -146,6 +146,10 @@ public:
     // specified functions
     void Reset();
 
+    void CommitSceneProperties();
+    void DetachScene();
+    void AttachScene(ObjClassID target, int subTarget);
+
     void ResetSubTarget();
 
     void OnObjectsUpdate();

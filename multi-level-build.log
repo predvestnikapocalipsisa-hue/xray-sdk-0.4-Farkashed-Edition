@@ -1,0 +1,525 @@
+
+  stdafx.cpp
+  ObjectAnimator.cpp
+  DetailManager.cpp
+  DetailManager_CACHE.cpp
+  DetailManager_Decompress.cpp
+  DetailManager_VS.cpp
+  DetailManager_soft.cpp
+  stats_manager.cpp
+  LevelGameDef.cpp
+  gametype_chooser.cpp
+  Builder.cpp
+  BuilderCore.cpp
+  BuilderGame.cpp
+  BuilderLODs.cpp
+  BuilderLTX.cpp
+  BuilderOGF.cpp
+  BuilderRemote.cpp
+  CustomObject.cpp
+  CustomObjectAnimation.cpp
+  CustomObjectLE.cpp
+  EditObjectExportLWO.cpp
+  Glow.cpp
+  GroupObject.cpp
+  GroupObjectUtils.cpp
+  ELight.cpp
+  ELight_IO.cpp
+  ELight_props.cpp
+  EParticlesObject.cpp
+  Portal.cpp
+  Sector.cpp
+  EShape.cpp
+  ESound_Environment.cpp
+  ESound_Source.cpp
+  SpawnPoint.cpp
+  SceneObject.cpp
+  SceneObjectIO.cpp
+  WayPoint.cpp
+  InGameMode.cpp
+  LevelEditor.cpp
+  OGSRSceneBridge.cpp
+  SDKScriptScene.cpp
+  UI_LevelMain.cpp
+  UI_LevelTools.cpp
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocinfo(116,15): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/SDKScriptScene.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocinfo(121,19): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/SDKScriptScene.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocinfo(146,52): warning C4995: malloc: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/SDKScriptScene.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocinfo(223,19): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/SDKScriptScene.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocinfo(312,19): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/SDKScriptScene.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocinfo(324,19): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/SDKScriptScene.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocinfo(354,19): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/SDKScriptScene.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocinfo(372,19): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/SDKScriptScene.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocale(394,44): warning C4995: strcmp: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/SDKScriptScene.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocale(394,80): warning C4995: strcmp: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/SDKScriptScene.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocale(424,22): warning C4995: strcmp: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/SDKScriptScene.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocale(520,38): warning C4995: strlen: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/SDKScriptScene.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocale(534,35): warning C4995: calloc: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/SDKScriptScene.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocale(555,31): warning C4995: strlen: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/SDKScriptScene.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocale(557,47): warning C4995: calloc: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/SDKScriptScene.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocale(2505,19): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/SDKScriptScene.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocale(2508,15): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/SDKScriptScene.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocale(2782,19): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/SDKScriptScene.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocale(2787,15): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/SDKScriptScene.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocale(2929,19): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/SDKScriptScene.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocale(2932,15): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/SDKScriptScene.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocale(3130,19): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/SDKScriptScene.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocale(3133,15): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/SDKScriptScene.cpp")
+  
+  UILevelRecovery.cpp
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocnum(76,47): warning C4995: calloc: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/SDKScriptScene.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocnum(201,15): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/SDKScriptScene.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocnum(202,15): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/SDKScriptScene.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocnum(203,15): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/SDKScriptScene.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocnum(1317,34): warning C4995: sprintf_s: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/SDKScriptScene.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocnum(1334,34): warning C4995: sprintf_s: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/SDKScriptScene.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocnum(1351,34): warning C4995: sprintf_s: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/SDKScriptScene.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocnum(1368,34): warning C4995: sprintf_s: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/SDKScriptScene.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocnum(1390,53): warning C4995: fabs: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/SDKScriptScene.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocnum(1402,34): warning C4995: sprintf_s: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/SDKScriptScene.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocnum(1436,34): warning C4995: sprintf_s: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/SDKScriptScene.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocnum(1451,34): warning C4995: sprintf_s: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/SDKScriptScene.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\__msvc_ostream.hpp(686,62): warning C4995: strlen: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/SDKScriptScene.cpp")
+  
+  LEPhysics.cpp
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocmon(218,15): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/SDKScriptScene.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocmon(219,15): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/SDKScriptScene.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocmon(220,15): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/SDKScriptScene.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocmon(221,15): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/SDKScriptScene.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocmon(673,34): warning C4995: sprintf_s: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/SDKScriptScene.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xloctime(634,15): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/SDKScriptScene.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xloctime(635,15): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/SDKScriptScene.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xloctime(636,15): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/SDKScriptScene.cpp")
+  
+  SceneIO.cpp
+  ScenePick.cpp
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocinfo(116,15): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/OGSRSceneBridge.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocinfo(121,19): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/OGSRSceneBridge.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocinfo(146,52): warning C4995: malloc: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/OGSRSceneBridge.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocinfo(223,19): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/OGSRSceneBridge.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocinfo(312,19): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/OGSRSceneBridge.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocinfo(324,19): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/OGSRSceneBridge.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocinfo(354,19): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/OGSRSceneBridge.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocinfo(372,19): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/OGSRSceneBridge.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocale(394,44): warning C4995: strcmp: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/OGSRSceneBridge.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocale(394,80): warning C4995: strcmp: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/OGSRSceneBridge.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocale(424,22): warning C4995: strcmp: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/OGSRSceneBridge.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocale(520,38): warning C4995: strlen: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/OGSRSceneBridge.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocale(534,35): warning C4995: calloc: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/OGSRSceneBridge.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocale(555,31): warning C4995: strlen: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/OGSRSceneBridge.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocale(557,47): warning C4995: calloc: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/OGSRSceneBridge.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocale(2505,19): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/OGSRSceneBridge.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocale(2508,15): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/OGSRSceneBridge.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocale(2782,19): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/OGSRSceneBridge.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocale(2787,15): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/OGSRSceneBridge.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocale(2929,19): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/OGSRSceneBridge.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocale(2932,15): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/OGSRSceneBridge.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocale(3130,19): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/OGSRSceneBridge.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocale(3133,15): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/OGSRSceneBridge.cpp")
+  
+  SceneRender.cpp
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocnum(76,47): warning C4995: calloc: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/OGSRSceneBridge.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocnum(201,15): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/OGSRSceneBridge.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocnum(202,15): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/OGSRSceneBridge.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocnum(203,15): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/OGSRSceneBridge.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocnum(1317,34): warning C4995: sprintf_s: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/OGSRSceneBridge.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocnum(1334,34): warning C4995: sprintf_s: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/OGSRSceneBridge.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocnum(1351,34): warning C4995: sprintf_s: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/OGSRSceneBridge.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocnum(1368,34): warning C4995: sprintf_s: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/OGSRSceneBridge.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocnum(1390,53): warning C4995: fabs: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/OGSRSceneBridge.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocnum(1402,34): warning C4995: sprintf_s: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/OGSRSceneBridge.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocnum(1436,34): warning C4995: sprintf_s: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/OGSRSceneBridge.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocnum(1451,34): warning C4995: sprintf_s: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/OGSRSceneBridge.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\__msvc_ostream.hpp(686,62): warning C4995: strlen: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/Kernel/OGSRSceneBridge.cpp")
+  
+  SceneSelection.cpp
+  SceneSnap.cpp
+  SceneSummaryInfo.cpp
+  SceneUndo.cpp
+  SceneUtil.cpp
+  Scene_Tools.cpp
+  scene.cpp
+  ESceneAIMapControls.cpp
+  ESceneAIMapTools.cpp
+  ESceneAIMapTools_Controls.cpp
+  ESceneAIMapTools_Export.cpp
+  ESceneAIMapTools_Generate.cpp
+  ESceneAIMapTools_MotionSimulator.cpp
+  ESceneAIMapTools_Pick.cpp
+  ESceneAIMapTools_Render.cpp
+  ESceneControlsCustom.cpp
+  ESceneCustomMTools.cpp
+  ESceneCustomMToolsControls.cpp
+  ESceneCustomOTools.cpp
+  ESceneCustomOToolsIO.cpp
+  ESceneDummyTools.cpp
+  ESceneDOTools.cpp
+  ESceneDOTools_Controls.cpp
+  ESceneDOTools_Generate.cpp
+  ESceneDOTools_Pick.cpp
+  ESceneFogVolumeTools.cpp
+  ESceneGlowTools.cpp
+  ESceneGlowToolsIO.cpp
+  ESceneGroupControls.cpp
+  ESceneGroupTools.cpp
+  ESceneGroupToolsIO.cpp
+  ESceneLightTools.cpp
+  ESceneLightToolsIO.cpp
+  EScenePSControls.cpp
+  EScenePSTools.cpp
+  EScenePSToolsIO.cpp
+  EScenePortalControls.cpp
+  EScenePortalTools.cpp
+  EScenePortalToolsIO.cpp
+  ESceneSectorControls.cpp
+  ESceneSectorTools.cpp
+  ESceneSectorToolsIO.cpp
+  ESceneShapeControls.cpp
+  ESceneShapeTools.cpp
+  ESceneShapeToolsIO.cpp
+  ESceneSoundEnvTools.cpp
+  ESceneSoundEnvToolsIO.cpp
+  ESceneSoundSrcTools.cpp
+  ESceneSoundSrcToolsIO.cpp
+  ESceneSpawnControls.cpp
+  ESceneSpawnTools.cpp
+  ESceneSpawnToolsIO.cpp
+  ESceneObjectControls.cpp
+  ESceneObjectTools.cpp
+  ESceneObjectToolsExportBreakable.cpp
+  ESceneObjectToolsIO.cpp
+  ESceneWallmarkControls.cpp
+  ESceneWallmarkTools.cpp
+  ESceneWayControls.cpp
+  ESceneWayTools.cpp
+  ESceneWayToolsIO.cpp
+  UIContentBrowser.cpp
+  ObjectIcons.cpp
+  UIAIMapTool.cpp
+  UIDOTool.cpp
+  UIFogVolTool.cpp
+  UIGroupTool.cpp
+  UILightTool.cpp
+  UIObjectTool.cpp
+  UIParticlesTool.cpp
+  UIPortalTool.cpp
+  UISectorTool.cpp
+  UIShapeTool.cpp
+  UISpawnTool.cpp
+  UIWayTool.cpp
+  UIBigPreview.cpp
+  UICommandPalette.cpp
+  UIDOOneColor.cpp
+  UIDOShuffle.cpp
+  UIDrawers.cpp
+  UIEditLibrary.cpp
+  UIGizmo.cpp
+  UILPropertiesFrom.cpp
+  UILeftBarForm.cpp
+  UIMainForm.cpp
+  UIMainMenuForm.cpp
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocinfo(116,15): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/UI/UIMainMenuForm.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocinfo(121,19): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/UI/UIMainMenuForm.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocinfo(146,52): warning C4995: malloc: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/UI/UIMainMenuForm.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocinfo(223,19): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/UI/UIMainMenuForm.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocinfo(312,19): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/UI/UIMainMenuForm.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocinfo(324,19): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/UI/UIMainMenuForm.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocinfo(354,19): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/UI/UIMainMenuForm.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocinfo(372,19): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/UI/UIMainMenuForm.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocale(394,44): warning C4995: strcmp: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/UI/UIMainMenuForm.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocale(394,80): warning C4995: strcmp: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/UI/UIMainMenuForm.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocale(424,22): warning C4995: strcmp: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/UI/UIMainMenuForm.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocale(520,38): warning C4995: strlen: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/UI/UIMainMenuForm.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocale(534,35): warning C4995: calloc: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/UI/UIMainMenuForm.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocale(555,31): warning C4995: strlen: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/UI/UIMainMenuForm.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocale(557,47): warning C4995: calloc: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/UI/UIMainMenuForm.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocale(2505,19): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/UI/UIMainMenuForm.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocale(2508,15): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/UI/UIMainMenuForm.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocale(2782,19): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/UI/UIMainMenuForm.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocale(2787,15): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/UI/UIMainMenuForm.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocale(2929,19): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/UI/UIMainMenuForm.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocale(2932,15): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/UI/UIMainMenuForm.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocale(3130,19): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/UI/UIMainMenuForm.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocale(3133,15): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/UI/UIMainMenuForm.cpp")
+  
+  UIMarkerInfo.cpp
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocnum(76,47): warning C4995: calloc: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/UI/UIMainMenuForm.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocnum(201,15): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/UI/UIMainMenuForm.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocnum(202,15): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/UI/UIMainMenuForm.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocnum(203,15): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/UI/UIMainMenuForm.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocnum(1317,34): warning C4995: sprintf_s: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/UI/UIMainMenuForm.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocnum(1334,34): warning C4995: sprintf_s: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/UI/UIMainMenuForm.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocnum(1351,34): warning C4995: sprintf_s: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/UI/UIMainMenuForm.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocnum(1368,34): warning C4995: sprintf_s: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/UI/UIMainMenuForm.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocnum(1390,53): warning C4995: fabs: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/UI/UIMainMenuForm.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocnum(1402,34): warning C4995: sprintf_s: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/UI/UIMainMenuForm.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocnum(1436,34): warning C4995: sprintf_s: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/UI/UIMainMenuForm.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocnum(1451,34): warning C4995: sprintf_s: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/UI/UIMainMenuForm.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\__msvc_ostream.hpp(686,62): warning C4995: strlen: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/UI/UIMainMenuForm.cpp")
+  
+  UIObjectList.cpp
+  UIPropertiesModal.cpp
+  UISceneTabBar.cpp
+  UIStatusBar.cpp
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocmon(218,15): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/UI/UIMainMenuForm.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocmon(219,15): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/UI/UIMainMenuForm.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocmon(220,15): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/UI/UIMainMenuForm.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocmon(221,15): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/UI/UIMainMenuForm.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xlocmon(673,34): warning C4995: sprintf_s: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/UI/UIMainMenuForm.cpp")
+  
+  UITopBarForm.cpp
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xloctime(634,15): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/UI/UIMainMenuForm.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xloctime(635,15): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/UI/UIMainMenuForm.cpp")
+  
+C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xloctime(636,15): warning C4995: free: имя помечено как #pragma deprecated [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+  (компиляция исходного файла "/UI/UIMainMenuForm.cpp")
+  
+  UIWelcome.cpp
+  Cursor3D.cpp
+  Custom2DProjector.cpp
+  FS2.cpp
+  GeometryPartExtractor.cpp
+  LevelPreferences.cpp
+  SoundManager_LE.cpp
+  iniStreamImpl.cpp
+  portalutils.cpp
+     Создается библиотека C:\xray-sdk-0.4-Farkashed-Edition\\output\libraries_x64_Release\LevelEditor.lib и объект C:\xray-sdk-0.4-Farkashed-Edition\\output\libraries_x64_Release\LevelEditor.exp
+UI_LevelTools.obj : error LNK2001: неразрешенный внешний символ "__declspec(dllimport) public: void __cdecl UIPropertiesForm::ResetModified(void)" (__imp_?ResetModified@UIPropertiesForm@@QEAAXXZ). [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]
+C:\xray-sdk-0.4-Farkashed-Edition\BuildedSDK\x64_Release\LevelEditor.dll : fatal error LNK1120: неразрешенных внешних элементов: 1 [C:\xray-sdk-0.4-Farkashed-Edition\Editors\LevelEditor\LevelEditor.vcxproj]

@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "../UI/UIGizmo.h"
+#include "../UI/UISceneTabBar.h"
 
 #ifdef _LEVEL_EDITOR
 //.    if (m_Cursor->GetVisible()) RedrawScene();
@@ -199,19 +200,23 @@ CCommandVar CommandLoad(CCommandVar p1, CCommandVar p2)
             xr_string temp_fn = p1;
             xr_strlwr(temp_fn);
 
+            if (!UISceneTabBar::CanSwitch()) return FALSE;
+            if (UISceneTabBar::ActivatePath(temp_fn.c_str()))
+                return TRUE;
+
             IReader *R = FS.r_open(temp_fn.c_str());
             if (!R)
                 return false;
             char ch;
+            if (!R->length()) { FS.r_close(R); return FALSE; }
             R->r(&ch, sizeof(ch));
             bool is_ltx = (ch == '[');
             FS.r_close(R);
 
-            if (!Scene->IfModified())
-                return FALSE;
-
+            const int previousTab = UISceneTabBar::s_activeIdx;
+            if (!UISceneTabBar::NewScene()) return FALSE;
+            const int loadingTab = UISceneTabBar::s_activeIdx;
             UI->SetStatus("Level loading...");
-            ExecCommand(COMMAND_CLEAR);
             bool res;
             LTools->m_LastFileName = temp_fn.c_str();
 
@@ -233,6 +238,7 @@ CCommandVar CommandLoad(CCommandVar p1, CCommandVar p2)
                 Scene->m_RTFlags.set(EScene::flRT_Unsaved, bk1);
                 Scene->m_RTFlags.set(EScene::flRT_Modified, bk2);
 
+                UISceneTabBar::OnSceneLoaded(temp_fn.c_str(), nullptr);
                 ExecCommand(COMMAND_CLEAN_LIBRARY);
                 ExecCommand(COMMAND_UPDATE_CAPTION);
                 ExecCommand(COMMAND_CHANGE_ACTION, etaSelect);
@@ -245,8 +251,12 @@ CCommandVar CommandLoad(CCommandVar p1, CCommandVar p2)
             else
             {
                 ELog.DlgMsg(mtError, "Can't load map '%s'", temp_fn.c_str());
-                LTools->m_LastFileName = "";
+                Scene->m_RTFlags.set(EScene::flRT_Unsaved, FALSE);
+                UISceneTabBar::CloseTab(loadingTab);
+                if (previousTab >= 0 && previousTab < (int)UISceneTabBar::s_tabs.size())
+                    UISceneTabBar::ActivateTab(previousTab);
             }
+            UI->ResetStatus();
             // update props
             ExecCommand(COMMAND_UPDATE_PROPERTIES);
             UI->RedrawScene();
@@ -295,6 +305,13 @@ CCommandVar CommandSave(CCommandVar p1, CCommandVar p2)
         return ExecCommand(COMMAND_SAVE, temp_fn, 1);
 
     xr_strlwr(temp_fn);
+    for (int i = 0; i < (int)UISceneTabBar::s_tabs.size(); ++i)
+        if (i != UISceneTabBar::s_activeIdx &&
+            !_stricmp(UISceneTabBar::s_tabs[i].filePath.c_str(), temp_fn.c_str()))
+        {
+            ELog.DlgMsg(mtError, "This level is already open. Close it before overwriting its file.");
+            return FALSE;
+        }
     UI->SetStatus("Level saving...");
 
     Scene->Save(temp_fn.c_str(), false, false);
@@ -305,6 +322,7 @@ CCommandVar CommandSave(CCommandVar p1, CCommandVar p2)
         Tools->m_LastFileName = temp_fn.c_str();
 
     ExecCommand(COMMAND_UPDATE_CAPTION);
+    UISceneTabBar::OnSceneSaved(temp_fn.c_str());
     EPrefs->AppendRecentFile(temp_fn.c_str());
     XrUIManager::Toast(EUIToast::Success, "Level is saved", XrUIManager::ConvertCP1251ToUTF8(temp_fn.c_str()).c_str(), "level");
     return TRUE;
@@ -331,28 +349,7 @@ CCommandVar CommandSaveForIngame(CCommandVar p1, CCommandVar p2)
 
 CCommandVar CommandClear(CCommandVar p1, CCommandVar p2)
 {
-    if (!Scene->locked())
-    {
-        if (!Scene->IfModified())
-            return TRUE;
-        EDevice.m_Camera.Reset();
-        Scene->Reset();
-        Scene->m_LevelOp.Reset();
-        Tools->m_LastFileName = "";
-        LTools->m_LastSelectionName = "";
-        Scene->UndoClear();
-        ExecCommand(COMMAND_UPDATE_CAPTION);
-        ExecCommand(COMMAND_CHANGE_TARGET, OBJCLASS_SCENEOBJECT);
-        ExecCommand(COMMAND_CHANGE_ACTION, etaSelect, estDefault);
-        ExecCommand(COMMAND_UPDATE_PROPERTIES, 1);
-        Scene->UndoSave();
-        return TRUE;
-    }
-    else
-    {
-        ELog.DlgMsg(mtError, "Scene sharing violation");
-        return FALSE;
-    }
+    return UISceneTabBar::NewScene();
 }
 CCommandVar CommandLoadFirstRecent(CCommandVar p1, CCommandVar p2)
 {

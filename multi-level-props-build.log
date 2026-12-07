@@ -1,0 +1,26 @@
+
+  stdafx.cpp
+  FolderLib.cpp
+  ItemListHelper.cpp
+  PropertiesListHelper.cpp
+  PropertiesListTypes.cpp
+  UITreeItem.cpp
+  UIChooseForm.cpp
+  UIChooseFormItem.cpp
+  UIPropertiesForm.cpp
+  UIPropertiesItem_DrawProp.cpp
+  UIPropertiesItem_Mixed.cpp
+  C:\xray-sdk-0.4-Farkashed-Edition\Editors\XrEProps\Tree\Properties\UIPropertiesItem_DrawProp.cpp(450) :
+   ------------------------------------------------
+  |  TODO :   "TSMP: пїЅпїЅ пїЅпїЅпїЅпїЅ пїЅпїЅ пїЅпїЅпїЅ пїЅпїЅпїЅпїЅ Modified() ?"
+   -------------------------------------------------
+  C:\xray-sdk-0.4-Farkashed-Edition\Editors\XrEProps\Tree\Properties\UIPropertiesItem_Mixed.cpp(346) :
+   ------------------------------------------------
+  |  TODO :   "TSMP: какой то странный тут код"
+   -------------------------------------------------
+  UiPropertiesItem.cpp
+  UIItemListForm.cpp
+  UIKeyPressForm.cpp
+  UINumericVectorForm.cpp
+  UITextForm.cpp
+  XrEProps.vcxproj -> C:\xray-sdk-0.4-Farkashed-Edition\output\libraries_x64_Release\XrEProps.lib

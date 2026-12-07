@@ -11,6 +11,7 @@ public:
     virtual ~UIObjectList();
     virtual void Draw();
     static void Update();
+    static void ResetScene();
     static void Show();
     static void Close();
     static IC bool IsOpen() { return Form; }

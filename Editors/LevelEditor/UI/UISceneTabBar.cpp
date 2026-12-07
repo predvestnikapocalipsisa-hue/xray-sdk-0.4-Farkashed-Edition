@@ -1,278 +1,276 @@
 #include "stdafx.h"
 #include "UISceneTabBar.h"
-#include "../../XrEUI/ModernUI.h"
-
 #include "../Kernel/UI_LevelMain.h"
 
 xr_vector<SceneTab> UISceneTabBar::s_tabs;
-int                 UISceneTabBar::s_activeIdx  = -1;
-float               UISceneTabBar::s_tabBarHeight = 0.f;
-unsigned            UISceneTabBar::s_nextTabId = 1;
-
-xr_string UISceneTabBar::NameFromPath(const char* path)
-{
-    if (!path || !path[0])
-        return xr_string("Untitled");
-
-    xr_string s(path);
-
-    size_t slash = s.find_last_of("/\\");
-    if (slash != xr_string::npos)
-        s = s.substr(slash + 1);
-
-    size_t dot = s.rfind('.');
-    if (dot != xr_string::npos)
-        s = s.substr(0, dot);
-
-    return s.empty() ? xr_string("Untitled") : s;
-}
+int UISceneTabBar::s_activeIdx = -1;
+unsigned UISceneTabBar::s_nextTabId = 1;
+extern bool IsTransformInProgress();
 
 namespace
 {
     xr_string NormalizeScenePath(const char* path)
     {
-        xr_string normalized = path ? path : "";
-        for (char& ch : normalized)
+        xr_string result = path ? path : "";
+        for (char& ch : result)
         {
             if (ch == '/') ch = '\\';
             ch = (char)tolower((unsigned char)ch);
         }
-        return normalized;
-    }
-
-    void SetTabScene(SceneTab& tab, const char* filePath, const char* displayName)
-    {
-        tab.filePath = filePath ? filePath : "";
-        tab.displayName = displayName && displayName[0] ? displayName : UISceneTabBar::NameFromPath(filePath).c_str();
-        tab.isModified = false;
-        tab.wantClose = false;
+        return result;
     }
 }
 
-void UISceneTabBar::OnSceneLoaded(const char* filePath, const char* displayName)
+xr_string UISceneTabBar::NameFromPath(const char* path)
 {
-    const xr_string key = NormalizeScenePath(filePath);
-    if (!key.empty())
-        for (int i = 0; i < (int)s_tabs.size(); ++i)
-            if (NormalizeScenePath(s_tabs[i].filePath.c_str()) == key)
-            {
-                SetTabScene(s_tabs[i], filePath, displayName);
-                s_activeIdx = i;
-                return;
-            }
-    SceneTab tab;
-    tab.id = s_nextTabId++;
-    SetTabScene(tab, filePath, displayName);
-    s_tabs.push_back(tab);
-    s_activeIdx = (int)s_tabs.size() - 1;
+    xr_string name = path ? path : "";
+    const size_t slash = name.find_last_of("/\\");
+    if (slash != xr_string::npos) name.erase(0, slash + 1);
+    const size_t dot = name.rfind('.');
+    if (dot != xr_string::npos) name.erase(dot);
+    return name.empty() ? xr_string("Untitled") : name;
 }
 
-void UISceneTabBar::ReplaceActiveScene(const char* filePath, const char* displayName)
+bool UISceneTabBar::CanSwitch()
 {
-    const xr_string key = NormalizeScenePath(filePath);
-    if (!key.empty())
-        for (int i = 0; i < (int)s_tabs.size(); ++i)
-            if (i != s_activeIdx && NormalizeScenePath(s_tabs[i].filePath.c_str()) == key)
-            {
-                s_activeIdx = i;
-                return;
-            }
-    if (s_activeIdx < 0 || s_activeIdx >= (int)s_tabs.size())
-    {
-        OnSceneLoaded(filePath, displayName);
-        return;
-    }
-    SetTabScene(s_tabs[s_activeIdx], filePath, displayName);
+    return Scene && !Scene->locked() && !LUI->IsInGame() &&
+        LUI->GetEState() == esEditScene && !UI->IsMouseCaptured() &&
+        !UI->IsMouseInUse() && !LTools->GizmoDragging() && !IsTransformInProgress();
 }
 
-void UISceneTabBar::OpenInNewTab(const char* filePath, const char* displayName)
+void UISceneTabBar::RememberActive()
 {
-    OnSceneLoaded(filePath, displayName);
-}
-void UISceneTabBar::OnSceneSaved(const char* filePath)
-{
-    if (s_activeIdx < 0 || s_activeIdx >= (int)s_tabs.size())
-        return;
-
+    LTools->CommitSceneProperties();
+    if (s_activeIdx < 0) OnSceneLoaded(LTools->m_LastFileName.c_str(), nullptr);
     SceneTab& tab = s_tabs[s_activeIdx];
-    if (filePath && filePath[0])
+    tab.camera = EDevice.m_Camera;
+    tab.filePath = LTools->m_LastFileName;
+    tab.selectionName = LTools->m_LastSelectionName;
+    tab.target = LTools->GetTarget();
+    tab.subTarget = LTools->GetSubTarget();
+    tab.isModified = Scene->IsUnsaved();
+}
+
+void UISceneTabBar::OnSceneLoaded(const char* path, const char* name)
+{
+    if (s_activeIdx < 0)
     {
-        tab.filePath    = filePath;
-        tab.displayName = NameFromPath(filePath).c_str();
+        SceneTab tab;
+        tab.id = s_nextTabId++;
+        tab.scene = Scene;
+        s_tabs.push_back(tab);
+        s_activeIdx = (int)s_tabs.size() - 1;
     }
-    tab.isModified = false;
+    ReplaceActiveScene(path, name);
+}
+
+void UISceneTabBar::ReplaceActiveScene(const char* path, const char* name)
+{
+    if (s_activeIdx < 0) { OnSceneLoaded(path, name); return; }
+    SceneTab& tab = s_tabs[s_activeIdx];
+    tab.filePath = path ? path : "";
+    tab.displayName = name && name[0] ? xr_string(name) : NameFromPath(path);
+    tab.isModified = Scene->IsUnsaved();
+}
+
+void UISceneTabBar::OnSceneSaved(const char* path)
+{
+    OnSceneLoaded(path, nullptr);
 }
 
 void UISceneTabBar::OnSceneModified(bool modified)
 {
-    if (s_activeIdx >= 0 && s_activeIdx < (int)s_tabs.size())
-        s_tabs[s_activeIdx].isModified = modified;
+    if (s_activeIdx >= 0) s_tabs[s_activeIdx].isModified = modified;
 }
 
 void UISceneTabBar::SwitchToTab(int idx)
 {
-    if (idx < 0 || idx >= (int)s_tabs.size())
-        return;
-    if (idx == s_activeIdx)
-        return;
-
-    if (s_activeIdx >= 0)
-    {
-
-        if (!Scene->IfModified())
-            return;
-        OnSceneSaved(LTools->m_LastFileName.c_str());
-
-
-    }
-
-    const xr_string& path = s_tabs[idx].filePath;
-    if (!path.empty())
-    {
-        if (!ExecCommand(COMMAND_LOAD, path))
-            return;
-    }
-    else
-    {
-        ExecCommand(COMMAND_CLEAR);
-    }
-
+    if (idx < 0 || idx >= (int)s_tabs.size() || idx == s_activeIdx || !CanSwitch()) return;
+    RememberActive();
+    // Physics and inspector callbacks refer to the active scene globally.
+    g_scene_physics.DestroyAll();
+    g_scene_physics.UpdateLevelCollision();
+    LTools->DetachScene();
     s_activeIdx = idx;
+    SceneTab& tab = s_tabs[idx];
+    Scene = tab.scene;
+    LTools->m_LastFileName = tab.filePath;
+    LTools->m_LastSelectionName = tab.selectionName;
+    EDevice.m_Camera = tab.camera;
+    LTools->AttachScene(tab.target, tab.subTarget);
+    Tools->ClearDebugDraw();
+    LSndLib->RefreshEnvGeometry();
+    ExecCommand(COMMAND_UPDATE_CAPTION);
+    UI->RedrawScene();
 }
+
+bool UISceneTabBar::ActivateTab(int idx)
+{
+    if (!CanSwitch() || idx < 0 || idx >= (int)s_tabs.size()) return false;
+    SwitchToTab(idx);
+    return s_activeIdx == idx;
+}
+
+bool UISceneTabBar::ActivatePath(const char* path)
+{
+    const xr_string key = NormalizeScenePath(path);
+    if (key.empty()) return false;
+    for (int i = 0; i < (int)s_tabs.size(); ++i)
+        if (NormalizeScenePath(s_tabs[i].filePath.c_str()) == key)
+        {
+            SwitchToTab(i);
+            return true;
+        }
+    return false;
+}
+
+bool UISceneTabBar::NewScene()
+{
+    if (!CanSwitch()) return false;
+    RememberActive();
+    g_scene_physics.DestroyAll();
+    g_scene_physics.UpdateLevelCollision();
+    LTools->DetachScene();
+    Scene = xr_new<EScene>();
+    Scene->OnCreate();
+    Scene->Reset();
+    LTools->m_LastFileName = "";
+    LTools->m_LastSelectionName = "";
+    EDevice.m_Camera.Reset();
+    SceneTab tab;
+    tab.id = s_nextTabId++;
+    tab.scene = Scene;
+    tab.displayName = "Untitled";
+    s_tabs.push_back(tab);
+    s_activeIdx = (int)s_tabs.size() - 1;
+    LTools->AttachScene(OBJCLASS_SCENEOBJECT, estDefault);
+    Scene->UndoSave();
+    Scene->m_RTFlags.zero();
+    LSndLib->RefreshEnvGeometry();
+    ExecCommand(COMMAND_UPDATE_CAPTION);
+    return true;
+}
+
 bool UISceneTabBar::CloseTab(int idx)
 {
-    if (idx < 0 || idx >= (int)s_tabs.size())
-        return false;
-
-    bool isActive = (idx == s_activeIdx);
-
-    if (isActive)
+    if (idx < 0 || idx >= (int)s_tabs.size() || !CanSwitch()) return false;
+    const unsigned previous = s_activeIdx >= 0 ? s_tabs[s_activeIdx].id : 0;
+    SwitchToTab(idx);
+    LTools->CommitSceneProperties();
+    if (!Scene->IfModified())
     {
-        if (!Scene->IfModified())
-            return false;
+        for (int i = 0; i < (int)s_tabs.size(); ++i)
+            if (s_tabs[i].id == previous) { SwitchToTab(i); break; }
+        return false;
     }
-
+    LTools->DetachScene();
+    Scene->OnDestroy();
+    xr_delete(Scene);
     s_tabs.erase(s_tabs.begin() + idx);
-
+    s_activeIdx = -1;
     if (s_tabs.empty())
     {
-        s_activeIdx = -1;
-        ExecCommand(COMMAND_CLEAR);
-        return true;
-    }
-
-    // Вычисляем новый активный индекс
-    int newActive = s_activeIdx;
-    if (idx < s_activeIdx)
-        newActive--;
-    else if (idx == s_activeIdx)
-        newActive = (idx < (int)s_tabs.size()) ? idx : (int)s_tabs.size() - 1;
-
-    if (isActive)
-    {
-        // Принудительно загружаем нужную сцену, минуя проверку idx == s_activeIdx
-        s_activeIdx = -1; // сбрасываем чтобы SwitchToTab не вернулся сразу
-        SwitchToTab(newActive);
+        Scene = xr_new<EScene>();
+        Scene->OnCreate();
+        Scene->Reset();
+        LTools->m_LastFileName = "";
+        LTools->m_LastSelectionName = "";
+        EDevice.m_Camera.Reset();
+        LTools->AttachScene(OBJCLASS_SCENEOBJECT, estDefault);
+        Scene->UndoSave();
+        Scene->m_RTFlags.zero();
+        OnSceneLoaded("", nullptr);
     }
     else
     {
-        s_activeIdx = newActive;
+        int next = _min(idx, (int)s_tabs.size() - 1);
+        for (int i = 0; i < (int)s_tabs.size(); ++i)
+            if (s_tabs[i].id == previous) next = i;
+        // There is no outgoing scene after destruction.
+        SceneTab& tab = s_tabs[next];
+        s_activeIdx = next;
+        Scene = tab.scene;
+        LTools->m_LastFileName = tab.filePath;
+        LTools->m_LastSelectionName = tab.selectionName;
+        EDevice.m_Camera = tab.camera;
+        LTools->AttachScene(tab.target, tab.subTarget);
     }
-
+    g_scene_physics.UpdateLevelCollision();
+    LSndLib->RefreshEnvGeometry();
+    ExecCommand(COMMAND_UPDATE_CAPTION);
+    UI->RedrawScene();
     return true;
+}
+
+bool UISceneTabBar::IfModified()
+{
+    if (s_tabs.empty()) return Scene->IfModified();
+    if (!CanSwitch()) return false;
+    const int previous = s_activeIdx;
+    for (int i = 0; i < (int)s_tabs.size(); ++i)
+    {
+        SwitchToTab(i);
+        LTools->CommitSceneProperties();
+        const bool unsaved = Scene->IsUnsaved();
+        s_tabs[i].isModified = unsaved;
+        if (!Scene->IfModified()) { SwitchToTab(previous); return false; }
+        // Discard is provisional until the entire exit check succeeds. Saving
+        // clears the tab marker through OnSceneSaved; discard leaves it set.
+        if (unsaved && s_tabs[i].isModified)
+            Scene->m_RTFlags.set(EScene::flRT_Unsaved, TRUE);
+    }
+    SwitchToTab(previous);
+    return true;
+}
+
+void UISceneTabBar::Shutdown()
+{
+    // The tool's normal shutdown destroys the active scene afterwards.
+    EScene* active = Scene;
+    g_scene_physics.DestroyAll();
+    for (SceneTab& tab : s_tabs)
+        if (tab.scene != active)
+        {
+            Scene = tab.scene;
+            Scene->OnDestroy();
+            xr_delete(tab.scene);
+        }
+    Scene = active;
+    s_tabs.clear();
+    s_activeIdx = -1;
 }
 
 bool UISceneTabBar::Draw()
 {
-    if (s_tabs.empty())
+    if (s_activeIdx < 0) OnSceneLoaded(LTools->m_LastFileName.c_str(), nullptr);
+    s_tabs[s_activeIdx].isModified = Scene->IsUnsaved();
+    const xr_string title = XrUIManager::ConvertCP1251ToUTF8(s_tabs[s_activeIdx].displayName.c_str());
+    xr_string label;
+    label.sprintf("%s%s (%u)", title.c_str(), Scene->IsUnsaved() ? " *" : "", (unsigned)s_tabs.size());
+    int activate = -1, close = -1;
+    bool create = false;
+    ImGui::BeginDisabled(!CanSwitch());
+    ImGui::SetNextItemWidth(220.f * XrUIManager::GetUIScale());
+    if (ImGui::BeginCombo("##levels", label.c_str()))
     {
-        s_tabBarHeight = 0.f;
-        return false;
-    }
-
-    bool switched = false;
-    if (s_activeIdx >= 0 && s_activeIdx < (int)s_tabs.size())
-        s_tabs[s_activeIdx].isModified = Scene->IsUnsaved();
-
-    const float dpi = XrUIManager::GetUIScale();
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(10.f * dpi, 5.f * dpi));
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(4.f * dpi, 0.f));
-
-    float barStartY = ImGui::GetCursorScreenPos().y;
-
-    if (ModernUI::IconButton("new scene", "Plus", ImGui::GetFrameHeight(), "New scene"))
-    {
-        if (Scene->IfModified())
+        for (int i = 0; i < (int)s_tabs.size(); ++i)
         {
-            OnSceneSaved(LTools->m_LastFileName.c_str());
-            ExecCommand(COMMAND_CLEAR);
-            SceneTab newTab;
-            newTab.id = s_nextTabId++;
-            newTab.displayName = "Untitled";
-            s_tabs.push_back(newTab);
-            s_activeIdx = (int)s_tabs.size() - 1;
-            switched = true;
-        }
-    }
-
-    ImGui::SameLine(0.f, 8.f);
-
-    ImGuiTabBarFlags tabFlags = ImGuiTabBarFlags_Reorderable
-        | ImGuiTabBarFlags_FittingPolicyScroll
-        | ImGuiTabBarFlags_TabListPopupButton;
-
-    if (ImGui::BeginTabBar("##scene_tabs", tabFlags))
-    {
-        for (int i = 0; i < (int)s_tabs.size(); i++)
-        {
-            SceneTab& tab = s_tabs[i];
-
-            const xr_string utf8DisplayName = XrUIManager::ConvertCP1251ToUTF8(tab.displayName.c_str());
-            const xr_string utf8FilePath = XrUIManager::ConvertCP1251ToUTF8(tab.filePath.c_str());
-            char label[512];
-            _snprintf(label, sizeof(label), "%s##stab%u", utf8DisplayName.c_str(), tab.id);
-
-            ImGuiTabItemFlags itemFlags = ImGuiTabItemFlags_None;
-            if (tab.isModified)
-                itemFlags |= ImGuiTabItemFlags_UnsavedDocument;
-            if (i == s_activeIdx)
-                itemFlags |= ImGuiTabItemFlags_SetSelected;
-
-            bool tabOpen = true;
-            bool tabVisible = ImGui::BeginTabItem(label, &tabOpen, itemFlags);
-
+            const SceneTab& tab = s_tabs[i];
+            const xr_string name = XrUIManager::ConvertCP1251ToUTF8(tab.displayName.c_str());
+            ImGui::PushID((int)tab.id);
+            if (ImGui::Selectable((name + (tab.isModified ? " *" : "")).c_str(), i == s_activeIdx, ImGuiSelectableFlags_AllowItemOverlap, ImVec2(ImGui::GetContentRegionAvail().x - 32.f, 0))) activate = i;
             if (ImGui::IsItemHovered() && !tab.filePath.empty())
-                ImGui::SetTooltip("%s", utf8FilePath.c_str());
-
-            if (tabVisible)
-                ImGui::EndTabItem();
-
-            if (ImGui::IsItemActivated() && i != s_activeIdx)
-            {
-                SwitchToTab(i);
-                switched = (s_activeIdx == i);
-            }
-
-            if (!tabOpen)
-                tab.wantClose = true;
+                ImGui::SetTooltip("%s", XrUIManager::ConvertCP1251ToUTF8(tab.filePath.c_str()).c_str());
+            ImGui::SameLine();
+            if (ImGui::SmallButton("x")) close = i;
+            ImGui::PopID();
         }
-
-        ImGui::EndTabBar();
+        ImGui::Separator();
+        create = ImGui::Selectable("+ New level");
+        ImGui::EndCombo();
     }
-
-    for (int i = (int)s_tabs.size() - 1; i >= 0; i--)
-    {
-        if (s_tabs[i].wantClose)
-        {
-            s_tabs[i].wantClose = false;
-            CloseTab(i);
-            break;
-        }
-    }
-
-    s_tabBarHeight = ImGui::GetCursorScreenPos().y - barStartY + ImGui::GetStyle().ItemSpacing.y;
-
-    ImGui::PopStyleVar(2);
-
-    return switched;
+    ImGui::EndDisabled();
+    if (close >= 0) return CloseTab(close);
+    if (activate >= 0) { SwitchToTab(activate); return true; }
+    return create && NewScene();
 }

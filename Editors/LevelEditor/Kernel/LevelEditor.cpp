@@ -102,7 +102,7 @@ namespace
         }
     }
 
-    bool MakeBackupPath(string_path& path, bool emergency)
+    bool MakeBackupPath(string_path& path, bool emergency, unsigned sceneId = 0)
     {
         xr_string relativeDirectory;
         if (!emergency)
@@ -116,10 +116,10 @@ namespace
         SYSTEMTIME now;
         GetLocalTime(&now);
         string_path name;
-        xr_sprintf(name, sizeof(name), "%s%04u%02u%02u_%02u%02u%02u_%lu%s.level",
+        xr_sprintf(name, sizeof(name), "%s%04u%02u%02u_%02u%02u%02u_%lu_%u%s.level",
             emergency ? "last_session_" : "last_autosave_",
             now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute, now.wSecond,
-            GetCurrentProcessId(), emergency ? "_fail" : "");
+            GetCurrentProcessId(), sceneId, emergency ? "_fail" : "");
         relativeDirectory += name;
         FS.update_path(path, _maps_, relativeDirectory.c_str());
         return true;
@@ -178,8 +178,8 @@ namespace
         UIMainForm* main_form = xr_new<UIMainForm>();
         ::MainForm = main_form;
         UI->Push(main_form, false);
-        if (OpenLauncherDocument())
-            UISceneTabBar::OnSceneLoaded(LTools->m_LastFileName.c_str(), nullptr);
+        UISceneTabBar::OnSceneLoaded("", nullptr);
+        OpenLauncherDocument();
         scene_ready = true;
 
         DWORD last_autosave_time = GetTickCount();
@@ -191,17 +191,23 @@ namespace
             if (EPrefs && EPrefs->scene_autosave_enabled && current_time - last_autosave_time >= autosave_interval)
             {
                 last_autosave_time = current_time;
-                if (Scene && !Scene->locked() && Scene->IsUnsaved())
+                if (UISceneTabBar::CanSwitch())
                 {
-                    string_path path;
-                    if (MakeBackupPath(path, false))
+                    const int active = UISceneTabBar::s_activeIdx;
+                    for (int i = 0; i < (int)UISceneTabBar::s_tabs.size(); ++i)
                     {
-                        Msg("[Autosave] Saving backup to %s", path);
-                        Scene->SaveBackup(path);
-                        PruneBackups(false);
+                        if (!UISceneTabBar::ActivateTab(i) || !Scene->IsUnsaved()) continue;
+                        string_path path;
+                        if (MakeBackupPath(path, false, UISceneTabBar::s_tabs[i].id))
+                        {
+                            Msg("[Autosave] Saving backup to %s", path);
+                            Scene->SaveBackup(path);
+                        }
+                        else
+                            Msg("! [Autosave] Could not create the autosave directory.");
                     }
-                    else
-                        Msg("! [Autosave] Could not create the autosave directory.");
+                    UISceneTabBar::ActivateTab(active);
+                    PruneBackups(false);
                 }
             }
         }

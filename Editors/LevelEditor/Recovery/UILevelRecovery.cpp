@@ -382,7 +382,11 @@ void OpenRecoveredScene(const CompiledScene& prepared, CompiledLoadProgress& pro
     }
     if (!ExecCommand(COMMAND_CLEAR)) throw std::runtime_error("Could not clear the current scene");
     if (spawnCount) CLE_Visual::g_NoToAll_MissingVisual = true;
-    for (auto& object : objects) Scene->AppendObject(object.release(), false);
+    for (auto& object : objects)
+    {
+        object->FParentTools = Scene->GetOTool(object->FClassID);
+        Scene->AppendObject(object.release(), false);
+    }
     size_t navigationCount = 0;
     if (!prepared.gameplay.navigation.nodes.empty())
     {

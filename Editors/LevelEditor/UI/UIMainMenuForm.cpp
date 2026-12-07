@@ -38,7 +38,6 @@ void UIMainMenuForm::Draw()
             if (ImGui::MenuItem("New Level", CommandShortcutText(COMMAND_CLEAR).c_str()))
             {
                 ExecCommand(COMMAND_CLEAR);
-                UISceneTabBar::ReplaceActiveScene("", "Untitled");
             }
             if (ImGui::MenuItem("Open Level...", CommandShortcutText(COMMAND_LOAD).c_str()))
             {
@@ -63,17 +62,12 @@ void UIMainMenuForm::Draw()
             ImGui::Separator();
             if (ImGui::MenuItem("Save", CommandShortcutText(COMMAND_SAVE).c_str()))
             {
-                xr_string path = LTools->m_LastFileName.c_str();
-                ExecCommand(COMMAND_SAVE, path);
-                UISceneTabBar::OnSceneSaved(path.c_str());
+                ExecCommand(COMMAND_SAVE);
             }
             if (ImGui::MenuItem("Save As...", CommandShortcutText(COMMAND_SAVE, 1).c_str()))
-            {
                 ExecCommand(COMMAND_SAVE, 0, 1);
-                xr_string next = LTools->m_LastFileName.c_str();
-                if (!next.empty())
-                    UISceneTabBar::OnSceneSaved(next.c_str());
-            }
+            if (ImGui::MenuItem("Close Level", nullptr))
+                UISceneTabBar::CloseTab(UISceneTabBar::s_activeIdx);
             ImGui::Separator();
             if (ImGui::BeginMenu("Compiled Level"))
             {

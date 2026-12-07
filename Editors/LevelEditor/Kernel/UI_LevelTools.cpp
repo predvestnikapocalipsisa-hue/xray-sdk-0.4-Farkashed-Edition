@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "../UI/UIGizmo.h"
+#include "../UI/UISceneTabBar.h"
 
 extern bool IsTransformInProgress();
 
@@ -51,6 +52,7 @@ bool CLevelTool::OnCreate()
 
 void CLevelTool::OnDestroy()
 {
+    DetachScene();
     inherited::OnDestroy();
     xr_delete(m_LevelProps);
     xr_delete(m_Props);
@@ -59,6 +61,7 @@ void CLevelTool::OnDestroy()
     // scene destroing
     if (pCurTool)
         pCurTool->OnDeactivate();
+    UISceneTabBar::Shutdown();
     Scene->OnDestroy();
 }
 
@@ -203,6 +206,37 @@ void CLevelTool::RealSetTarget(ObjClassID tgt, int sub_tgt, bool bForced)
     m_Flags.set(flChangeTarget, FALSE);
 }
 
+void CLevelTool::CommitSceneProperties()
+{
+    if (m_Props->IsModified() || m_LevelProps->IsModified()) Scene->UndoSave();
+    m_Props->ResetModified();
+    m_LevelProps->ResetModified();
+}
+
+void CLevelTool::DetachScene()
+{
+    CommitSceneProperties();
+    m_Props->ClearProperties();
+    m_LevelProps->ClearProperties();
+    if (pCurTool) pCurTool->OnDeactivate();
+    pCurTool = nullptr;
+    m_ToolForm = nullptr;
+    m_Flags.set(flChangeAction | flChangeTarget, FALSE);
+    UIObjectList::ResetScene();
+    for (CCustomObject* object : Scene->ListObj(OBJCLASS_SOUND_SRC))
+    {
+        auto* source = static_cast<ESoundSource*>(object);
+        source->Stop();
+        source->OnFrame();
+    }
+}
+
+void CLevelTool::AttachScene(ObjClassID sceneTarget, int subTarget)
+{
+    RealSetTarget(sceneTarget, subTarget, true);
+    UpdateProperties(true);
+}
+
 void CLevelTool::ResetSubTarget()
 {
     VERIFY(pCurTool);
@@ -270,8 +304,7 @@ void CLevelTool::ShowProperties(LPCSTR focus_to_item)
 
 void CLevelTool::RealUpdateProperties()
 {
-    if (m_Props->IsModified() || m_LevelProps->IsModified())
-        Scene->UndoSave();
+    CommitSceneProperties();
     m_Props->ClearProperties();
     m_LevelProps->ClearProperties();
     {
@@ -298,7 +331,7 @@ void CLevelTool::OnPropsModified()
 
 bool CLevelTool::IfModified()
 {
-    return Scene->IfModified();
+    return UISceneTabBar::IfModified();
 }
 
 void CLevelTool::ZoomObject(BOOL bSelectedOnly)

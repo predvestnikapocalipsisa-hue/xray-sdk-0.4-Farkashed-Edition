@@ -161,6 +161,18 @@ void UIObjectList::Draw()
     ImGui::End();
 }
 
+void UIObjectList::ResetScene()
+{
+    if (!Form) return;
+    Form->m_PrevSelected = nullptr;
+    Form->m_SelectedObject = nullptr;
+    Form->m_AnchorObject = nullptr;
+    Form->m_VisibleRefs.clear();
+    Form->m_ScrollToSelected = false;
+    Form->m_SpawnCategoryIdx = 0;
+    Form->m_SpawnCategories.clear();
+}
+
 void UIObjectList::Update()
 {
     if (!Form || !Scene) return;

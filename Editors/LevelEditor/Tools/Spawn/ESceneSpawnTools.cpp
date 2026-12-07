@@ -109,7 +109,8 @@ void FillSpawnItems(ChooseItemVec &lst, void *param)
 ESceneSpawnTool::ESceneSpawnTool() : ESceneCustomOTool(OBJCLASS_SPAWNPOINT)
 {
     m_Flags.zero();
-    UIChooseForm::AppendEvents(smSpawnItem, "Select Spawn Item", FillSpawnItems, 0, 0, 0, 0);
+    if (!UIChooseForm::GetEvents(smSpawnItem))
+        UIChooseForm::AppendEvents(smSpawnItem, "Select Spawn Item", FillSpawnItems, 0, 0, 0, 0);
     m_Classes.clear();
     CInifile::Root const &data = pSettings->sections();
     for (CInifile::RootCIt it = data.begin(); it != data.end(); it++)

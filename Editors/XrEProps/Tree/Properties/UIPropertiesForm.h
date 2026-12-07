@@ -17,6 +17,7 @@ public:
 	void ClearProperties();
 	void SetReadOnly(bool enable) { m_Flags.set(plReadOnly, enable); }
 	bool IsModified() const { return m_bModified; }
+	void ResetModified() { m_bModified = false; }
 	bool Empty() const { return m_Items.empty(); }
 
 	enum
