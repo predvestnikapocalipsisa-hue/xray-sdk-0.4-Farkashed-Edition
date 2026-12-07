@@ -452,7 +452,8 @@ bool SaveLocation(const char* filename, const void* scene, size_t bytes)
                 for (const auto& skip : exclusions)
                     if (Within(path, skip) || Within(physical, skip)) { excluded = true; break; }
                 // Never recursively pack previous locations or their save staging directories.
-                if (_wcsicmp(path.extension().c_str(), L".xrl") == 0) excluded = true;
+                if (_wcsicmp(path.extension().c_str(), L".xrl") == 0 ||
+                    _wcsicmp(path.extension().c_str(), L".~xrl") == 0) excluded = true;
                 if (excluded) { if (it->is_directory()) it.disable_recursion_pending(); continue; }
                 if (it->is_directory())
                 {
