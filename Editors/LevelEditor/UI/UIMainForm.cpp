@@ -6,6 +6,7 @@
 #include "UICommandPalette.h"
 #include "UIWelcome.h"
 #include "UIMarkerInfo.h"
+#include "UISceneFileDialog.h"
 
 UIMainForm* MainForm = nullptr;
 
@@ -81,6 +82,7 @@ UIMainForm::UIMainForm()
 
 UIMainForm::~UIMainForm()
 {
+    UISceneFileDialog::Shutdown();
     // Other workspaces go first, then the host is active again
     XrUIManager::TitleWidgets = nullptr;
     Workspaces::DestroyAll();
@@ -103,17 +105,20 @@ UIMainForm::~UIMainForm()
 
 void UIMainForm::Draw()
 {
+    UISceneFileDialog::Update();
     // A tab clicked during the last frame: the switch happens between frames
     Workspaces::Update();
     if (!Workspaces::HostActive())
     {
         DrawWorkspace();
+        UISceneFileDialog::Draw();
         return;
     }
     if (LUI->IsInGame())
     {
         XrUIManager::SetStatusBarVisible(false);
         LUI->DrawInGame();
+        UISceneFileDialog::Draw();
         return;
     }
     UISceneTabBar::Update();
@@ -156,6 +161,7 @@ void UIMainForm::Draw()
         metrics = !metrics;
     if (metrics)
         ImGui::ShowMetricsWindow(&metrics);
+    UISceneFileDialog::Draw();
 }
 
 // Another editor is active: the host gives it the menus, the toolbar and the drawers, and keeps the scene view

@@ -10,7 +10,7 @@
   </ItemGroup>
   <PropertyGroup Label="Globals"><ProjectGuid>{5D6B0B1E-6E0B-4C57-9B52-0E3D1C9A7D32}</ProjectGuid><RootNamespace>DXVK</RootNamespace><ProjectName>DXVK</ProjectName><WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion></PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
-  <PropertyGroup Label="Configuration"><ConfigurationType>StaticLibrary</ConfigurationType><PlatformToolset>v142</PlatformToolset><PlatformToolset Condition="'$(Configuration)|$(Platform)'=='Release|x64'">v145</PlatformToolset><UseDebugLibraries Condition="'$(Configuration)'=='Debug'">true</UseDebugLibraries><UseDebugLibraries Condition="'$(Configuration)'!='Debug'">false</UseDebugLibraries></PropertyGroup>
+  <PropertyGroup Label="Configuration"><ConfigurationType>StaticLibrary</ConfigurationType><PlatformToolset>v145</PlatformToolset><PlatformToolset Condition="'$(Configuration)|$(Platform)'=='Release|x64'">v145</PlatformToolset><UseDebugLibraries Condition="'$(Configuration)'=='Debug'">true</UseDebugLibraries><UseDebugLibraries Condition="'$(Configuration)'!='Debug'">false</UseDebugLibraries></PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
   <PropertyGroup><SolutionDir Condition="'$(SolutionDir)'=='' Or '$(SolutionDir)'=='*Undefined*'">$(MSBuildThisFileDirectory)..\..\</SolutionDir></PropertyGroup>
   <ImportGroup Label="PropertySheets"><Import Project="..\..\Default.props" /></ImportGroup>

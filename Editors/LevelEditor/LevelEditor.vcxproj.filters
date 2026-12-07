@@ -674,6 +674,8 @@
     </ClInclude>
     <ClInclude Include="Scene\XrlContainer.h"><Filter>Scene</Filter></ClInclude>
     <ClInclude Include="Scene\XrlWorkspace.h"><Filter>Scene</Filter></ClInclude>
+    <ClCompile Include="UI\UISceneFileDialog.cpp"><Filter>UI</Filter></ClCompile>
+    <ClInclude Include="UI\UISceneFileDialog.h"><Filter>UI</Filter></ClInclude>
     <ClInclude Include="Scene\SceneGraph.h">
       <Filter>Scene</Filter>
     </ClInclude>

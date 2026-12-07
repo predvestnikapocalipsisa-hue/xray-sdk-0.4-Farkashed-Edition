@@ -2,6 +2,7 @@
 #include "../UI/UIGizmo.h"
 #include "../UI/UISceneTabBar.h"
 #include "../Scene/XrlWorkspace.h"
+#include "../UI/UISceneFileDialog.h"
 
 #ifdef _LEVEL_EDITOR
 //.    if (m_Cursor->GetVisible()) RedrawScene();
@@ -95,6 +96,8 @@ CCommandVar CLevelTool::CommandEnableTarget(CCommandVar p1, CCommandVar p2)
     {
         if (!Scene->IfModified())
         {
+            if (UISceneFileDialog::IsOpen())
+                UISceneFileDialog::OnComplete([p1, p2](bool saved) { if (saved) LTools->CommandEnableTarget(p1, p2); });
             M->m_EditFlags.set(ESceneToolBase::flEnable, TRUE);
             res = FALSE;
         }
@@ -131,6 +134,8 @@ CCommandVar CLevelTool::CommandReadonlyTarget(CCommandVar p1, CCommandVar p2)
     {
         if (!Scene->IfModified())
         {
+            if (UISceneFileDialog::IsOpen())
+                UISceneFileDialog::OnComplete([p1, p2](bool saved) { if (saved) LTools->CommandReadonlyTarget(p1, p2); });
             M->m_EditFlags.set(ESceneToolBase::flForceReadonly, FALSE);
             res = FALSE;
         }
@@ -188,13 +193,14 @@ CCommandVar CommandUnloadLevelPart(CCommandVar p1, CCommandVar p2)
 }
 CCommandVar CommandLoad(CCommandVar p1, CCommandVar p2)
 {
+    if (UISceneFileDialog::IsOpen()) return FALSE;
     if (!Scene->locked())
     {
         if (!p1.IsString())
         {
             xr_string temp_fn = LTools->m_LastFileName.c_str();
-            if (Xrl::ChooseSceneFile(EDevice.m_hWnd, false, temp_fn))
-                return ExecCommand(COMMAND_LOAD, temp_fn);
+            UISceneFileDialog::Open(false, temp_fn);
+            return FALSE;
         }
         else
         {
@@ -287,6 +293,7 @@ CCommandVar CommandSaveBackup(CCommandVar p1, CCommandVar p2)
 
 CCommandVar CommandSave(CCommandVar p1, CCommandVar p2)
 {
+    if (UISceneFileDialog::IsOpen()) return FALSE;
     if (Scene->locked())
     {
         ELog.DlgMsg(mtError, "Scene sharing violation");
@@ -297,14 +304,18 @@ CCommandVar CommandSave(CCommandVar p1, CCommandVar p2)
     {
         xr_string temp_fn = LTools->m_LastFileName.c_str();
 
-        if (Xrl::ChooseSceneFile(EDevice.m_hWnd, true, temp_fn))
-            return ExecCommand(COMMAND_SAVE, temp_fn, 0);
-        else
-            return FALSE;
+        UISceneFileDialog::Open(true, temp_fn);
+        return FALSE; // Saving completes between frames after the modal is accepted.
     }
 
     if (p1.IsInteger())
+    {
+        // Legacy documents migrate through Save As so their source is preserved
+        // and any existing .xrl target is confirmed by the save dialog.
+        if (Tools->m_LastFileName.size() && !Xrl::IsContainer(Tools->m_LastFileName.c_str()))
+            return ExecCommand(COMMAND_SAVE, xr_string(LTools->m_LastFileName.c_str()), 1);
         return ExecCommand(COMMAND_SAVE, xr_string(LTools->m_LastFileName.c_str()), 0);
+    }
 
     xr_string temp_fn = xr_string(p1);
 

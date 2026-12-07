@@ -79,9 +79,7 @@ void UICommandPalette::Collect()
 
 	// Things which are not registered as editable commands
 	add("Open level...", "File", "Folder", []() {
-		xr_string path;
-		if (EFS.GetOpenName(EDevice.m_hWnd, _maps_, path) && ExecCommand(COMMAND_LOAD, path))
-			UISceneTabBar::ReplaceActiveScene(path.c_str(), nullptr);
+        ExecCommand(COMMAND_LOAD);
 	});
 	add("Start InGame", "Scene", "RunInGame", []() { LUI->StartInGame(); }, "F5");
 	add("Validate scene", "Scene", "Success", []() { ExecCommand(COMMAND_VALIDATE_SCENE); });

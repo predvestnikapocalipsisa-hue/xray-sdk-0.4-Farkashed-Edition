@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "UISceneTabBar.h"
 #include "../Kernel/UI_LevelMain.h"
+#include "UISceneFileDialog.h"
 
 xr_vector<SceneTab> UISceneTabBar::s_tabs;
 int UISceneTabBar::s_activeIdx = -1;
@@ -12,6 +13,9 @@ extern bool IsTransformInProgress();
 
 namespace
 {
+    bool exitReview = false;
+    int exitCursor = 0, exitPrevious = -1;
+
     xr_string NormalizeScenePath(const char* path)
     {
         xr_string result = path ? path : "";
@@ -36,7 +40,7 @@ xr_string UISceneTabBar::NameFromPath(const char* path)
 
 bool UISceneTabBar::CanSwitch()
 {
-    return Scene && !Scene->locked() && !LUI->IsInGame() &&
+    return Scene && !UISceneFileDialog::IsOpen() && !Scene->locked() && !LUI->IsInGame() &&
         LUI->GetEState() == esEditScene && !UI->IsMouseCaptured() &&
         !UI->IsMouseInUse() && !LTools->GizmoDragging() && !IsTransformInProgress();
 }
@@ -177,6 +181,21 @@ bool UISceneTabBar::CloseTab(int idx)
     LTools->CommitSceneProperties();
     if (!Scene->IfModified())
     {
+        if (UISceneFileDialog::IsOpen())
+        {
+            const unsigned closing = s_tabs[idx].id;
+            UISceneFileDialog::OnComplete([closing, previous](bool saved) {
+                const unsigned target = saved ? closing : previous;
+                for (int i = 0; i < (int)s_tabs.size(); ++i)
+                    if (s_tabs[i].id == target)
+                    {
+                        if (saved) RequestClose(i);
+                        else ActivateTab(i);
+                        break;
+                    }
+            });
+            return false;
+        }
         for (int i = 0; i < (int)s_tabs.size(); ++i)
             if (s_tabs[i].id == previous) { SwitchToTab(i); break; }
         s_selectTabId = s_tabs[s_activeIdx].id;
@@ -226,25 +245,56 @@ bool UISceneTabBar::IfModified()
 {
     if (s_tabs.empty()) return Scene->IfModified();
     if (!CanSwitch()) return false;
-    const int previous = s_activeIdx;
-    for (int i = 0; i < (int)s_tabs.size(); ++i)
+    if (!exitReview)
     {
+        exitReview = true;
+        exitCursor = 0;
+        exitPrevious = s_activeIdx;
+    }
+    for (; exitCursor < (int)s_tabs.size(); ++exitCursor)
+    {
+        const int i = exitCursor;
         SwitchToTab(i);
         LTools->CommitSceneProperties();
         const bool unsaved = Scene->IsUnsaved();
         s_tabs[i].isModified = unsaved;
-        if (!Scene->IfModified()) { SwitchToTab(previous); return false; }
+        if (!Scene->IfModified())
+        {
+            if (UISceneFileDialog::IsOpen())
+            {
+                UISceneFileDialog::OnComplete([](bool saved) {
+                    if (saved)
+                    {
+                        ++exitCursor;
+                        ExecCommand(COMMAND_QUIT);
+                    }
+                    else
+                    {
+                        exitReview = false;
+                        ActivateTab(exitPrevious);
+                    }
+                });
+            }
+            else
+            {
+                exitReview = false;
+                SwitchToTab(exitPrevious);
+            }
+            return false;
+        }
         // Discard is provisional until the entire exit check succeeds. Saving
         // clears the tab marker through OnSceneSaved; discard leaves it set.
         if (unsaved && s_tabs[i].isModified)
             Scene->m_RTFlags.set(EScene::flRT_Unsaved, TRUE);
     }
-    SwitchToTab(previous);
+    SwitchToTab(exitPrevious);
+    exitReview = false;
     return true;
 }
 
 void UISceneTabBar::Shutdown()
 {
+    exitReview = false;
     // The tool's normal shutdown destroys the active scene afterwards.
     EScene* active = Scene;
     g_scene_physics.DestroyAll();

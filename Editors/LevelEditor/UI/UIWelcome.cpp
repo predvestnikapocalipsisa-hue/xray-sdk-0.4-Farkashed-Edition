@@ -101,7 +101,6 @@ void UIWelcome::Draw()
 		(mouse.x < pos.x || mouse.y < pos.y || mouse.x > max.x || mouse.y > max.y) && ImGui::GetCurrentContext()->HoveredWindow && ImGui::GetCurrentContext()->HoveredWindow->RootWindow == render->RootWindow)
 		m_Dismissed = true;
 
-    if (open && !Xrl::ChooseSceneFile(EDevice.m_hWnd, false, load))
-		load.clear();
+    if (open) ExecCommand(COMMAND_LOAD);
     if (!load.empty()) ExecCommand(COMMAND_LOAD, load);
 }

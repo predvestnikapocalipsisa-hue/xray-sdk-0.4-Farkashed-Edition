@@ -41,9 +41,7 @@ void UIMainMenuForm::Draw()
             }
             if (ImGui::MenuItem("Open Level...", CommandShortcutText(COMMAND_LOAD).c_str()))
             {
-                xr_string path;
-                if (EFS.GetOpenName(EDevice.m_hWnd, _maps_, path) && ExecCommand(COMMAND_LOAD, path))
-                    UISceneTabBar::ReplaceActiveScene(path.c_str(), nullptr);
+                ExecCommand(COMMAND_LOAD);
             }
             if (ImGui::BeginMenu("Open Recent", !EPrefs->scene_recent_list.empty()))
             {
@@ -53,8 +51,7 @@ void UIMainMenuForm::Draw()
                     {
                         // Loading updates the recent list and may invalidate its elements.
                         const xr_string path = recentPath;
-                        if (ExecCommand(COMMAND_LOAD, path))
-                            UISceneTabBar::ReplaceActiveScene(path.c_str(), nullptr);
+                        ExecCommand(COMMAND_LOAD, path);
                     }
                 }
                 ImGui::EndMenu();

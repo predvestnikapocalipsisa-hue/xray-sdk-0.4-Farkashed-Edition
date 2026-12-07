@@ -207,19 +207,6 @@ namespace
         Check(ok != FALSE, "cannot flush completed container");
     }
 
-    UINT_PTR CALLBACK SaveDialogHook(HWND window, UINT message, WPARAM, LPARAM parameter)
-    {
-        if (message == WM_NOTIFY)
-        {
-            const auto* notification = reinterpret_cast<const OFNOTIFYA*>(parameter);
-            if (notification->hdr.code == CDN_TYPECHANGE)
-            {
-                const char* extension = notification->lpOFN->nFilterIndex == 2 ? "level" : "xrl";
-                SendMessageA(GetParent(window), CDM_SETDEFEXT, 0, reinterpret_cast<LPARAM>(extension));
-            }
-        }
-        return 0;
-    }
 }
 
 bool IsContainer(const char* path)
@@ -358,29 +345,6 @@ bool OpenInNewSession(const char* path)
         ELog.DlgMsg(mtError, "%s", error.what());
         return false;
     }
-}
-
-bool ChooseSceneFile(HWND window, bool save, xr_string& path)
-{
-    char buffer[sizeof(string_path)] = {};
-    if (!path.empty()) xr_strcpy(buffer, path.c_str());
-    OPENFILENAMEA dialog = {};
-    dialog.lStructSize = sizeof(dialog);
-    dialog.hwndOwner = window;
-    dialog.lpstrFile = buffer;
-    dialog.nMaxFile = sizeof(buffer);
-    dialog.lpstrInitialDir = FS.get_path(_maps_)->m_Path;
-    dialog.lpstrFilter = save ?
-        "Portable X-Ray location (*.xrl)\0*.xrl\0Legacy X-Ray level (*.level)\0*.level\0\0" :
-        "X-Ray locations (*.xrl;*.level)\0*.xrl;*.level\0Portable X-Ray location (*.xrl)\0*.xrl\0Legacy X-Ray level (*.level)\0*.level\0\0";
-    dialog.nFilterIndex = save && !path.empty() && !IsContainer(path.c_str()) ? 2 : 1;
-    dialog.lpstrDefExt = save && dialog.nFilterIndex == 2 ? "level" : "xrl";
-    dialog.Flags = OFN_EXPLORER | OFN_NOCHANGEDIR | OFN_PATHMUSTEXIST | OFN_HIDEREADONLY |
-        (save ? OFN_OVERWRITEPROMPT : OFN_FILEMUSTEXIST);
-    if (save) { dialog.Flags |= OFN_ENABLEHOOK; dialog.lpfnHook = SaveDialogHook; }
-    if (!(save ? GetSaveFileNameA(&dialog) : GetOpenFileNameA(&dialog))) return false;
-    path = buffer;
-    return true;
 }
 
 bool SaveLocation(const char* filename, const void* scene, size_t bytes)
