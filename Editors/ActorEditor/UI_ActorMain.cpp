@@ -97,16 +97,8 @@ CCommandVar CActorTools::CommandImport(CCommandVar p1, CCommandVar p2)
 
             m_LastFileName = temp_fn.c_str();
             ELog.Msg(mtInformation, "Object '%s' successfully imported. Loading time - %3.2f(s).", m_LastFileName.c_str(), T.GetElapsed_sec());
-            if (ExecCommand(COMMAND_SAVE, temp_fn, 1))
-            {
-                xr_string mfn;
-                mfn = temp_fn;
-                EFS.MarkFile(mfn.c_str(), true);
-            }
-            else
-            {
-                ExecCommand(COMMAND_CLEAR);
-            }
+            // Save As is asynchronous; keep the imported object available until the user chooses a path.
+            ExecCommand(COMMAND_SAVE, temp_fn, 1);
             return TRUE;
         }
         else
