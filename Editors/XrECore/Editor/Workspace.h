@@ -68,6 +68,7 @@ namespace Workspaces
 		bool save = false;
 		std::string directoryAlias, extension, initial;
 		std::function<void(const std::string &)> complete;
+		bool utf8Paths = false;
 	};
 	ECORE_API bool ChooseFile(FileDialogRequest request);
 	ECORE_API bool TakeFileDialog(FileDialogRequest &request);

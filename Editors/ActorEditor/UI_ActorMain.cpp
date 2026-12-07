@@ -37,11 +37,12 @@ CCommandVar CActorTools::CommandSave(CCommandVar p1, CCommandVar p2)
 {
     if (p2 == 1)
     {
-        return Workspaces::ChooseFile({true, _objects_, ".object", ATools->m_LastFileName.c_str(),
+        Workspaces::ChooseFile({true, _objects_, ".object", ATools->m_LastFileName.c_str(),
             [](const std::string &path) {
                 if (!path.empty() && Workspaces::Active() && strcmp(Workspaces::Active()->Name(), "actor") == 0)
                     ExecCommand(COMMAND_SAVE, xr_string(path.c_str()), 0);
-            }}) ? TRUE : FALSE;
+            }});
+        return FALSE; // a queued save is not yet complete
     }
     else
     {

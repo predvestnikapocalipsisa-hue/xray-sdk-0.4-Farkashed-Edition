@@ -195,23 +195,6 @@ std::wstring PickFolder(const std::wstring &start)
 	return result;
 }
 
-std::wstring PickFile(bool save, const std::wstring &folder, const std::wstring &name)
-{
-	wchar_t file[MAX_PATH] = {};
-	wcsncpy_s(file, name.c_str(), _TRUNCATE);
-	OPENFILENAMEW ofn = {};
-	ofn.lStructSize = sizeof(ofn);
-	ofn.hwndOwner = EDevice.m_hWnd;
-	ofn.lpstrFilter = L"Scripts (*.script, *.lua)\0*.script;*.lua\0All files\0*.*\0";
-	ofn.lpstrFile = file;
-	ofn.nMaxFile = MAX_PATH;
-	ofn.lpstrInitialDir = folder.empty() ? nullptr : folder.c_str();
-	ofn.lpstrDefExt = L"script";
-	ofn.Flags = OFN_NOCHANGEDIR | OFN_EXPLORER | (save ? OFN_OVERWRITEPROMPT : OFN_FILEMUSTEXIST);
-	const BOOL ok = save ? GetSaveFileNameW(&ofn) : GetOpenFileNameW(&ofn);
-	return ok ? std::wstring(file) : std::wstring();
-}
-
 // Text with an icon of the SDK in front
 void IconText(const char *icon, const char *text, ImU32 color)
 {
@@ -813,10 +796,21 @@ bool ScriptIde::Save(Document &doc, bool as)
 	std::wstring path = doc.path;
 	if (path.empty() || as)
 	{
-		path = PickFile(true, doc.path.empty() ? m_Root : ScriptProject::Folder(doc.path), Widen(doc.title));
-		if (path.empty())
-			return false;
+		const int id = doc.id;
+		Workspaces::ChooseFile({true, Narrow(doc.path.empty() ? m_Root : ScriptProject::Folder(doc.path)),
+			".script;.lua", Narrow(doc.path.empty() ? m_Root + L"\\" + Widen(doc.title) : doc.path),
+			[this, id](const std::string &chosen) {
+				if (chosen.empty() || Ide != this) return;
+				for (auto &entry : m_Docs)
+					if (entry->id == id) { SaveToPath(*entry, Widen(chosen)); break; }
+			}, true});
+		return false; // the save completes after the dialog closes
 	}
+	return SaveToPath(doc, path);
+}
+
+bool ScriptIde::SaveToPath(Document &doc, const std::wstring &path)
+{
 	if (!ScriptProject::WriteText(path, doc.editor.GetText(), doc.encoding))
 	{
 		ELog.DlgMsg(mtError, mbOK, "Can't save %s", Narrow(path).c_str());
@@ -832,6 +826,14 @@ bool ScriptIde::Save(Document &doc, bool as)
 	Reindex();
 	(void)renamed;
 	return true;
+}
+
+void ScriptIde::OpenPicker()
+{
+	Workspaces::ChooseFile({false, Narrow(m_Root), ".script;.lua", "",
+		[this](const std::string &path) {
+			if (!path.empty() && Ide == this) Open(Widen(path));
+		}, true});
 }
 
 bool ScriptIde::SaveActive()
@@ -1686,9 +1688,7 @@ void ScriptIde::HandleShortcuts()
 		NewDocument();
 	else if (ctrl && pressed(ImGuiKey_O))
 	{
-		const std::wstring path = PickFile(false, m_Root, L"");
-		if (!path.empty())
-			Open(path);
+		OpenPicker();
 	}
 	else if (ctrl && shift && pressed(ImGuiKey_F))
 	{
@@ -1944,9 +1944,7 @@ void ScriptIde::DrawWelcome(const ImVec2 &min, const ImVec2 &max)
 		NewDocument();
 	if (action("Folder", "Open a script...", "Ctrl+O"))
 	{
-		const std::wstring path = PickFile(false, m_Root, L"");
-		if (!path.empty())
-			Open(path);
+		OpenPicker();
 	}
 	if (action("Layers", "Choose the scripts folder...", nullptr))
 	{
@@ -2213,9 +2211,7 @@ void ScriptIde::DrawMenu()
 			NewDocument();
 		if (ImGui::MenuItem("Open...", "Ctrl+O"))
 		{
-			const std::wstring path = PickFile(false, m_Root, L"");
-			if (!path.empty())
-				Open(path);
+			OpenPicker();
 		}
 		if (ImGui::BeginMenu("Open recent", !m_Recent.empty()))
 		{
@@ -2336,9 +2332,7 @@ void ScriptIde::DrawToolbarExtras()
 		NewDocument();
 	if (Workspaces::ToolbarButton("Open", "Folder", false, "Open a script (Ctrl+O)"))
 	{
-		const std::wstring path = PickFile(false, m_Root, L"");
-		if (!path.empty())
-			Open(path);
+		OpenPicker();
 	}
 	if (Workspaces::ToolbarButton("Save", "Save", false, "Save (Ctrl+S)", doc && (doc->editor.IsModified() || doc->path.empty())))
 		SaveActive();

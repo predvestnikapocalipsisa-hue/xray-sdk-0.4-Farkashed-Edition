@@ -134,6 +134,8 @@ private:
 	Document *Open(const std::wstring &path, int line = -1, int col = 0);
 	void NewDocument();
 	bool Save(Document &doc, bool as = false);
+	bool SaveToPath(Document &doc, const std::wstring &path);
+	void OpenPicker();
 	bool Close(int index); // false: canceled
 	void Setup(Document &doc);
 	void Check(Document &doc, bool now = false);

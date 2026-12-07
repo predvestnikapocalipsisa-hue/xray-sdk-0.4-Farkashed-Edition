@@ -128,23 +128,6 @@ std::wstring PickFolder(const std::wstring &start)
 	return result;
 }
 
-std::wstring PickFile(bool save, const std::wstring &folder, const std::wstring &name)
-{
-	wchar_t file[MAX_PATH] = {};
-	wcsncpy_s(file, name.c_str(), _TRUNCATE);
-	OPENFILENAMEW ofn = {};
-	ofn.lStructSize = sizeof(ofn);
-	ofn.hwndOwner = EDevice.m_hWnd;
-	ofn.lpstrFilter = L"Configs (*.ltx)\0*.ltx\0All files\0*.*\0";
-	ofn.lpstrFile = file;
-	ofn.nMaxFile = MAX_PATH;
-	ofn.lpstrInitialDir = folder.empty() ? nullptr : folder.c_str();
-	ofn.lpstrDefExt = L"ltx";
-	ofn.Flags = OFN_NOCHANGEDIR | OFN_EXPLORER | (save ? OFN_OVERWRITEPROMPT : OFN_FILEMUSTEXIST);
-	const BOOL ok = save ? GetSaveFileNameW(&ofn) : GetOpenFileNameW(&ofn);
-	return ok ? std::wstring(file) : std::wstring();
-}
-
 void IconText(const char *icon, const char *text, ImU32 color)
 {
 	const float size = ImGui::GetFontSize();
@@ -698,10 +681,21 @@ bool ConfigIde::Save(Document &doc, bool as)
 	std::wstring path = doc.path;
 	if (path.empty() || as)
 	{
-		path = PickFile(true, doc.path.empty() ? m_Root : ScriptProject::Folder(doc.path), Widen(doc.title));
-		if (path.empty())
-			return false;
+		const int id = doc.id;
+		Workspaces::ChooseFile({true, Narrow(doc.path.empty() ? m_Root : ScriptProject::Folder(doc.path)),
+			".ltx", Narrow(doc.path.empty() ? m_Root + L"\\" + Widen(doc.title) : doc.path),
+			[this, id](const std::string &chosen) {
+				if (chosen.empty() || CfgIde != this) return;
+				for (auto &entry : m_Docs)
+					if (entry->id == id) { SaveToPath(*entry, Widen(chosen)); break; }
+			}, true});
+		return false;
 	}
+	return SaveToPath(doc, path);
+}
+
+bool ConfigIde::SaveToPath(Document &doc, const std::wstring &path)
+{
 	if (!ScriptProject::WriteText(path, doc.editor.GetText(), doc.encoding))
 	{
 		ELog.DlgMsg(mtError, mbOK, "Can't save %s", Narrow(path).c_str());
@@ -715,6 +709,14 @@ bool ConfigIde::Save(Document &doc, bool as)
 	Remember(path);
 	Reindex();
 	return true;
+}
+
+void ConfigIde::OpenPicker()
+{
+	Workspaces::ChooseFile({false, Narrow(m_Root), ".ltx", "",
+		[this](const std::string &path) {
+			if (!path.empty() && CfgIde == this) Open(Widen(path));
+		}, true});
 }
 
 bool ConfigIde::SaveActive()
@@ -1515,9 +1517,7 @@ void ConfigIde::HandleShortcuts()
 		NewDocument();
 	else if (ctrl && pressed(ImGuiKey_O))
 	{
-		const std::wstring path = PickFile(false, m_Root, L"");
-		if (!path.empty())
-			Open(path);
+		OpenPicker();
 	}
 	else if (ctrl && shift && pressed(ImGuiKey_F))
 	{
@@ -1777,9 +1777,7 @@ void ConfigIde::DrawWelcome(const ImVec2 &min, const ImVec2 &max)
 		NewDocument();
 	if (action("Folder", "Open a config...", "Ctrl+O"))
 	{
-		const std::wstring path = PickFile(false, m_Root, L"");
-		if (!path.empty())
-			Open(path);
+		OpenPicker();
 	}
 	if (action("Layers", "Choose the configs folder...", nullptr))
 	{
@@ -2022,9 +2020,7 @@ void ConfigIde::DrawMenu()
 			NewDocument();
 		if (ImGui::MenuItem("Open...", "Ctrl+O"))
 		{
-			const std::wstring path = PickFile(false, m_Root, L"");
-			if (!path.empty())
-				Open(path);
+			OpenPicker();
 		}
 		if (ImGui::BeginMenu("Open recent", !m_Recent.empty()))
 		{
@@ -2143,9 +2139,7 @@ void ConfigIde::DrawToolbarExtras()
 		NewDocument();
 	if (Workspaces::ToolbarButton("Open", "Folder", false, "Open a config (Ctrl+O)"))
 	{
-		const std::wstring path = PickFile(false, m_Root, L"");
-		if (!path.empty())
-			Open(path);
+		OpenPicker();
 	}
 	if (Workspaces::ToolbarButton("Save", "Save", false, "Save (Ctrl+S)", doc && (doc->editor.IsModified() || doc->path.empty())))
 		SaveActive();

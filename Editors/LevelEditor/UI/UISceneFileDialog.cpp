@@ -48,8 +48,9 @@ bool Same(const fs::path& a, const fs::path& b)
     return CompareStringOrdinal(a.c_str(), -1, b.c_str(), -1, TRUE) == CSTR_EQUAL;
 }
 
-std::string EditorPath(const fs::path& path)
+std::string EditorPath(const fs::path& path, bool utf8 = false)
 {
+	if (utf8) return path.u8string();
     const bool utf8 = GetACP() == CP_UTF8;
     BOOL substituted = FALSE;
     const auto wide = path.wstring();
@@ -95,17 +96,36 @@ struct Dialog
     bool ascending = true, focusFilename = true, focusFolder = false;
     bool saving;
 	std::string filterExtension;
+	bool utf8Paths = false;
+	std::string DefaultExtension() const
+	{
+		return filterExtension.substr(0, filterExtension.find(';'));
+	}
+	bool MatchesExtension(const fs::path& path) const
+	{
+		const std::string extension = path.extension().u8string();
+		size_t start = 0;
+		while (start < filterExtension.size())
+		{
+			const size_t end = filterExtension.find(';', start);
+			if (_stricmp(extension.c_str(), filterExtension.substr(start, end - start).c_str()) == 0) return true;
+			if (end == std::string::npos) break;
+			start = end + 1;
+		}
+		return false;
+	}
 
-    Dialog(bool save, const xr_string& initial, const char* directoryAlias = _maps_, const char* extension = "")
-        : saving(save), filterExtension(extension ? extension : "")
+    Dialog(bool save, const xr_string& initial, const char* directoryAlias = _maps_, const char* extension = "", bool utf8 = false)
+        : saving(save), filterExtension(extension ? extension : ""), utf8Paths(utf8)
     {
-        maps = fs::absolute(fs::path(FS.get_path(directoryAlias)->m_Path)).lexically_normal();
+        maps = fs::absolute(directoryAlias[0] == '$' ? fs::path(FS.get_path(directoryAlias)->m_Path) : fs::u8path(directoryAlias)).lexically_normal();
         desktop = KnownFolder(FOLDERID_Desktop);
         documents = KnownFolder(FOLDERID_Documents);
-        fs::path input = initial.empty() ? maps / (saving ? "untitled" + (filterExtension.empty() ? std::string(".xrl") : filterExtension) : "") : fs::path(initial.c_str());
+        fs::path input = initial.empty() ? maps / (saving ? "untitled" + (filterExtension.empty() ? std::string(".xrl") : DefaultExtension()) : "") :
+            (utf8Paths ? fs::u8path(initial.c_str()) : fs::path(initial.c_str()));
         if (input.is_relative()) input = maps / input;
         auto name = input.filename();
-        if (saving && !filterExtension.empty()) name.replace_extension(fs::u8path(filterExtension));
+        if (saving && !filterExtension.empty() && !MatchesExtension(name)) name.replace_extension(fs::u8path(DefaultExtension()));
         else if (saving) name.replace_extension(L".xrl");
         Set(filename, name.u8string());
         std::error_code ec;
@@ -165,8 +185,7 @@ struct Dialog
                     item.directory = (attributes.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
                     const bool xrl = _wcsicmp(item.path.extension().c_str(), L".xrl") == 0;
                     const bool level = _wcsicmp(item.path.extension().c_str(), L".level") == 0;
-                    const bool matches = !filterExtension.empty() ?
-                        _stricmp(item.path.extension().u8string().c_str(), filterExtension.c_str()) == 0 :
+                    const bool matches = !filterExtension.empty() ? MatchesExtension(item.path) :
                         saving ? (format == 0 ? xrl : level) :
                         (format == 0 ? (xrl || level) : format == 1 ? xrl : level);
                     if (item.directory || matches)
@@ -237,10 +256,10 @@ struct Dialog
         if (fs::is_directory(path, ec)) { Navigate(path); return; }
         if (!path.has_extension())
         {
-            path.replace_extension(filterExtension.empty() ? fs::path(saving ? Extension() : format == 2 ? L".level" : L".xrl") : fs::u8path(filterExtension));
+            path.replace_extension(filterExtension.empty() ? fs::path(saving ? Extension() : format == 2 ? L".level" : L".xrl") : fs::u8path(DefaultExtension()));
             if (filterExtension.empty() && !saving && format == 0 && !fs::exists(path, ec)) path.replace_extension(L".level");
         }
-        if (!filterExtension.empty() ? _stricmp(path.extension().u8string().c_str(), filterExtension.c_str()) != 0 :
+        if (!filterExtension.empty() ? !MatchesExtension(path) :
             (_wcsicmp(path.extension().c_str(), L".xrl") && _wcsicmp(path.extension().c_str(), L".level")))
         {
             error = filterExtension.empty() ? "Choose the .xrl or .level format." : "Choose a file of the selected type.";
@@ -248,7 +267,7 @@ struct Dialog
         }
         if (filterExtension.empty() && !Xrl::ValidName(path.filename().u8string())) { error = "Invalid file name."; return; }
         if (!fs::is_directory(path.parent_path(), ec)) { error = "The selected folder does not exist."; return; }
-        if (EditorPath(path).empty()) { error = "The path is too long or contains characters unsupported by the editor."; return; }
+        if (EditorPath(path, utf8Paths).empty()) { error = "The path is too long or contains characters unsupported by the editor."; return; }
         if (!saving)
         {
             if (!fs::is_regular_file(path, ec)) { error = "The selected file does not exist or is unavailable."; return; }
@@ -506,7 +525,7 @@ void Draw()
             try
             {
                 active = std::make_unique<Dialog>(request.save, xr_string(request.initial.c_str()),
-                    request.directoryAlias.c_str(), request.extension.c_str());
+                    request.directoryAlias.c_str(), request.extension.c_str(), request.utf8Paths);
                 fileComplete = std::move(request.complete);
                 ownerScene = nullptr;
                 requestPopup = true;
@@ -561,7 +580,7 @@ void Update()
 {
     if (!active || !finished) return;
     const bool save = active->saving;
-    const std::string path = accepted ? EditorPath(active->result) : std::string();
+    const std::string path = accepted ? EditorPath(active->result, active->utf8Paths) : std::string();
     const bool sameScene = ownerScene == Scene;
     auto complete = std::move(continuation);
     auto selectedFile = std::move(fileComplete);
