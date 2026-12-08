@@ -273,6 +273,15 @@ namespace
         ImGuiIO& io = ImGui::GetIO();
         io.IniFilename = nullptr;
         io.LogFilename = nullptr;
+        ImFontGlyphRangesBuilder glyphBuilder;
+        glyphBuilder.AddText(text.c_str());
+        glyphBuilder.AddText(title.c_str());
+        for (const auto& caption : captions) glyphBuilder.AddText(caption.c_str());
+        ImVector<ImWchar> requestedGlyphs;
+        glyphBuilder.BuildRanges(&requestedGlyphs);
+        glyphBuilder.AddRanges(io.Fonts->GetGlyphRangesCyrillic());
+        ImVector<ImWchar> glyphRanges;
+        glyphBuilder.BuildRanges(&glyphRanges);
         // Keys are handled below: ImGui navigation would switch off the mouse until it moves
         Sound sound;
         // The supplied MP3 and the same SDK font come from the portable asset DLL.
@@ -287,10 +296,33 @@ namespace
             config.OversampleH = 2;
             io.Fonts->AddFontFromMemoryTTF(LockResource(fontData),
                 static_cast<int>(SizeofResource(sound.assets, fontResource)), 16.f * scale,
-                &config, io.Fonts->GetGlyphRangesCyrillic());
+                &config, glyphRanges.Data);
         }
         else io.Fonts->AddFontDefault();
         io.Fonts->Build();
+        // Merge the requested characters from Windows fallback fonts. Keep the
+        // SDK face for existing glyphs and avoid baking entire CJK alphabets.
+        wchar_t windowsDirectory[MAX_PATH];
+        const UINT windowsLength = GetWindowsDirectoryW(windowsDirectory, MAX_PATH);
+        if (windowsLength && windowsLength < MAX_PATH)
+        {
+            for (const auto* name : {L"segoeui.ttf", L"malgun.ttf", L"meiryo.ttc", L"msyh.ttc"})
+            {
+                bool missing = false;
+                for (int range = 0; requestedGlyphs[range]; range += 2)
+                    for (unsigned code = requestedGlyphs[range]; code <= requestedGlyphs[range + 1]; ++code)
+                        if (code >= 32 && !io.Fonts->Fonts[0]->FindGlyphNoFallback(static_cast<ImWchar>(code)))
+                            missing = true;
+                if (!missing) break;
+                const std::wstring path = std::wstring(windowsDirectory) + L"\\Fonts\\" + name;
+                if (GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES) continue;
+                ImFontConfig config;
+                config.MergeMode = true;
+                config.OversampleH = 2;
+                if (io.Fonts->AddFontFromFileTTF(UTF8(path.c_str()).c_str(), 16.f * scale,
+                    &config, glyphRanges.Data)) io.Fonts->Build();
+            }
+        }
         ImFont* font = io.Fonts->Fonts[0];
         const float size = font->FontSize, margin = 26.f * scale, padding = 24.f * scale, plate = 44.f * scale;
         const float textLeft = padding + plate + 16.f * scale;

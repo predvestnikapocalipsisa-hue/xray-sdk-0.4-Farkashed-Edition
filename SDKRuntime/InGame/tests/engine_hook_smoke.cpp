@@ -76,7 +76,7 @@ int wmain(int argc, wchar_t** argv)
         {
             Require(SDKExternalEngine::IsIXRay(argv[2]), "recognize IX-Ray binary");
             Require(wcscmp(SDKExternalEngine::IXRayMessage(),
-                L"\u041D\u0435 \u043F\u043E\u0437\u043E\u0440\u044C\u0441\u044F, \u0431\u0435\u0437\u0434\u0430\u0440\u044C.") == 0,
+                L"\u0418\u0434\u0438 \u043d\u0430\u0445\u0443\u0439, Go fuck yourself, \u049a\u043e\u0442\u0430\u049b \u0436\u0435\u043c\u0435, \u0406\u0434\u0438 \u043d\u0430\u0445\u0443\u0439, \u0406\u0434\u0437\u0456 \u043d\u0430\u0445\u0443\u0439, Fick dich, Va te faire foutre, Vaffanculo, Vete a la mierda, Vai-te foder, Pierdol si\u0119, Jdi do prdele, Cho\u010f do pi\u010de, Du-te-n pula mea, Menj a pics\u00e1ba, Siktir git, Painu vittuun, Dra \u00e5t helvete, Dra til helvete, Rot op, \u0386\u03bd\u03c4\u03b5 \u03b3\u03b1\u03bc\u03ae\u03c3\u03bf\u03c5, \u304f\u305f\u3070\u308c, \u6eda\u4f60\u5988\u7684, \uaebc\uc838 \uc528\ubc1c") == 0,
                 "exact IX-Ray error text");
             return 0;
         }

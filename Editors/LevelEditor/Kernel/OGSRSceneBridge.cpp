@@ -442,7 +442,7 @@ void CLevelMain::StartOGSRPreview()
     const bool useExternal = !external.executable.empty();
     if (useExternal && SDKExternalEngine::IsIXRay(external.executable))
     {
-        MessageBoxW(parent, SDKExternalEngine::IXRayMessage(), L"InGame", MB_OK | MB_ICONERROR);
+        SDKDialogs::ShowWide(parent, SDKExternalEngine::IXRayMessage(), L"Error", MB_OK | MB_ICONERROR);
         ExitProcess(ERROR_NOT_SUPPORTED);
     }
     if (useExternal && (!SDKInGameSetup::File(external.executable) ||

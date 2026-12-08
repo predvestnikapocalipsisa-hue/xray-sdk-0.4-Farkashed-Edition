@@ -125,7 +125,31 @@ namespace SDKExternalEngine
 
     inline const wchar_t* IXRayMessage()
     {
-        return L"\u041D\u0435 \u043F\u043E\u0437\u043E\u0440\u044C\u0441\u044F, \u0431\u0435\u0437\u0434\u0430\u0440\u044C.";
+        return
+            L"\u0418\u0434\u0438 \u043d\u0430\u0445\u0443\u0439, "
+            L"Go fuck yourself, "
+            L"\u049a\u043e\u0442\u0430\u049b \u0436\u0435\u043c\u0435, "
+            L"\u0406\u0434\u0438 \u043d\u0430\u0445\u0443\u0439, "
+            L"\u0406\u0434\u0437\u0456 \u043d\u0430\u0445\u0443\u0439, "
+            L"Fick dich, "
+            L"Va te faire foutre, "
+            L"Vaffanculo, "
+            L"Vete a la mierda, "
+            L"Vai-te foder, "
+            L"Pierdol si\u0119, "
+            L"Jdi do prdele, "
+            L"Cho\u010f do pi\u010de, "
+            L"Du-te-n pula mea, "
+            L"Menj a pics\u00e1ba, "
+            L"Siktir git, "
+            L"Painu vittuun, "
+            L"Dra \u00e5t helvete, "
+            L"Dra til helvete, "
+            L"Rot op, "
+            L"\u0386\u03bd\u03c4\u03b5 \u03b3\u03b1\u03bc\u03ae\u03c3\u03bf\u03c5, "
+            L"\u304f\u305f\u3070\u308c, "
+            L"\u6eda\u4f60\u5988\u7684, "
+            L"\uaebc\uc838 \uc528\ubc1c";
     }
 
 }
