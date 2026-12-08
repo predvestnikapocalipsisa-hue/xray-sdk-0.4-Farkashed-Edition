@@ -9,12 +9,12 @@
 // Sizes are not in pixels, they are multiplied by the scale.
 namespace SDKUI
 {
-    inline float TextWidth(const char* text, float size) { return ImGui::GetFont()->CalcTextSizeA(size, FLT_MAX, 0.f, text).x; }
+    inline float TextWidth(const char* text, float size) { return ImGui::GetFont()->CalcTextSizeA(size, FLT_MAX, 0.f, ModernUI::DisplayText(text)).x; }
 
     inline void Text(const ImVec2& pos, float size, const ImVec4& color, float alpha, const char* text, const ImVec4* clip = nullptr)
     {
         ImGui::GetWindowDrawList()->AddText(ImGui::GetFont(), size, ImVec2(std::floor(pos.x), std::floor(pos.y)),
-            SDKBackdrop::Color(color, alpha), text, nullptr, 0.f, clip);
+            SDKBackdrop::Color(color, alpha), ModernUI::DisplayText(text), nullptr, 0.f, clip);
     }
 
     class Panel

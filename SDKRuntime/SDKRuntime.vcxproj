@@ -62,4 +62,5 @@
     <Copy SourceFiles="@(SdkScriptApi)" DestinationFiles="@(SdkScriptApi->'$(OutDir)scripting\api\%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
     <Copy SourceFiles="$(SolutionDir)SDKRuntime\Scripting\api\xray.pyi" DestinationFiles="$(OutDir)scripting\xray\__init__.pyi" SkipUnchangedFiles="true" />
   </Target>
+  <Import Project="..\Localization\Packaging.targets" />
 </Project>

@@ -8,6 +8,7 @@
 #include "../../../Launcher/RecentFiles.h"
 #include "TransformDragSensitivity.h"
 #include "../../XrEUI/SDKMessageBox.h"
+#include "../../XrEUI/SDKLocalization.h"
 //---------------------------------------------------------------------------
 CCustomPreferences *EPrefs = 0;
 //---------------------------------------------------------------------------
@@ -413,6 +414,9 @@ void CCustomPreferences::Draw()
     }
     ImGui::PopStyleVar();
     {
+        ImGui::TextUnformatted("Interface language");
+        SDKLocalization::DrawSettings();
+        ImGui::Separator();
         m_ItemProps->Draw();
     }
     ImGui::End();

@@ -110,6 +110,14 @@ msbuild Launcher/tests/resource_download_tests.vcxproj /p:Configuration=Release 
 powershell.exe -NoProfile -File Launcher/tests/resource_worker_tests.ps1
 ```
 
+### Interface languages
+
+The launcher and all editors share the language selected in **Settings >
+Interface** or **Editor Preferences > Interface language**. English is the
+default. Use **Open languages folder** to add custom UTF-8 INI translations,
+then **Refresh languages**, select a language and restart the applications.
+The English template and authoring details are in [Localization](../Localization/README.md).
+
 ### InGame setup
 
 #### External engine

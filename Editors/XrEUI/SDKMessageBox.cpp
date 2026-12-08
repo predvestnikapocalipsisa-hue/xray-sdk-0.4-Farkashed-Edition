@@ -6,6 +6,7 @@
 #include "stdafx.h"
 #endif
 #include "SDKMessageBox.h"
+#include "SDKLocalization.h"
 #include "SDKBackdrop.h"
 #include "SDKLoading.h"
 #include "ModernUI.h"
@@ -233,8 +234,10 @@ namespace
         if (saved) { style = ImGui::GetStyle(); fontSize = (std::max)(14.0f, ImGui::GetFontSize()); }
         else ImGui::StyleColorsDark(&style);
         const float scale = (std::max)(1.0f, fontSize / 16.0f);
-        const std::string text = request.utf8 ? request.text : UTF8(request.text);
-        const std::string title = request.utf8 ? request.title : UTF8(request.title);
+        std::string text = request.utf8 ? request.text : UTF8(request.text);
+        std::string title = request.utf8 ? request.title : UTF8(request.title);
+        text = SDKLocalization::Text(text.c_str());
+        title = SDKLocalization::Text(title.c_str());
         std::vector<int> buttons;
         if (request.fourChoice)
             buttons = { IDYES, IDNO, SDKDialogs::YesToAll, SDKDialogs::NoToAll };
@@ -258,7 +261,7 @@ namespace
                 id == SDKDialogs::YesToAll ? 3 : id == SDKDialogs::NoToAll ? 4 : -1;
             if (custom >= 0 && request.captions && request.captions[custom])
                 caption = request.captions[custom];
-            captions.push_back(UTF8(caption));
+            captions.push_back(SDKLocalization::Text(UTF8(caption).c_str()));
         }
         Dialog dialog;
         dialog.closeResult = (request.flags & MB_TYPEMASK) == MB_ABORTRETRYIGNORE ? IDABORT : buttons.back();
@@ -273,6 +276,7 @@ namespace
         ImGuiIO& io = ImGui::GetIO();
         io.IniFilename = nullptr;
         io.LogFilename = nullptr;
+        SDKLocalization::Initialize(io);
         ImFontGlyphRangesBuilder glyphBuilder;
         glyphBuilder.AddText(text.c_str());
         glyphBuilder.AddText(title.c_str());
@@ -299,30 +303,7 @@ namespace
                 &config, glyphRanges.Data);
         }
         else io.Fonts->AddFontDefault();
-        io.Fonts->Build();
-        // Merge the requested characters from Windows fallback fonts. Keep the
-        // SDK face for existing glyphs and avoid baking entire CJK alphabets.
-        wchar_t windowsDirectory[MAX_PATH];
-        const UINT windowsLength = GetWindowsDirectoryW(windowsDirectory, MAX_PATH);
-        if (windowsLength && windowsLength < MAX_PATH)
-        {
-            for (const auto* name : {L"segoeui.ttf", L"malgun.ttf", L"meiryo.ttc", L"msyh.ttc"})
-            {
-                bool missing = false;
-                for (int range = 0; requestedGlyphs[range]; range += 2)
-                    for (unsigned code = requestedGlyphs[range]; code <= requestedGlyphs[range + 1]; ++code)
-                        if (code >= 32 && !io.Fonts->Fonts[0]->FindGlyphNoFallback(static_cast<ImWchar>(code)))
-                            missing = true;
-                if (!missing) break;
-                const std::wstring path = std::wstring(windowsDirectory) + L"\\Fonts\\" + name;
-                if (GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES) continue;
-                ImFontConfig config;
-                config.MergeMode = true;
-                config.OversampleH = 2;
-                if (io.Fonts->AddFontFromFileTTF(UTF8(path.c_str()).c_str(), 16.f * scale,
-                    &config, glyphRanges.Data)) io.Fonts->Build();
-            }
-        }
+        SDKLocalization::AddFontFallbacks(io.Fonts->Fonts[0], 16.f * scale, glyphRanges.Data, requestedGlyphs.Data);
         ImFont* font = io.Fonts->Fonts[0];
         const float size = font->FontSize, margin = 26.f * scale, padding = 24.f * scale, plate = 44.f * scale;
         const float textLeft = padding + plate + 16.f * scale;

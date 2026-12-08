@@ -43,6 +43,7 @@
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="SDKMessageBox.cpp" />
+    <ClCompile Include="SDKLocalization.cpp" />
     <ClCompile Include="SDKLoading.cpp" />
   </ItemGroup>
   <ItemGroup>
@@ -66,6 +67,7 @@
     <ClInclude Include="MediaPlayer.h" />
     <ClInclude Include="XrUIManager.h" />
     <ClInclude Include="SDKMessageBox.h" />
+    <ClInclude Include="SDKLocalization.h" />
     <ClInclude Include="SDKBackdrop.h" />
     <ClInclude Include="SDKLoading.h" />
     <ClInclude Include="SDKPanel.h" />

@@ -2045,6 +2045,8 @@ struct ImGuiIO
 
     // Optional: Access OS clipboard
     // (default to use native Win32 clipboard on Windows, otherwise uses a private clipboard. Override to access OS clipboard on other architectures)
+    // SDK display localization. Does not alter widget IDs or editable buffers.
+    void        (*LocalizeTextFn)(const char*& text, const char*& text_end);
     const char* (*GetClipboardTextFn)(void* user_data);
     void        (*SetClipboardTextFn)(void* user_data, const char* text);
     void*       ClipboardUserData;

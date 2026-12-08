@@ -10,6 +10,7 @@
 #include "../SDKRuntime/InGame/ExternalEngine.h"
 #include "imgui.h"
 #include "../Editors/XrEUI/ModernUI.h"
+#include "../Editors/XrEUI/SDKLocalization.h"
 #include "../Editors/XrEUI/SDKBackdrop.h"
 #include <fstream>
 #include <shlobj.h>
@@ -338,7 +339,7 @@ namespace
             float alpha = 1.f, float size = 15.f, float maximumWidth = 1000.f, bool centered = false, bool bold = false) const
         {
             const float fontSize = size * platform.dpiScale;
-            std::string text = value;
+            std::string text = SDKLocalization::Text(value.c_str());
             const float limit = maximumWidth * platform.dpiScale;
             // Large titles are Thin, headings are Bold
             ImFont* font = size >= 26.f ? ModernUI::ThinFont() : bold ? ModernUI::BoldFont() : ImGui::GetFont();
@@ -405,8 +406,7 @@ namespace
                 const float fontSize = 15.f * platform.dpiScale;
                 const float scale = fontSize / font->FontSize;
                 float top = FLT_MAX, bottom = -FLT_MAX;
-                // Launcher button captions are ASCII. Center their visible glyphs,
-                // not the font's line box (which includes ascender/descender padding).
+                // Keep source-caption vertical metrics stable across languages.
                 for (const unsigned char* c = reinterpret_cast<const unsigned char*>(label); *c; ++c)
                     if (const ImFontGlyph* glyph = font->FindGlyph(*c))
                         if (glyph->Visible)
@@ -414,7 +414,7 @@ namespace
                             top = (std::min)(top, glyph->Y0);
                             bottom = (std::max)(bottom, glyph->Y1);
                         }
-                const float textWidth = font->CalcTextSizeA(fontSize, FLT_MAX, 0, label).x / platform.dpiScale;
+                const float textWidth = font->CalcTextSizeA(fontSize, FLT_MAX, 0, SDKLocalization::Text(label)).x / platform.dpiScale;
                 const float textX = icon ? x + 42.f : x + (width - textWidth) * 0.5f;
                 const float textY = top <= bottom ?
                     y + height * 0.5f - (top + bottom) * scale / (2.f * platform.dpiScale) :
@@ -675,9 +675,11 @@ namespace
                 }
                 // label and hint, centered
                 const float labelSize = 13.5f * dpi, hintSize = 11.f * dpi;
-                const float lw = bold->CalcTextSizeA(labelSize, FLT_MAX, 0, tile.label).x, hw = font->CalcTextSizeA(hintSize, FLT_MAX, 0, tile.hint).x;
-                draw->AddText(bold, labelSize, ImVec2(std::round(cx - lw * .5f), py + plate + 7.f * dpi), Tint(palette.text, alpha), tile.label);
-                draw->AddText(font, hintSize, ImVec2(std::round(cx - hw * .5f), py + plate + 7.f * dpi + labelSize + 1.f * dpi), Tint(palette.text, alpha * .5f), tile.hint);
+                const char* tileLabel = SDKLocalization::Text(tile.label);
+                const char* tileHint = SDKLocalization::Text(tile.hint);
+                const float lw = bold->CalcTextSizeA(labelSize, FLT_MAX, 0, tileLabel).x, hw = font->CalcTextSizeA(hintSize, FLT_MAX, 0, tileHint).x;
+                draw->AddText(bold, labelSize, ImVec2(std::round(cx - lw * .5f), py + plate + 7.f * dpi), Tint(palette.text, alpha), tileLabel);
+                draw->AddText(font, hintSize, ImVec2(std::round(cx - hw * .5f), py + plate + 7.f * dpi + labelSize + 1.f * dpi), Tint(palette.text, alpha * .5f), tileHint);
                 running(100 + i, min, max, rounding);
                 if (clicked && enabled)
                 {
@@ -849,8 +851,9 @@ namespace
             const float shown = ImGui::GetStyle().Alpha;
             if (animation.hover > .01f)
                 draw->AddRectFilled(p, ImVec2(p.x + width, p.y + height), Tint(palette.text, .05f * animation.hover * shown), 9.f * dpi);
-            draw->AddText(ImGui::GetFont(), 15.f * dpi, ImVec2(p.x + 10.f * dpi, p.y + 5.f * dpi), Tint(palette.text, shown), label);
-            draw->AddText(ImGui::GetFont(), 12.f * dpi, ImVec2(p.x + 10.f * dpi, p.y + 25.f * dpi), Tint(palette.text, .5f * shown), description);
+            const ImVec4 textClip(p.x + 10.f * dpi, p.y, p.x + width - 62.f * dpi, p.y + height);
+            draw->AddText(ImGui::GetFont(), 15.f * dpi, ImVec2(p.x + 10.f * dpi, p.y + 5.f * dpi), Tint(palette.text, shown), SDKLocalization::Text(label), nullptr, 0.f, &textClip);
+            draw->AddText(ImGui::GetFont(), 12.f * dpi, ImVec2(p.x + 10.f * dpi, p.y + 25.f * dpi), Tint(palette.text, .5f * shown), SDKLocalization::Text(description), nullptr, 0.f, &textClip);
             const float w = 40.f * dpi, h = 22.f * dpi, x = p.x + width - w - 10.f * dpi, y = p.y + (height - h) * .5f, on = animation.pressed;
             draw->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + h), Tint(ModernUI::Mix(ModernUI::Mix(palette.background, palette.text, .2f), palette.accent, on), shown), h * .5f);
             const float knob = h * .5f - 3.f * dpi;
@@ -867,7 +870,7 @@ namespace
             const ImVec2 p = ImGui::GetCursorScreenPos();
             const float shown = ImGui::GetStyle().Alpha;
             ModernUI::DrawPath(ModernUI::IconPath(icon), ImVec2(p.x + 10.f * dpi, p.y), font, Tint(palette.accent, shown));
-            ImGui::GetWindowDrawList()->AddText(ImVec2(p.x + 18.f * dpi + font, p.y), Tint(palette.accent, shown), title);
+            ImGui::GetWindowDrawList()->AddText(ImVec2(p.x + 18.f * dpi + font, p.y), Tint(palette.accent, shown), SDKLocalization::Text(title));
             ImGui::Dummy(ImVec2(0, font + 3.f * dpi));
         }
 
@@ -917,6 +920,10 @@ namespace
             ImGui::Unindent(10.f * dpi);
 
             SettingsHeader("Motion", "Interface");
+            ImGui::Indent(10.f * dpi);
+            SDKLocalization::DrawSettings();
+            ImGui::Unindent(10.f * dpi);
+            ImGui::Dummy(ImVec2(0, 6.f * dpi));
             if (Switch("Background blur", "The desktop is seen through the window", &useBlur))
             {
                 platform.SetBlur(useBlur);
@@ -1223,6 +1230,7 @@ namespace
             ImGui_ImplDX9_InvalidateDeviceObjects();
             ImGuiIO& io = ImGui::GetIO();
             io.Fonts->Clear();
+            SDKLocalization::Initialize(io);
             ImFontConfig configuration;
             configuration.OversampleH = 2;
             configuration.OversampleV = 2;
@@ -1234,7 +1242,7 @@ namespace
                 configuration.FontDataOwnedByAtlas = false;
                 strcpy_s(configuration.Name, "Roboto Regular");
                 font = io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(customFont.data),
-                    int(customFont.size), size, &configuration, io.Fonts->GetGlyphRangesCyrillic());
+                    int(customFont.size), size, &configuration, SDKLocalization::GlyphRanges());
                 configuration.FontDataOwnedByAtlas = true;
                 configuration.Name[0] = 0;
             }
@@ -1244,7 +1252,7 @@ namespace
             if (FarkashedLauncher::FileExists(fallback))
             {
                 configuration.MergeMode = font != nullptr;
-                font = io.Fonts->AddFontFromFileTTF(Utf8(fallback).c_str(), size, &configuration, io.Fonts->GetGlyphRangesCyrillic());
+                font = io.Fonts->AddFontFromFileTTF(Utf8(fallback).c_str(), size, &configuration, SDKLocalization::GlyphRanges());
             }
             if (io.Fonts->Fonts.empty())
             {
@@ -1252,6 +1260,7 @@ namespace
                 configuration.SizePixels = size;
                 io.Fonts->AddFontDefault(&configuration);
             }
+            SDKLocalization::AddFontFallbacks(io.Fonts->Fonts[0], size, SDKLocalization::GlyphRanges());
             // Bold for headings, Thin for large titles (ModernUI::FindFont finds them by name)
             const auto addFace = [&](unsigned id, const char* name, float faceSize)
             {
@@ -1263,7 +1272,8 @@ namespace
                 config.OversampleV = 2;
                 config.FontDataOwnedByAtlas = false;
                 strcpy_s(config.Name, name);
-                io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(face.data), int(face.size), faceSize, &config, io.Fonts->GetGlyphRangesCyrillic());
+                ImFont* added = io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(face.data), int(face.size), faceSize, &config, SDKLocalization::GlyphRanges());
+                SDKLocalization::AddFontFallbacks(added, faceSize, SDKLocalization::GlyphRanges());
             };
             addFace(IDR_FONT_BOLD, "Roboto Bold", size);
             addFace(IDR_FONT_THIN, "Roboto Thin", 34.f * platform.dpiScale);

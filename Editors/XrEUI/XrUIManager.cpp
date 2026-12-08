@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "SDKMessageBox.h"
+#include "SDKLocalization.h"
 #include "imgui_impl_dx9.h"
 #include "imgui_impl_win32.h"
 #include "imgui_internal.h"
@@ -1024,6 +1025,7 @@ void XrUIManager::Initialize(HWND hWnd, IDirect3DDevice9* device, const char* in
     (void)io;
 
     io.GetClipboardTextFn = GetClipboardTextFn_Custom;
+    SDKLocalization::Initialize(io);
     io.SetClipboardTextFn = SetClipboardTextFn_Custom;
 
     xr_strcpy(m_name_ini, ini_path);
@@ -1060,7 +1062,7 @@ void XrUIManager::Initialize(HWND hWnd, IDirect3DDevice9* device, const char* in
         config.OversampleV = 2;
         config.FontDataOwnedByAtlas = false;
         strcpy_s(config.Name, name);
-        ImFont* face = io.Fonts->AddFontFromMemoryTTF(bytes, int(length), size, &config, io.Fonts->GetGlyphRangesCyrillic());
+        ImFont* face = io.Fonts->AddFontFromMemoryTTF(bytes, int(length), size, &config, SDKLocalization::GlyphRanges());
         if (face && merge)
         {
             char windowsPath[MAX_PATH] = {};
@@ -1072,9 +1074,10 @@ void XrUIManager::Initialize(HWND hWnd, IDirect3DDevice9* device, const char* in
                 fallback.MergeMode = true;
                 fallback.OversampleH = 3;
                 fallback.OversampleV = 2;
-                io.Fonts->AddFontFromFileTTF(windowsPath, size, &fallback, io.Fonts->GetGlyphRangesCyrillic());
+                io.Fonts->AddFontFromFileTTF(windowsPath, size, &fallback, SDKLocalization::GlyphRanges());
             }
         }
+        if (face) SDKLocalization::AddFontFallbacks(face, size, SDKLocalization::GlyphRanges());
         return face;
     };
     ImFont* font = addFace(IDR_LAUNCHER_FONT, "Roboto Regular", 16.f, true);
@@ -1096,6 +1099,7 @@ void XrUIManager::Initialize(HWND hWnd, IDirect3DDevice9* device, const char* in
     }
     if (!font)
         font = io.Fonts->AddFontDefault();
+    SDKLocalization::AddFontFallbacks(font, font->FontSize > 0.f ? font->FontSize : 16.f, SDKLocalization::GlyphRanges());
     io.FontDefault = font;
 
     ImGui::StyleColorsClassic();

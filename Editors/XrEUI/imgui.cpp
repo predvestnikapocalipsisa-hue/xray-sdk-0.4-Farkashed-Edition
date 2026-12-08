@@ -3409,6 +3409,12 @@ const char *ImGui::FindRenderedTextEnd(const char *text, const char *text_end)
 
 // Internal ImGui functions to render text
 // RenderText***() functions calls ImDrawList::AddText() calls ImBitmapFont::RenderText()
+void ImGui::LocalizeText(const char*& text, const char*& text_end)
+{
+    if (GImGui && GImGui->IO.LocalizeTextFn)
+        GImGui->IO.LocalizeTextFn(text, text_end);
+}
+
 void ImGui::RenderText(ImVec2 pos, const char *text, const char *text_end, bool hide_text_after_hash)
 {
     ImGuiContext &g = *GImGui;
@@ -3427,6 +3433,7 @@ void ImGui::RenderText(ImVec2 pos, const char *text, const char *text_end, bool 
         text_display_end = text_end;
     }
 
+    if (hide_text_after_hash) LocalizeText(text, text_display_end);
     if (text != text_display_end)
     {
         window->DrawList->AddText(g.Font, g.FontSize, pos, GetColorU32(ImGuiCol_Text), text, text_display_end);
@@ -3439,6 +3446,7 @@ void ImGui::RenderTextWrapped(ImVec2 pos, const char *text, const char *text_end
 {
     ImGuiContext &g = *GImGui;
     ImGuiWindow *window = g.CurrentWindow;
+    LocalizeText(text, text_end);
 
     if (!text_end)
         text_end = text + strlen(text); // FIXME-OPT
@@ -3455,6 +3463,9 @@ void ImGui::RenderTextWrapped(ImVec2 pos, const char *text, const char *text_end
 // Handle clipping on CPU immediately (vs typically let the GPU clip the triangles that are overlapping the clipping rectangle edges)
 void ImGui::RenderTextClippedEx(ImDrawList *draw_list, const ImVec2 &pos_min, const ImVec2 &pos_max, const char *text, const char *text_display_end, const ImVec2 *text_size_if_known, const ImVec2 &align, const ImRect *clip_rect)
 {
+    const char* original = text;
+    LocalizeText(text, text_display_end);
+    if (text != original) text_size_if_known = NULL;
     // Perform CPU side clipping for single clipped element to avoid using scissor state
     ImVec2 pos = pos_min;
     const ImVec2 text_size = text_size_if_known ? *text_size_if_known : CalcTextSize(text, text_display_end, false, 0.0f);
@@ -3506,6 +3517,9 @@ void ImGui::RenderTextEllipsis(ImDrawList *draw_list, const ImVec2 &pos_min, con
     ImGuiContext &g = *GImGui;
     if (text_end_full == NULL)
         text_end_full = FindRenderedTextEnd(text);
+    const char* original = text;
+    LocalizeText(text, text_end_full);
+    if (text != original) text_size_if_known = NULL;
     const ImVec2 text_size = text_size_if_known ? *text_size_if_known : CalcTextSize(text, text_end_full, false, 0.0f);
 
     // draw_list->AddLine(ImVec2(pos_max.x, pos_min.y - 4), ImVec2(pos_max.x, pos_max.y + 4), IM_COL32(0, 0, 255, 255));
@@ -5626,6 +5640,8 @@ ImVec2 ImGui::CalcTextSize(const char *text, const char *text_end, bool hide_tex
         text_display_end = FindRenderedTextEnd(text, text_end); // Hide anything after a '##' string
     else
         text_display_end = text_end;
+
+    if (hide_text_after_double_hash) LocalizeText(text, text_display_end);
 
     ImFont *font = g.Font;
     const float font_size = g.FontSize;

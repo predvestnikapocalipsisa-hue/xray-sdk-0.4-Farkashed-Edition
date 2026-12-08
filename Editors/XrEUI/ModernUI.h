@@ -8,6 +8,12 @@
 // Paths stay vector data all the way to ImDrawList; no DDS atlas or SVG runtime.
 namespace ModernUI
 {
+inline const char* DisplayText(const char* source)
+{
+    const char* end = nullptr;
+    if (ImGui::GetIO().LocalizeTextFn) ImGui::GetIO().LocalizeTextFn(source, end);
+    return source;
+}
 inline ImVec4 Mix(const ImVec4& a, const ImVec4& b, float t)
 {
     return ImVec4(a.x + (b.x-a.x)*t, a.y + (b.y-a.y)*t,
@@ -435,7 +441,7 @@ inline bool ToolButton(const char* id, bool selected = false, const char* label 
     }
     else
     {
-        const char* text = label ? label : id;
+        const char* text = DisplayText(label ? label : id);
         const ImVec2 textSize = ImGui::CalcTextSize(text);
         const ImVec4 letter = tint ? Mix(Alpha(*tint,.75f),*tint,fade > on ? fade : on) : ink;
         draw->AddText(ImVec2(p.x+(buttonSize-textSize.x)*.5f, p.y+(buttonSize-textSize.y)*.5f), ImGui::GetColorU32(letter), text);
