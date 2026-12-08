@@ -413,7 +413,12 @@ void CSpawnPoint::SSpawnData::SaveLTX(CInifile& ini, LPCSTR sect_name)
 
     WritePacket(Packet);
     if (m_SourceScriptVersion != u32(-1))
+    {
+        // Spawn_Write already emitted this header field. Replace its host-SDK
+        // value with the source version without inserting a duplicate INI key.
+        ini.remove_line(sect_name, "000015");
         ini.w_u16(sect_name, "000015", u16(m_SourceScriptVersion));
+    }
     for (const xr_string& field : m_SourceLtxTail)
         ini.w_string(sect_name, ini_stream.gen_name(), field.c_str());
 }
