@@ -261,9 +261,14 @@ void XrSE_Factory::SelectCompiledLevelConfig(const wchar_t* directory)
     if (!directory || !*directory) return;
     try
     {
-        const auto level = fs::canonical(fs::path(directory));
-        const auto data = level.parent_path().parent_path();
-        if (_wcsicmp(level.parent_path().filename().c_str(), L"levels") != 0) return;
+        const auto input = fs::canonical(fs::path(directory));
+        const auto parent = input.parent_path();
+        const bool sourceMaps = fs::is_regular_file(input) &&
+            _wcsicmp(input.extension().c_str(), L".level") == 0 &&
+            _wcsicmp(parent.filename().c_str(), L"maps") == 0;
+        if (!sourceMaps && _wcsicmp(parent.filename().c_str(), L"levels") != 0) return;
+        const auto root = parent.parent_path();
+        const auto data = sourceMaps ? root / L"gamedata" : root;
         for (const auto* folder : {L"configs", L"config"})
         {
             const auto system = data / folder / L"system.ltx";

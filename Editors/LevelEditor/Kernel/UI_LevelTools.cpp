@@ -65,6 +65,30 @@ void CLevelTool::OnDestroy()
     Scene->OnDestroy();
 }
 
+void CLevelTool::OnDeviceDestroy()
+{
+    bool currentVisited = false;
+    for (const SceneTab& tab : UISceneTabBar::s_tabs)
+        if (tab.scene)
+        {
+            tab.scene->OnDeviceDestroy();
+            currentVisited |= tab.scene == Scene;
+        }
+    if (Scene && !currentVisited) Scene->OnDeviceDestroy();
+}
+
+void CLevelTool::OnDeviceCreate()
+{
+    bool currentVisited = false;
+    for (const SceneTab& tab : UISceneTabBar::s_tabs)
+        if (tab.scene)
+        {
+            tab.scene->OnDeviceCreate();
+            currentVisited |= tab.scene == Scene;
+        }
+    if (Scene && !currentVisited) Scene->OnDeviceCreate();
+}
+
 void CLevelTool::Reset()
 {
     RealSetTarget(GetTarget(), estDefault, true);

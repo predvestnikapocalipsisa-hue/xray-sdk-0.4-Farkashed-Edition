@@ -11,6 +11,9 @@ class ESceneCustomOTool : public ESceneToolBase
 
 protected:
     ObjectList m_Objects;
+    xr_map<xr_string, CCustomObject *> m_ObjectNames;
+    xr_set<xr_string> m_DuplicateObjectNames;
+    bool m_ObjectNamesValid = true;
 
     bool OnLoadSelectionAppendObject(CCustomObject *obj);
     bool OnLoadAppendObject(CCustomObject *obj);
@@ -90,6 +93,7 @@ public:
     virtual int GetQueryObjects(ObjectList &lst, int iSel, int iVis, int iLock);
 
     virtual CCustomObject *FindObjectByName(LPCSTR name, CCustomObject *pass = 0);
+    void OnObjectNameChanging(CCustomObject *object);
 
     virtual CCustomObject *CreateObject(LPVOID data, LPCSTR name) = 0;
 

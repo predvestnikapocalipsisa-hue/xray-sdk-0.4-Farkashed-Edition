@@ -1,7 +1,6 @@
 #include "stdafx.h"
 #include "../UI/UISceneTabBar.h"
 #include "../../../SDKRuntime/Diagnostics/CrashReport.h"
-#include "../Scene/XrlWorkspace.h"
 
 namespace
 {
@@ -65,11 +64,7 @@ namespace
             xr_string name = entry.cFileName;
             if (!(entry.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
             {
-                if (name.size() > 4 && name.substr(name.size() - 4) == ".xrl")
-                    name.resize(name.size() - 4);
-                else if (name.size() > 5 && name.substr(name.size() - 5) == ".~xrl")
-                    name.resize(name.size() - 5);
-                else if (name.size() > 6 && name.substr(name.size() - 6) == ".level")
+                if (name.size() > 6 && name.substr(name.size() - 6) == ".level")
                     name.resize(name.size() - 6);
                 else if (name.size() > 7 && name.substr(name.size() - 7) == ".~level")
                     name.resize(name.size() - 7);
@@ -107,12 +102,6 @@ namespace
             relativeName = emergency ? sorted[i].first + ".level" : xr_string(autosave_directory) + "\\" + sorted[i].first + ".level";
             FS.update_path(path, _maps_, relativeName.c_str());
             FS.file_delete(path);
-            relativeName = emergency ? sorted[i].first + ".xrl" : xr_string(autosave_directory) + "\\" + sorted[i].first + ".xrl";
-            FS.update_path(path, _maps_, relativeName.c_str());
-            FS.file_delete(path);
-            relativeName = emergency ? sorted[i].first + ".~xrl" : xr_string(autosave_directory) + "\\" + sorted[i].first + ".~xrl";
-            FS.update_path(path, _maps_, relativeName.c_str());
-            FS.file_delete(path);
             relativeName = emergency ? sorted[i].first + ".~level" : xr_string(autosave_directory) + "\\" + sorted[i].first + ".~level";
             FS.update_path(path, _maps_, relativeName.c_str());
             FS.file_delete(path);
@@ -136,7 +125,7 @@ namespace
         xr_sprintf(name, sizeof(name), "%s%04u%02u%02u_%02u%02u%02u_%lu_%u%s%s",
             emergency ? "last_session_" : "last_autosave_",
             now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute, now.wSecond,
-            GetCurrentProcessId(), sceneId, emergency ? "_fail" : "", Xrl::IsIsolated() ? ".xrl" : ".level");
+            GetCurrentProcessId(), sceneId, emergency ? "_fail" : "", ".level");
         relativeDirectory += name;
         FS.update_path(path, _maps_, relativeDirectory.c_str());
         return true;
@@ -183,7 +172,6 @@ namespace
         if (!IsDebuggerPresent())
             Debug._initialize(false);
         Core.InitCore("level", ELogCallback);
-        if (!Xrl::PrepareStartup()) { Core.DestroyCore(); return 1; }
         PruneBackups(false);
         PruneBackups(true);
         XrSE_Factory::initialize();
@@ -233,7 +221,6 @@ namespace
         xr_delete(main_form);
         XrSE_Factory::destroy();
         Core.DestroyCore();
-        Xrl::CleanupWorkspace();
         return 0;
     }
 }

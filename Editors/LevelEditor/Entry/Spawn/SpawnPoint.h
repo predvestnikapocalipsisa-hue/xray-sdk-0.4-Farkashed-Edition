@@ -64,6 +64,9 @@ public:
         CLE_Visual* m_Visual;
         Flags8 m_flags;
         CLASS_ID m_CompiledClass = 0;
+        // Keep CoP's private script state through editing and Undo snapshots.
+        xr_vector<xr_string> m_SourceLtxTail;
+        u32 m_SourceScriptVersion = u32(-1);
         xr_vector<CLE_Visual*> m_VisualHelpers;
 
         CLE_Motion* m_Motion;

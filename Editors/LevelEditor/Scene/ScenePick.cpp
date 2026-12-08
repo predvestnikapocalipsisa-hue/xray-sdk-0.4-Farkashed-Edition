@@ -108,7 +108,8 @@ CCustomObject *EScene::RayPickObject(float nearest_dist, const Fvector &start, c
     if (from_list)
     {
         for (ObjectIt _F = from_list->begin(); _F != from_list->end(); _F++)
-            if ((*_F)->Visible() && (*_F)->RayPick(nearest_dist, start, direction, pinf))
+            if ((classfilter == OBJCLASS_DUMMY || (*_F)->FClassID == classfilter) &&
+                (*_F)->Visible() && (*_F)->RayPick(nearest_dist, start, direction, pinf))
                 nearest_object = (*_F);
     }
     else

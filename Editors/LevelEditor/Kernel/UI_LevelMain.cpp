@@ -1,7 +1,6 @@
 #include "stdafx.h"
 #include "../UI/UIGizmo.h"
 #include "../UI/UISceneTabBar.h"
-#include "../Scene/XrlWorkspace.h"
 #include "../UI/UISceneFileDialog.h"
 
 #ifdef _LEVEL_EDITOR
@@ -206,16 +205,15 @@ CCommandVar CommandLoad(CCommandVar p1, CCommandVar p2)
         {
             xr_string temp_fn = p1;
             xr_strlwr(temp_fn);
+            if (_stricmp(EFS.ExtractFileExt(temp_fn.c_str()).c_str(), ".level"))
+            {
+                ELog.DlgMsg(mtError, "Choose the .level format.");
+                return FALSE;
+            }
 
             if (!UISceneTabBar::CanSwitch()) return FALSE;
             if (UISceneTabBar::ActivatePath(temp_fn.c_str()))
                 return TRUE;
-
-            // Resource libraries are process-wide. A container gets its own session
-            // before those libraries are initialized, including shaders and particles.
-            if ((Xrl::IsContainer(temp_fn.c_str()) && !Xrl::HasPreparedScene(temp_fn.c_str())) ||
-                (Xrl::IsIsolated() && !Xrl::IsContainer(temp_fn.c_str())))
-                return Xrl::OpenInNewSession(temp_fn.c_str());
 
             IReader *R = FS.r_open(temp_fn.c_str());
             if (!R)
@@ -286,7 +284,7 @@ CCommandVar CommandLoad(CCommandVar p1, CCommandVar p2)
 CCommandVar CommandSaveBackup(CCommandVar p1, CCommandVar p2)
 {
     string_path fn;
-    strconcat(sizeof(fn), fn, Core.CompName, "_", Core.UserName, Xrl::IsIsolated() ? "_backup.xrl" : "_backup.level");
+    strconcat(sizeof(fn), fn, Core.CompName, "_", Core.UserName, "_backup.level");
     FS.update_path(fn, _maps_, fn);
     return ExecCommand(COMMAND_SAVE, xr_string(fn));
 }
@@ -310,10 +308,6 @@ CCommandVar CommandSave(CCommandVar p1, CCommandVar p2)
 
     if (p1.IsInteger())
     {
-        // Legacy documents migrate through Save As so their source is preserved
-        // and any existing .xrl target is confirmed by the save dialog.
-        if (Tools->m_LastFileName.size() && !Xrl::IsContainer(Tools->m_LastFileName.c_str()))
-            return ExecCommand(COMMAND_SAVE, xr_string(LTools->m_LastFileName.c_str()), 1);
         return ExecCommand(COMMAND_SAVE, xr_string(LTools->m_LastFileName.c_str()), 0);
     }
 
@@ -323,6 +317,11 @@ CCommandVar CommandSave(CCommandVar p1, CCommandVar p2)
         return ExecCommand(COMMAND_SAVE, temp_fn, 1);
 
     xr_strlwr(temp_fn);
+    if (_stricmp(EFS.ExtractFileExt(temp_fn.c_str()).c_str(), ".level"))
+    {
+        ELog.DlgMsg(mtError, "Choose the .level format.");
+        return FALSE;
+    }
     for (int i = 0; i < (int)UISceneTabBar::s_tabs.size(); ++i)
         if (i != UISceneTabBar::s_activeIdx &&
             !_stricmp(UISceneTabBar::s_tabs[i].filePath.c_str(), temp_fn.c_str()))
@@ -332,10 +331,8 @@ CCommandVar CommandSave(CCommandVar p1, CCommandVar p2)
         }
     UI->SetStatus("Level saving...");
 
-    if (Xrl::IsContainer(temp_fn.c_str()))
-    {
-        if (!Scene->SaveXrl(temp_fn.c_str())) { UI->ResetStatus(); return FALSE; }
-    }
+    if (Scene->UsesLTX())
+        Scene->SaveLTX(temp_fn.c_str(), false, true);
     else
         Scene->Save(temp_fn.c_str(), false, true);
 
@@ -1231,37 +1228,15 @@ bool EditLibPickObjectGeometry(Fvector &hitpoint, const Fvector &start, const Fv
 
 bool ScenePickObjectGeometry(Fvector &hitpoint, const Fvector &start, const Fvector &direction, int bSnap, Fvector *hitnormal)
 {
-
+    // Placement needs a mesh surface, not spawn bounds or attached helper shapes.
     SRayPickInfo pinf;
+    if (!Scene->RayPickObject(pinf.inf.range, start, direction, OBJCLASS_SCENEOBJECT, &pinf, Scene->GetSnapList(false)))
+        return false;
+    if (!pinf.s_obj || !pinf.e_obj || !pinf.e_mesh)
+        return false;
 
-    SRayPickInfo l_pinf;
-    bool bResult = false;
-
-    {
-        SRayPickInfo l_pinf;
-        bool l_bres = Scene->RayPickObject(l_pinf.inf.range, start, direction, OBJCLASS_SPAWNPOINT, &l_pinf, Scene->GetSnapList(false));
-
-        if (l_bres)
-        {
-            pinf = l_pinf;
-            bResult = true;
-        }
-    }
-    {
-
-        SRayPickInfo l_pinf;
-        bool l_bres = Scene->RayPickObject(l_pinf.inf.range, start, direction, OBJCLASS_SCENEOBJECT, &l_pinf, Scene->GetSnapList(false));
-
-        if (!bResult || (l_bres && l_pinf.inf.range < pinf.inf.range))
-            pinf = l_pinf;
-        if (l_bres)
-            bResult = true;
-    }
-
-    if (bResult)
-        RetrieveSceneObjPointAndNormal(hitpoint, hitnormal, pinf, bSnap);
-
-    return bResult;
+    RetrieveSceneObjPointAndNormal(hitpoint, hitnormal, pinf, bSnap);
+    return true;
 }
 
 bool PickObjectGeometry(EEditorState est, Fvector &hitpoint, const Fvector &start, const Fvector &direction, int bSnap, Fvector *hitnormal)

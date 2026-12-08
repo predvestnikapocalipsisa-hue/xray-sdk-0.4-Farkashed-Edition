@@ -1,5 +1,4 @@
 #include "stdafx.h"
-#include "XrlWorkspace.h"
 
 namespace
 {
@@ -217,11 +216,14 @@ void st_LevelOptions::Read(IReader& F)
         m_LightSunQuality = F.r_u8();
     }
 
-    if (F.find_chunk(CHUNK_MAP_USAGE))
+    const u32 usageSize = F.find_chunk(CHUNK_MAP_USAGE);
+    if (usageSize)
     {
-        if (vers > 0x00000008)
+        // SoC stores three s32 flags; newer scenes use a u16 game mask.
+        // Build-parameter version is unrelated to this layout.
+        if (usageSize == sizeof(u16))
             m_mapUsage.m_GameType.assign(F.r_u16());
-        else
+        else if (usageSize >= 3 * sizeof(s32))
         {
             m_mapUsage.m_GameType.zero();
             m_mapUsage.m_GameType.set(eGameIDDeathmatch, F.r_s32());
@@ -329,17 +331,6 @@ BOOL EScene::LoadLevelPart(ESceneToolBase* M, LPCSTR map_name)
 
 BOOL EScene::LoadLevelPart(LPCSTR map_name, ObjClassID cls)
 {
-    if (Xrl::IsContainer(map_name))
-    {
-        CMemoryWriter data;
-        if (!Xrl::ReadScene(map_name, data)) return FALSE;
-        IReader sceneData(data.pointer(), data.size(), 0);
-        IReader* chunk = sceneData.open_chunk(CHUNK_TOOLS_DATA + cls);
-        if (!chunk) return FALSE;
-        const bool result = GetTool(cls)->LoadStream(*chunk);
-        chunk->close();
-        return result;
-    }
     xr_string pn = LevelPartName(map_name, cls);
     if (LoadLevelPart(GetTool(cls), pn.c_str()))
         return TRUE;
@@ -374,7 +365,6 @@ xr_string EScene::LevelPartName(LPCSTR map_name, ObjClassID cls)
 
 void EScene::SaveLTX(LPCSTR map_name, bool bForUndo, bool bForceSaveAll)
 {
-    if (!bForUndo && Xrl::IsContainer(map_name)) { SaveXrl(map_name); return; }
     VERIFY(map_name);
     R_ASSERT(!bForUndo);
 
@@ -569,45 +559,6 @@ void EScene::SaveStream(IWriter& F, bool bUndo, bool bForceSaveAll)
     }
 }
 
-bool EScene::SaveXrl(LPCSTR map_name)
-{
-    for (CCustomObject* object : ListObj(OBJCLASS_SCENEOBJECT))
-        if (!static_cast<CSceneObject*>(object)->GetReference())
-        {
-            ELog.DlgMsg(mtError, "Cannot create a portable location: object '%s' has no library model.", object->GetName());
-            return false;
-        }
-    // Full serialization is deliberately independent of Undo's changed-tool filter.
-    CMemoryWriter data;
-    SaveStream(data, false, false);
-    for (const auto& tool : m_SceneTools)
-    {
-        if (tool.first == OBJCLASS_DUMMY || !tool.second) continue;
-        data.open_chunk(CHUNK_TOOLS_DATA + tool.first);
-        tool.second->SaveStream(data);
-        data.close_chunk();
-    }
-    if (!Xrl::SaveLocation(map_name, data.pointer(), data.size())) return false;
-    m_RTFlags.set(flRT_Unsaved, FALSE);
-    return true;
-}
-
-bool EScene::LoadXrl(LPCSTR map_name)
-{
-    xr_string sceneFile;
-    if (!Xrl::ConsumePreparedScene(map_name, sceneFile))
-    {
-        ELog.DlgMsg(mtError, "Open this XRL location in its private editor session.");
-        return false;
-    }
-    IReader* data = FS.r_open(sceneFile.c_str());
-    if (!data) return false;
-    // All tool chunks are embedded; never fall back to adjacent .part files.
-    const bool result = LoadStream(*data, false);
-    FS.r_close(data);
-    return result;
-}
-
 void EScene::SaveBackup(LPCSTR map_name)
 {
     // A recovery copy must not mark the user's original scene as saved.
@@ -618,9 +569,7 @@ void EScene::SaveBackup(LPCSTR map_name)
         ~RestoreUnsavedFlag() { flags.set(EScene::flRT_Unsaved, unsaved); }
     } restore = { m_RTFlags, m_RTFlags.is(flRT_Unsaved) != FALSE };
 
-    if (Xrl::IsContainer(map_name))
-        SaveXrl(map_name);
-    else if (Core.SocSdk)
+    if (!UsesLTX() && Core.SocSdk)
         Save(map_name, false, true);
     else
         SaveLTX(map_name, false, true);
@@ -628,7 +577,6 @@ void EScene::SaveBackup(LPCSTR map_name)
 
 void EScene::Save(LPCSTR map_name, bool bUndo, bool bForceSaveAll)
 {
-    if (!bUndo && Xrl::IsContainer(map_name)) { SaveXrl(map_name); return; }
     if (!Core.SocSdk)
         VERIFY(map_name);
 
@@ -931,7 +879,22 @@ bool EScene::OnLoadAppendObject(CCustomObject* O)
 //----------------------------------------------------
 bool EScene::LoadLTX(LPCSTR map_name, bool bUndo)
 {
-    if (!bUndo && Xrl::IsContainer(map_name)) return LoadXrl(map_name);
+    m_LtxFormat = true;
+    struct SourceConfigScope
+    {
+        SourceConfigScope(LPCSTR path)
+        {
+            if (!path) return;
+            const int size = MultiByteToWideChar(CP_ACP, 0, path, -1, nullptr, 0);
+            xr_vector<wchar_t> wide(size);
+            if (size > 0)
+            {
+                MultiByteToWideChar(CP_ACP, 0, path, -1, wide.data(), size);
+                XrSE_Factory::SelectCompiledLevelConfig(wide.data());
+            }
+        }
+        ~SourceConfigScope() { XrSE_Factory::SelectCompiledLevelConfig(nullptr); }
+    } sourceConfigs(map_name);
     CSceneObject::ResetMissingReferencePrompts();
     EParticlesObject::ResetMissingParticlePrompts();
     DWORD version = 0;
@@ -1018,6 +981,8 @@ bool EScene::LoadLTX(LPCSTR map_name, bool bUndo)
         if (!bUndo)
             m_RTFlags.set(flRT_Unsaved | flRT_Modified, FALSE);
 
+        // Keep source definitions available for later Undo/reload operations.
+        XrSE_Factory::RememberCompiledLevelConfig();
         loading.Finish();
         return true;
     }
@@ -1135,7 +1100,7 @@ bool EScene::LoadStream(IReader& F, bool bUndo)
 
 bool EScene::Load(LPCSTR map_name, bool bUndo)
 {
-    if (!bUndo && Xrl::IsContainer(map_name)) return LoadXrl(map_name);
+    if (!bUndo) m_LtxFormat = false;
     if (!map_name || (0 == map_name[0]))
         return false;
 

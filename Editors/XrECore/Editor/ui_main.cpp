@@ -811,6 +811,7 @@ SPBItem *TUI::ProgressStart(float max_val, LPCSTR text)
     VERIFY(m_bReady);
     SPBItem *item = xr_new<SPBItem>(text, "", max_val);
     m_ProgressItems.push_back(item);
+    m_LastProgressItem = nullptr;
     ELog.Msg(mtInformation, "%s", text);
     if (m_ProgressItems.size() == 1)
         SDKDialogs::BeginProgress(EDevice.m_hWnd);
@@ -825,6 +826,7 @@ void TUI::ProgressEnd(SPBItem *&pbi)
         PBVecIt it = std::find(m_ProgressItems.begin(), m_ProgressItems.end(), pbi);
         VERIFY(it != m_ProgressItems.end());
         m_ProgressItems.erase(it);
+        m_LastProgressItem = nullptr;
         xr_delete(pbi);
         if (m_ProgressItems.empty()) SDKDialogs::EndProgress();
         else ProgressDraw();
@@ -836,6 +838,13 @@ void TUI::ProgressDraw()
     SPBItem *pbi = UI->ProgressLast();
     if (pbi)
     {
+        // Object counters may advance thousands of times per second. Keep their
+        // exact values, but publish UI updates at most 30 times per second.
+        const DWORD now = GetTickCount();
+        if (pbi == m_LastProgressItem && pbi->progress < pbi->max && now - m_LastProgressDraw < 33)
+            return;
+        m_LastProgressItem = pbi;
+        m_LastProgressDraw = now;
         xr_string txt;
         float p, m;
         pbi->GetInfo(txt, p, m);

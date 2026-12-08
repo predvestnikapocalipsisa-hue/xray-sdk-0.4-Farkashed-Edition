@@ -23,6 +23,7 @@
 #define SPAWNPOINT_CHUNK_FLAGS 0xE425
 #define SPAWNPOINT_CHUNK_COMPILED_COP 0xE426
 #define SPAWNPOINT_CHUNK_COMPILED_PREVIEW 0xE427
+#define SPAWNPOINT_CHUNK_SOURCE_LTX 0xE428
 
 const float RPOINT_SIZE = 0.5f;
 const float ENVMOD_SIZE = 0.25f;
@@ -269,6 +270,8 @@ void CSpawnPoint::CLE_Motion::PlayMotion()
 //------------------------------------------------------------------------------
 void CSpawnPoint::SSpawnData::Create(LPCSTR _entity_ref, CLASS_ID compiledClass)
 {
+    m_SourceLtxTail.clear();
+    m_SourceScriptVersion = u32(-1);
     m_CompiledClass = compiledClass;
     if (!pSettings->line_exist(_entity_ref, "class"))
     {
@@ -347,7 +350,17 @@ void CSpawnPoint::SSpawnData::get_bone_xform(LPCSTR name, Fmatrix& xform)
 bool CSpawnPoint::SSpawnData::LoadLTX(CInifile& ini, LPCSTR sect_name)
 {
     xr_string temp = ini.r_string(sect_name, "name");
-    const CLASS_ID compiledClass = ini.line_exist(sect_name, "compiled_class") ? ini.r_u64(sect_name, "compiled_class") : 0;
+    CLASS_ID compiledClass = ini.line_exist(sect_name, "compiled_class") ? ini.r_u64(sect_name, "compiled_class") : 0;
+    // The generic spawn header stores the packet version in field 13.
+    // CoP packets must use native 1.6 classes, not the active SDK's Lua wrappers.
+    const bool sourceCop = ini.line_exist(sect_name, "000013") && ini.r_u16(sect_name, "000013") >= 128;
+    if (sourceCop && !compiledClass)
+        compiledClass = XrSE_Factory::compiled_entity_class(temp.c_str());
+    if (sourceCop && !compiledClass)
+    {
+        ELog.Msg(mtError, "Cannot resolve CoP spawn class for '%s'.", temp.c_str());
+        return false;
+    }
     Create(temp.c_str(), compiledClass);
 
     if (ini.line_exist(sect_name, "fl"))
@@ -364,6 +377,17 @@ bool CSpawnPoint::SSpawnData::LoadLTX(CInifile& ini, LPCSTR sect_name)
         if (!ReadPacket(Packet))
             Destroy();
 
+    if (sourceCop && Valid())
+    {
+        m_SourceScriptVersion = ini.r_u16(sect_name, "000015");
+        for (const auto& field : ini.r_section(sect_name).Data)
+        {
+            const char* key = field.first.c_str();
+            if (!key || strlen(key) != 6 || strspn(key, "0123456789") != 6) continue;
+            if (strtoul(key, nullptr, 10) > ini_stream.counter)
+                m_SourceLtxTail.emplace_back(field.second.c_str() ? field.second.c_str() : "");
+        }
+    }
     if (m_Visual && ini.line_exist(sect_name, "compiled_preview"))
     {
         m_Visual->compiledPreview = ini.r_string(sect_name, "compiled_preview");
@@ -388,6 +412,10 @@ void CSpawnPoint::SSpawnData::SaveLTX(CInifile& ini, LPCSTR sect_name)
     Packet.inistream = &ini_stream;
 
     WritePacket(Packet);
+    if (m_SourceScriptVersion != u32(-1))
+        ini.w_u16(sect_name, "000015", u16(m_SourceScriptVersion));
+    for (const xr_string& field : m_SourceLtxTail)
+        ini.w_string(sect_name, ini_stream.gen_name(), field.c_str());
 }
 
 void CSpawnPoint::SSpawnData::SaveStream(IWriter& F)
@@ -421,6 +449,14 @@ void CSpawnPoint::SSpawnData::SaveStream(IWriter& F)
     F.w_u32(Packet.B.count);
     F.w(Packet.B.data, Packet.B.count);
     F.close_chunk();
+    if (m_SourceScriptVersion != u32(-1))
+    {
+        F.open_chunk(SPAWNPOINT_CHUNK_SOURCE_LTX);
+        F.w_u32(m_SourceScriptVersion);
+        F.w_u32(u32(m_SourceLtxTail.size()));
+        for (const xr_string& field : m_SourceLtxTail) F.w_stringZ(field.c_str());
+        F.close_chunk();
+    }
 }
 
 bool CSpawnPoint::SSpawnData::LoadStream(IReader& F)
@@ -443,6 +479,14 @@ bool CSpawnPoint::SSpawnData::LoadStream(IReader& F)
     if (Valid() && !ReadPacket(Packet))
         Destroy();
 
+    if (Valid() && F.find_chunk(SPAWNPOINT_CHUNK_SOURCE_LTX))
+    {
+        m_SourceScriptVersion = F.r_u32();
+        const u32 count = F.r_u32();
+        if (count > F.elapsed()) return false;
+        m_SourceLtxTail.resize(count);
+        for (xr_string& field : m_SourceLtxTail) F.r_stringZ(field);
+    }
     if (m_Visual && F.find_chunk(SPAWNPOINT_CHUNK_COMPILED_PREVIEW))
     {
         F.r_stringZ(m_Visual->compiledPreview);

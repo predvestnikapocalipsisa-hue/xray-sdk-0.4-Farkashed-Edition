@@ -410,8 +410,6 @@ public:
 
 	bool Load(LPCSTR map_name, bool bUndo);
 	bool LoadStream(IReader& F, bool bUndo);
-	bool LoadXrl(LPCSTR map_name);
-	bool SaveXrl(LPCSTR map_name);
 
 	bool LoadLTX(LPCSTR map_name, bool bUndo);
 
@@ -543,6 +541,9 @@ public:
 	ERenderPhase m_RenderPhase = rpAll;
 	// Progress windows are not shown
 	bool m_QuietLoad = false;
+	// Each scene retains its source serialization independently of Core.SocSdk.
+	bool m_LtxFormat = false;
+	bool UsesLTX() const { return m_LtxFormat; }
 
 	void OnFrame(float dT);
 

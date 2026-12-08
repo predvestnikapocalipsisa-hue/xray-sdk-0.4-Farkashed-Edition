@@ -161,9 +161,13 @@ namespace XrSE_Factory
 	}
 	FACTORY_API ISE_Abstract* create_compiled_entity(LPCSTR section, CLASS_ID clsid)
 	{
+		CompiledPacketScope format;
 		if (!pSettings->line_exist(section, "class")) return nullptr;
 		if (const auto* type = CompiledType(clsid)) return type->construct(section, clsid);
-		auto* entity = object_factory().native_server_object(clsid, section);
+		// A scene from another SDK must not initialize/register the host game's
+		// Lua server classes just to construct an ordinary C++ spawn entity.
+		static CObjectFactory nativeFactory;
+		auto* entity = nativeFactory.native_server_object(clsid, section);
 		if (entity) entity->m_tClassID = clsid;
 		return entity;
 	}

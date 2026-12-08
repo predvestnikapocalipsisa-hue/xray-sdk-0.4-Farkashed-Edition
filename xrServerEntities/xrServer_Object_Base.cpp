@@ -154,7 +154,8 @@ CSE_Abstract::CSE_Abstract(LPCSTR caSection)
 	}
 
 #ifndef AI_COMPILER
-	m_script_clsid = object_factory().script_clsid(m_tClassID);
+	// Imported native entities do not belong to the host Lua class registry.
+	m_script_clsid = compiledCopSpawnPacket ? -1 : object_factory().script_clsid(m_tClassID);
 #endif
 }
 

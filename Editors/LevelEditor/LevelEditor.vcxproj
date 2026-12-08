@@ -27,16 +27,6 @@
     </ProjectConfiguration>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="Scene\XrlContainer.cpp">
-      <PrecompiledHeader>NotUsing</PrecompiledHeader>
-      <LanguageStandard>stdcpp17</LanguageStandard>
-    </ClCompile>
-    <ClCompile Include="Scene\XrlWorkspace.cpp">
-      <PrecompiledHeader>NotUsing</PrecompiledHeader>
-      <LanguageStandard>stdcpp17</LanguageStandard>
-    </ClCompile>
-    <ClInclude Include="Scene\XrlContainer.h" />
-    <ClInclude Include="Scene\XrlWorkspace.h" />
     <ClCompile Include="UI\UISceneFileDialog.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <LanguageStandard>stdcpp17</LanguageStandard>
@@ -550,7 +540,6 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\External\zlib\zlib.vcxproj"><Project>{CA2604CA-A2AC-49A1-A468-8AB5A2E6CBC9}</Project><LinkLibraryDependencies>true</LinkLibraryDependencies></ProjectReference>
     <ProjectReference Include="..\..\SDKRuntime\SDKRuntime.vcxproj"><Project>{EB36CD0B-0D19-4EA4-92D4-78F576DA9101}</Project><LinkLibraryDependencies>true</LinkLibraryDependencies></ProjectReference>
     <ProjectReference Include="..\FreeMagic\FreeMagic.vcxproj"><Project>{DCC5B76D-BE13-4D1F-BE14-75D0FA678340}</Project><LinkLibraryDependencies>true</LinkLibraryDependencies></ProjectReference>
     <None Include="..\Public\EditorModule.def" />

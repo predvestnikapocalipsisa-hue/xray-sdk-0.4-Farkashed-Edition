@@ -219,9 +219,10 @@ bool CEditableMesh::LoadMesh(IReader &F)
 				F.r((*vm_it)->getVMdata(), (*vm_it)->VMdatasize());
 			}
 		}
-		// update vmaps
-		RebuildVMaps();
 	}
+	// Normalize once, before render buffers consume the maps. Legacy maps used
+	// to be rebuilt here and then rebuilt a second time at the end of loading.
+	RebuildVMaps();
 
 #ifdef _EDITOR
 	if (!EPrefs->object_flags.is(epoDeffLoadRB))
@@ -239,7 +240,6 @@ bool CEditableMesh::LoadMesh(IReader &F)
 		GenerateCFModel();
 #endif
 	// OptimizeMesh	(false);
-	RebuildVMaps();
 
 	return true;
 }

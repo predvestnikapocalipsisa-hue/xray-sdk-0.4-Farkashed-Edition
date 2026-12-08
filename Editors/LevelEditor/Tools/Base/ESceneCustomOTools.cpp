@@ -21,6 +21,9 @@ BOOL ESceneCustomOTool::_AppendObject(CCustomObject *object)
 {
     m_Objects.push_back(object);
     object->FParentTools = this;
+    if (m_ObjectNamesValid && object->GetName())
+        if (!m_ObjectNames.emplace(object->GetName(), object).second)
+            m_DuplicateObjectNames.insert(object->GetName());
     return TRUE;
 }
 //----------------------------------------------------
@@ -28,6 +31,17 @@ BOOL ESceneCustomOTool::_AppendObject(CCustomObject *object)
 BOOL ESceneCustomOTool::_RemoveObject(CCustomObject *object)
 {
     object->OnSceneRemove();
+    if (m_ObjectNamesValid && object->GetName())
+    {
+        const auto found = m_ObjectNames.find(object->GetName());
+        if (found != m_ObjectNames.end() && found->second == object)
+        {
+            // Duplicate names are allowed by some legacy files; preserve list order.
+            if (m_DuplicateObjectNames.find(found->first) != m_DuplicateObjectNames.end())
+                m_ObjectNamesValid = false;
+            m_ObjectNames.erase(found);
+        }
+    }
     m_Objects.remove(object);
     return FALSE;
 }
@@ -42,6 +56,9 @@ void ESceneCustomOTool::Clear(bool bInternal)
         xr_delete(*it);
     }
     m_Objects.clear();
+    m_ObjectNames.clear();
+    m_DuplicateObjectNames.clear();
+    m_ObjectNamesValid = true;
 }
 
 BOOL ESceneCustomOTool::AllowMouseStart()
@@ -281,6 +298,27 @@ int ESceneCustomOTool::GetQueryObjects(ObjectList &lst, int iSel, int iVis, int 
 
 CCustomObject *ESceneCustomOTool::FindObjectByName(LPCSTR name, CCustomObject *pass)
 {
+    if (!name)
+        return nullptr;
+    if (!m_ObjectNamesValid)
+    {
+        m_ObjectNames.clear();
+        m_DuplicateObjectNames.clear();
+        for (CCustomObject *object : m_Objects)
+            if (object->GetName())
+                if (!m_ObjectNames.emplace(object->GetName(), object).second)
+                    m_DuplicateObjectNames.insert(object->GetName());
+        m_ObjectNamesValid = true;
+    }
+    const auto found = m_ObjectNames.find(name);
+    if (found == m_ObjectNames.end())
+        return nullptr;
+    if (found->second != pass)
+        return found->second;
+    if (m_DuplicateObjectNames.find(found->first) == m_DuplicateObjectNames.end())
+        return nullptr;
+
+    // Only a lookup that excludes the first match needs to inspect duplicates.
     ObjectIt _I = m_Objects.begin();
     ObjectIt _E = m_Objects.end();
     for (; _I != _E; _I++)
@@ -292,6 +330,14 @@ CCustomObject *ESceneCustomOTool::FindObjectByName(LPCSTR name, CCustomObject *p
             return (*_I);
     }
     return 0;
+}
+
+void ESceneCustomOTool::OnObjectNameChanging(CCustomObject *object)
+{
+    // Newly created objects already have a parent tool, but are not indexed yet.
+    if (m_ObjectNamesValid && object->GetName() &&
+        m_ObjectNames.find(object->GetName()) != m_ObjectNames.end())
+        m_ObjectNamesValid = false;
 }
 
 void setEditable(PropItemVec &items, u32 start_idx, bool bEditableTool, bool bObjectInGroup, bool bObjectInGroupUnique)

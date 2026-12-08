@@ -103,8 +103,8 @@ public:
     virtual bool Save(LPCSTR name, bool bInternal = false) { return true; }
     virtual void Reload() { ; }
 
-    virtual void OnDeviceCreate() { ; }
-    virtual void OnDeviceDestroy() { ; }
+    virtual void OnDeviceCreate();
+    virtual void OnDeviceDestroy();
 
     virtual void Clear() { inherited::Clear(); }
 

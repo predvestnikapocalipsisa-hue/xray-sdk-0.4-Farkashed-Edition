@@ -1,7 +1,6 @@
 #define _ENFORCE_MATCHING_ALLOCATORS 0
 #include "stdafx.h"
 #include "UISceneFileDialog.h"
-#include "../Scene/XrlContainer.h"
 #include "../../XrEUI/ModernUI.h"
 #include <shlobj.h>
 #include <filesystem>
@@ -75,6 +74,47 @@ fs::path KnownFolder(REFKNOWNFOLDERID id)
     return result;
 }
 
+std::string Lowercase(std::string value)
+{
+    for (char& ch : value) if (ch >= 'A' && ch <= 'Z') ch += 'a' - 'A';
+    return value;
+}
+
+bool ValidName(const std::string& name)
+{
+    if (name.empty() || name.size() > 4096 || name.front() == '/' || name.back() == '/') return false;
+    for (unsigned char ch : name)
+        if (ch < 32 || ch == 127 || ch == '\\' || ch == ':' || ch == '*' || ch == '?' ||
+            ch == '"' || ch == '<' || ch == '>' || ch == '|') return false;
+    // Validate UTF-8 rather than letting Windows normalize malformed paths.
+    for (std::size_t i = 0; i < name.size();)
+    {
+        const auto ch = static_cast<unsigned char>(name[i++]);
+        if (ch < 128) continue;
+        unsigned more = ch >= 0xc2 && ch <= 0xdf ? 1 : ch >= 0xe0 && ch <= 0xef ? 2 :
+            ch >= 0xf0 && ch <= 0xf4 ? 3 : 99;
+        if (more == 99 || more > name.size() - i) return false;
+        const auto first = static_cast<unsigned char>(name[i]);
+        if ((ch == 0xe0 && first < 0xa0) || (ch == 0xed && first >= 0xa0) ||
+            (ch == 0xf0 && first < 0x90) || (ch == 0xf4 && first >= 0x90)) return false;
+        while (more--) if ((static_cast<unsigned char>(name[i++]) & 0xc0) != 0x80) return false;
+    }
+    std::size_t begin = 0;
+    while (begin < name.size())
+    {
+        const auto slash = name.find('/', begin);
+        const auto segment = name.substr(begin, slash == std::string::npos ? slash : slash - begin);
+        if (segment.empty() || segment.back() == '.' || segment.back() == ' ') return false;
+        const auto stem = Lowercase(segment.substr(0, segment.find('.')));
+        if (stem == "con" || stem == "prn" || stem == "aux" || stem == "nul" || stem == "conin$" ||
+            stem == "conout$" || (stem.size() == 4 && (stem.substr(0, 3) == "com" || stem.substr(0, 3) == "lpt") &&
+                stem[3] >= '0' && stem[3] <= '9')) return false;
+        if (slash == std::string::npos) break;
+        begin = slash + 1;
+    }
+    return true;
+}
+
 struct Item
 {
     fs::path path;
@@ -92,7 +132,7 @@ struct Dialog
     std::array<char, 8192> address = {}, filename = {};
     std::array<char, 1024> folderName = {};
     std::string error, folderError;
-    int format = 0, sortColumn = 0;
+    int sortColumn = 0;
     bool ascending = true, focusFilename = true, focusFolder = false;
     bool saving;
 	std::string filterExtension;
@@ -123,7 +163,7 @@ struct Dialog
         maps = fs::absolute(directoryAlias[0] == '$' ? fs::path(FS.get_path(directoryAlias)->m_Path) : fs::u8path(directoryAlias)).lexically_normal();
         desktop = KnownFolder(FOLDERID_Desktop);
         documents = KnownFolder(FOLDERID_Documents);
-        fs::path input = initial.empty() ? maps / (saving ? "untitled" + (filterExtension.empty() ? std::string(".xrl") : DefaultExtension()) : "") :
+        fs::path input = initial.empty() ? maps / (saving ? "untitled" + (filterExtension.empty() ? std::string(".level") : DefaultExtension()) : "") :
             (utf8Paths ? fs::u8path(initial.c_str()) : fs::path(initial.c_str()));
         if (input.is_relative()) input = maps / input;
         auto name = input.filename();
@@ -131,15 +171,13 @@ struct Dialog
         {
             if (!MatchesExtension(name)) name.replace_extension(fs::u8path(DefaultExtension()));
         }
-        else if (saving && filterExtension.empty()) name.replace_extension(L".xrl");
+        else if (saving && filterExtension.empty()) name.replace_extension(L".level");
         Set(filename, name.u8string());
         std::error_code ec;
         auto parent = initial.empty() ? maps : input.parent_path();
         if (!fs::is_directory(parent, ec)) parent = maps;
         Navigate(parent);
     }
-
-    const wchar_t* Extension() const { return format == 0 ? L".xrl" : L".level"; }
 
     void Sort()
     {
@@ -188,11 +226,8 @@ struct Dialog
                     Item item;
                     item.path = entry.path();
                     item.directory = (attributes.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
-                    const bool xrl = _wcsicmp(item.path.extension().c_str(), L".xrl") == 0;
                     const bool level = _wcsicmp(item.path.extension().c_str(), L".level") == 0;
-                    const bool matches = !filterExtension.empty() ? MatchesExtension(item.path) :
-                        saving ? (format == 0 ? xrl : level) :
-                        (format == 0 ? (xrl || level) : format == 1 ? xrl : level);
+                    const bool matches = filterExtension.empty() ? level : MatchesExtension(item.path);
                     if (item.directory || matches)
                     {
                         item.name = item.path.filename().u8string();
@@ -262,16 +297,15 @@ struct Dialog
         if (!path.has_extension())
         {
             if (filterExtension != "*")
-                path.replace_extension(filterExtension.empty() ? fs::path(saving ? Extension() : format == 2 ? L".level" : L".xrl") : fs::u8path(DefaultExtension()));
-            if (filterExtension.empty() && !saving && format == 0 && !fs::exists(path, ec)) path.replace_extension(L".level");
+                path.replace_extension(filterExtension.empty() ? fs::path(L".level") : fs::u8path(DefaultExtension()));
         }
         if (!filterExtension.empty() ? !MatchesExtension(path) :
-            (_wcsicmp(path.extension().c_str(), L".xrl") && _wcsicmp(path.extension().c_str(), L".level")))
+            (_wcsicmp(path.extension().c_str(), L".level") != 0))
         {
-            error = filterExtension.empty() ? "Choose the .xrl or .level format." : "Choose a file of the selected type.";
+            error = filterExtension.empty() ? "Choose the .level format." : "Choose a file of the selected type.";
             return;
         }
-        if (filterExtension.empty() && !Xrl::ValidName(path.filename().u8string())) { error = "Invalid file name."; return; }
+        if (filterExtension.empty() && !ValidName(path.filename().u8string())) { error = "Invalid file name."; return; }
         if (!fs::is_directory(path.parent_path(), ec)) { error = "The selected folder does not exist."; return; }
         if (EditorPath(path, utf8Paths).empty()) { error = "The path is too long or contains characters unsupported by the editor."; return; }
         if (!saving)
@@ -404,8 +438,7 @@ struct Dialog
                 ImGui::TableSetColumnIndex(1);
                 ImGui::TextDisabled("%s", item.modified.c_str());
                 ImGui::TableSetColumnIndex(2);
-                ImGui::TextDisabled("%s", item.directory ? "Folder" :
-                    _wcsicmp(item.path.extension().c_str(), L".xrl") == 0 ? "XRL" : "LEVEL");
+                ImGui::TextDisabled("%s", item.directory ? "Folder" : item.path.extension().u8string().c_str());
                 ImGui::TableSetColumnIndex(3);
                 if (!item.directory) ImGui::TextDisabled("%.0f %s", double((item.size + 1023) / 1024), "KB");
                 ImGui::PopID();
@@ -436,24 +469,7 @@ struct Dialog
         ImGui::AlignTextToFramePadding();
         ImGui::TextUnformatted("File type:");
         ImGui::SameLine(label);
-        if (filterExtension.empty()) ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - actions - spacing);
-        const int previous = format;
-        if (filterExtension.empty() && ImGui::Combo("##format", &format, saving ?
-            "Portable X-Ray location (*.xrl)\0Legacy X-Ray level (*.level)\0" :
-            "X-Ray locations (*.xrl; *.level)\0Portable X-Ray location (*.xrl)\0Legacy X-Ray level (*.level)\0"))
-        {
-            auto name = fs::u8path(filename.data());
-            if (saving && (!name.has_extension() || _wcsicmp(name.extension().c_str(), previous == 0 ? L".xrl" : L".level") == 0))
-            {
-                name.replace_extension(Extension());
-                Set(filename, name.u8string());
-            }
-            Refresh();
-        }
-        if (!filterExtension.empty())
-        {
-            ImGui::TextUnformatted(filterExtension.c_str());
-        }
+        ImGui::TextUnformatted(filterExtension.empty() ? "X-Ray level (*.level)" : filterExtension.c_str());
         if (!error.empty()) { ImGui::PushTextWrapPos(); ImGui::TextColored(ImGui::GetStyleColorVec4(ImGuiCol_CheckMark), "%s", error.c_str()); ImGui::PopTextWrapPos(); }
         if (accept) Accept();
 
@@ -479,7 +495,7 @@ struct Dialog
             if (create)
             {
                 const std::string name(folderName.data());
-                if (!Xrl::ValidName(name) || name.find('/') != std::string::npos) folderError = "Invalid folder name.";
+                if (!ValidName(name) || name.find('/') != std::string::npos) folderError = "Invalid folder name.";
                 else
                 {
                     std::error_code ec;

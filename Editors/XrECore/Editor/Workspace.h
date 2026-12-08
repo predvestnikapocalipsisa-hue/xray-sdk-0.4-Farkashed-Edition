@@ -92,6 +92,9 @@ namespace Workspaces
 	ECORE_API void Activate(int index);
 	ECORE_API void Activate(LPCSTR name);
 	ECORE_API void Update();
+	// A shader-library reset affects resources owned by inactive editors as well.
+	ECORE_API void OnDeviceDestroy();
+	ECORE_API void OnDeviceCreate();
 	// At the end of the SDK, before the host is destroyed
 	ECORE_API void DestroyAll();
 

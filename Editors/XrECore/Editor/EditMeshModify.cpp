@@ -157,12 +157,12 @@ void CEditableMesh::RebuildVMaps()
 		xr_delete(*vm_it);
 
 	m_VMaps.clear();
-	m_VMaps = nVMaps;
+	m_VMaps.swap(nVMaps);
 	// clear refs
 	for (VMRefsIt ref_it = m_VMRefs.begin(); ref_it != m_VMRefs.end(); ref_it++)
 		xr_free(ref_it->pts);
 	m_VMRefs.clear();
-	m_VMRefs = nVMRefs;
+	m_VMRefs.swap(nVMRefs);
 }
 
 #define MX 25

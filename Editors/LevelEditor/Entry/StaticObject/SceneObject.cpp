@@ -33,6 +33,13 @@ CSceneObject::~CSceneObject()
     Lib.RemoveEditObject(m_pReference);
 }
 
+void CSceneObject::OnDeviceDestroy()
+{
+    // Each instance owns shaders separately from its library reference.
+    for (CSurface *surface : m_Surfaces)
+        surface->OnDeviceDestroy();
+}
+
 void CSceneObject::EvictObject()
 {
     if (m_pReference)

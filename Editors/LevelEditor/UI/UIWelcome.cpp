@@ -3,7 +3,6 @@
 #include "UIStatusBar.h"
 #include "UISceneTabBar.h"
 #include "UICommandPalette.h"
-#include "../Scene/XrlWorkspace.h"
 #include "../../XrEUI/ModernUI.h"
 #include "../../XrEUI/imgui_internal.h"
 

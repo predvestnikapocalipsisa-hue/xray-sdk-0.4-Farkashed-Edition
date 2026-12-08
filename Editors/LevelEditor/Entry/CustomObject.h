@@ -116,13 +116,7 @@ public:
 
 public:
     LPCSTR GetName() const { return *FName; }
-    void SetName(LPCSTR N)
-    {
-        string256 tmp;
-        strcpy(tmp, N);
-        strlwr(tmp);
-        FName = tmp;
-    }
+    void SetName(LPCSTR N);
 
     virtual const Fvector &GetPosition() const { return FPosition; }
     virtual const Fvector &GetRotation() const { return FRotation; }

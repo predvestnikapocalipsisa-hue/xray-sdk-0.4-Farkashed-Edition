@@ -311,6 +311,9 @@ void CEditableObject::OnDeviceCreate()
 void CEditableObject::OnDeviceDestroy()
 {
     DefferedUnloadRP();
+    // Surface shaders may exist even before deferred render buffers are loaded.
+    for (CSurface *surface : m_Surfaces)
+        surface->OnDeviceDestroy();
 }
 
 void CEditableObject::DefferedLoadRP()
@@ -341,7 +344,7 @@ void CEditableObject::DefferedUnloadRP()
     // удалить буфера
     for (EditMeshIt _M = m_Meshes.begin(); _M != m_Meshes.end(); _M++)
         if (*_M)
-            (*_M)->GenerateRenderBuffers();
+            (*_M)->UnloadRenderBuffers();
     // удалить shaders
     for (SurfaceIt s_it = m_Surfaces.begin(); s_it != m_Surfaces.end(); s_it++)
         (*s_it)->OnDeviceDestroy();

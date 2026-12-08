@@ -71,6 +71,18 @@ CCustomObject::~CCustomObject()
 	xr_delete(m_MotionParams);
 }
 
+void CCustomObject::SetName(LPCSTR N)
+{
+	string256 tmp;
+	strcpy(tmp, N);
+	strlwr(tmp);
+	if (FName.size() && !strcmp(*FName, tmp))
+		return;
+	if (FParentTools)
+		FParentTools->OnObjectNameChanging(this);
+	FName = tmp;
+}
+
 bool CCustomObject::IsRender()
 {
 	if (m_bBoxDirty)
@@ -199,7 +211,10 @@ bool CCustomObject::LoadLTX(CInifile& ini, LPCSTR sect_name)
 {
 	m_CO_Flags.assign(ini.r_u32(sect_name, "co_flags"));
 
-	FName = ini.r_string(sect_name, "name");
+	const shared_str name = ini.r_string(sect_name, "name");
+	if (FParentTools && FName != name)
+		FParentTools->OnObjectNameChanging(this);
+	FName = name;
 	if (ini.line_exist(sect_name, "creation_time"))
 		m_dwCreationTime = (time_t)ini.r_u32(sect_name, "creation_time");
 	else
@@ -237,7 +252,11 @@ bool CCustomObject::LoadStream(IReader& F)
 	}
 
 	R_ASSERT(F.find_chunk(CUSTOMOBJECT_CHUNK_NAME));
-	F.r_stringZ(FName);
+	shared_str name;
+	F.r_stringZ(name);
+	if (FParentTools && FName != name)
+		FParentTools->OnObjectNameChanging(this);
+	FName = name;
 
 	if (F.find_chunk(CUSTOMOBJECT_CHUNK_TRANSFORM))
 	{

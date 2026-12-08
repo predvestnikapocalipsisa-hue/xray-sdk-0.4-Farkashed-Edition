@@ -288,6 +288,8 @@ protected:
     // progress bar
     DEFINE_VECTOR(SPBItem *, PBVec, PBVecIt);
     PBVec m_ProgressItems;
+    SPBItem *m_LastProgressItem = nullptr;
+    DWORD m_LastProgressDraw = 0;
 
 public:
     SPBItem *ProgressStart(float max_val, LPCSTR text);

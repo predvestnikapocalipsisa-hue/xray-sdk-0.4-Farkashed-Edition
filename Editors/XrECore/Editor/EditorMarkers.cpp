@@ -31,7 +31,7 @@ float4 Project(float3 p)
 }
 )";
 
-// Softly compares with the depth of the scene: 1 - before it, 0 - behind
+// Compare against scene depth and discard every fragment behind geometry.
 const char Occlusion[] = R"(
 sampler2D sDepth : register(s1);
 float4 cScreen : register(c4);
@@ -42,9 +42,10 @@ float SceneDistance(float2 ndc)
     float z = tex2Dlod(sDepth, float4(ndc * float2(0.5, -0.5) + 0.5 + cScreen.xy * 0.25, 0, 0)).r;
     return z < 1 ? cMisc.w / (z - cMisc.z) : 1e6;
 }
-float Visible(float2 ndc, float w, float bias, float soft)
+float Visible(float2 ndc, float w)
 {
-    return cFade.z > 0.5 ? saturate((SceneDistance(ndc) - w + bias) / soft + 0.5) : 1;
+    if (cFade.z > 0.5) clip(SceneDistance(ndc) - w);
+    return 1;
 }
 float Far(float w) { return 1 - smoothstep(cFade.x, cFade.y, w); }
 )";
@@ -73,8 +74,8 @@ O main(V i)
 const char LinePS[] = R"(
 float4 main(float4 c : COLOR0, float2 s : TEXCOORD0, float4 q : TEXCOORD1) : COLOR
 {
-    float seen = Visible(q.xy / q.w, q.w, 0.06 + q.w * 0.004, 0.25 + q.w * 0.02);
-    c.a *= saturate(s.y + 0.5 - abs(s.x)) * lerp(0.07, 1, seen) * Far(q.w);
+    float seen = Visible(q.xy / q.w, q.w);
+    c.a *= saturate(s.y + 0.5 - abs(s.x)) * seen * Far(q.w);
     return c;
 }
 )";
@@ -107,15 +108,8 @@ float4 cAccent : register(c8);
 float4 cBack : register(c14);
 float4 main(float4 c : COLOR0, float4 t : TEXCOORD0, float4 u : TEXCOORD1, float4 q : TEXCOORD2) : COLOR
 {
-    // The icon is hidden as a whole: the depth is taken around its middle
-    float seen = Visible(q.xy, q.z, 0.3, 0.6) * 2;
-    const float2 around[8] = { float2(1, 0), float2(-1, 0), float2(0, 1), float2(0, -1), float2(0.7, 0.7), float2(-0.7, 0.7), float2(0.7, -0.7), float2(-0.7, -0.7) };
-    for (int k = 0; k < 8; ++k)
-        seen += Visible(q.xy + around[k] * q.w * 1.6 * cScreen.xy, q.z, 0.3, 0.6);
-    seen /= 10;
-    // Behind walls only the nearest ones stay as ghosts
-    float ghost = 0.20 * smoothstep(60, 12, q.z);
-    float shown = lerp(ghost, 1, smoothstep(0, 1, seen));
+    // The anchor must be visible; nearby gaps must not reveal a hidden icon.
+    float shown = Visible(q.xy, q.z);
     float r = t.z, d = length(t.xy), px = 1 / r;
     float detail = smoothstep(5.5, 8.5, r / u.w);
     // Disc of the interface with a colored rim, at a distance it becomes a dot
@@ -205,18 +199,17 @@ float4 main(float3 w : TEXCOORD0, float3 n : TEXCOORD1, float3 l : TEXCOORD2, fl
         light += Grid(p, 0.35) * 0.13;
     }
     // Light where the volume crosses the scene
-    float cross_ = 0, seen = 1;
+    float cross_ = 0;
     if (cFade.z > 0.5)
     {
         float scene = SceneDistance(s.xy / s.w);
         float gap = abs(scene - s.w);
         float reach = 0.12 + s.w * 0.012;
         cross_ = pow(saturate(1 - gap / reach), 2);
-        // The part behind the geometry is a faint shadow with a soft border
-        seen = saturate((scene - s.w) / (0.2 + s.w * 0.02) + 0.5);
+        clip(scene - s.w);
     }
     light += cross_ * 0.9;
-    float fade = (1 - 0.45 * smoothstep(60, 250, dist)) * Far(dist) * cDepth.x * lerp(0.13, 1, seen);
+    float fade = (1 - 0.45 * smoothstep(60, 250, dist)) * Far(dist) * cDepth.x;
     // The wall right before the eye does not cover the view
     float near_ = saturate(dist / 3 - 0.1);
     float pulse = 1 + sel * (0.25 + 0.2 * sin(cMisc.x * 3));
@@ -270,7 +263,7 @@ float4 main(float4 c : COLOR0, float4 t : TEXCOORD0, float4 d : TEXCOORD1) : COL
     float a = inside * (0.16 + 0.34 * c.a + wall * 0.34) + border * inside * (0.34 + wall * 0.4) + link * (1 - inside) * 0.5;
     // At a distance a cell is a flat spot
     a = lerp(a, 0.24 + 0.3 * c.a + (left + right + forward_ + back < 3.5 ? 0.2 : 0), far_);
-    return float4(lerp(color, 1, border * 0.15 * (1 - far_)), saturate(a) * d.w * lerp(0.05, 1, Visible(d.xy / d.z, d.z, 0.08 + d.z * 0.004, 0.16 + d.z * 0.008)));
+    return float4(lerp(color, 1, border * 0.15 * (1 - far_)), saturate(a) * d.w * Visible(d.xy / d.z, d.z));
 }
 )";
 
@@ -281,7 +274,7 @@ O main(V i) { O o; o.p = o.q = Project(i.p); o.c = i.c; return o; }
 const char FlatPS[] = R"(
 float4 main(float4 c : COLOR0, float4 q : TEXCOORD0) : COLOR
 {
-    c.a *= lerp(0.08, 1, Visible(q.xy / q.w, q.w, 0.05 + q.w * 0.004, 0.2 + q.w * 0.015)) * Far(q.w);
+    c.a *= Visible(q.xy / q.w, q.w) * Far(q.w);
     return c;
 }
 )";
@@ -946,7 +939,7 @@ void CEditorMarkers::Flush()
         device->SetSamplerState(1, state, D3DTEXF_POINT);
     device->SetSamplerState(1, D3DSAMP_MIPFILTER, D3DTEXF_NONE);
     device->SetSamplerState(1, D3DSAMP_SRGBTEXTURE, 0);
-    // The scene depth is compared softly by the shaders
+    // Sampled depth clips hidden fragments; without it use the hardware depth test.
     device->SetTexture(1, m_Depth);
     if (m_Depth)
         device->SetRenderState(D3DRS_ZENABLE, D3DZB_FALSE);

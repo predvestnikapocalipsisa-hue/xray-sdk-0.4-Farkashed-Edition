@@ -86,6 +86,7 @@ public:
 
 	// update methods
 	virtual void OnFrame();
+    virtual void OnDeviceDestroy() override;
 	virtual void OnUpdateTransform();
 
 	// misc

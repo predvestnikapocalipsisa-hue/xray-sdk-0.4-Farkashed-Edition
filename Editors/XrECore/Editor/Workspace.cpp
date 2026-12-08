@@ -228,6 +228,34 @@ void Update()
 	}
 }
 
+void OnDeviceDestroy()
+{
+	if (list.empty())
+	{
+		if (Tools) Tools->OnDeviceDestroy();
+		return;
+	}
+	for (int i = 0; i < int(list.size()); ++i)
+	{
+		CToolCustom *tools = i == active ? Tools : (list[i]->State.created ? list[i]->State.tools : nullptr);
+		if (tools) tools->OnDeviceDestroy();
+	}
+}
+
+void OnDeviceCreate()
+{
+	if (list.empty())
+	{
+		if (Tools) Tools->OnDeviceCreate();
+		return;
+	}
+	for (int i = 0; i < int(list.size()); ++i)
+	{
+		CToolCustom *tools = i == active ? Tools : (list[i]->State.created ? list[i]->State.tools : nullptr);
+		if (tools) tools->OnDeviceCreate();
+	}
+}
+
 void DestroyAll()
 {
 	fileDialog = {};

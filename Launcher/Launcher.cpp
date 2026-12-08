@@ -65,7 +65,7 @@ namespace
         std::transform(name.begin(), name.end(), name.begin(), [](wchar_t c) { return wchar_t(towlower(c)); });
         const auto dot = name.find_last_of(L'.');
         const std::wstring extension = dot == std::wstring::npos ? L"" : name.substr(dot);
-        if (extension == L".level" || extension == L".xrl")
+        if (extension == L".level")
             return L"level";
         if (extension == L".object")
             return L"actor";
@@ -1314,7 +1314,7 @@ namespace
             const std::wstring editor = EditorForFile(fullPath);
             if (editor.empty())
             {
-                error = "Open a .xrl/.level scene, .object model or particle .xr library.\n"
+                error = "Open a .level scene, .object model or particle .xr library.\n"
                     "Shader and material libraries are managed inside Shader Editor.";
                 showError = true;
                 return;
