@@ -154,7 +154,7 @@ void UILeftBarForm::DrawTools(LPCSTR filter)
 		{
 			if (overEye)
 			{
-				tool->m_EditFlags.set(ESceneToolBase::flVisible, !visible);
+				ExecCommand(COMMAND_SHOW_TARGET, id, !visible);
 				UI->RedrawScene();
 			}
 			else

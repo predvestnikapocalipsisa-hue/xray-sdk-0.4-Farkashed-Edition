@@ -121,6 +121,12 @@ CCommandVar CLevelTool::CommandShowTarget(CCommandVar p1, CCommandVar p2)
     else
         M->m_EditFlags.set(ESceneToolBase::flVisible, FALSE);
 
+    if (auto* prefs = dynamic_cast<CLevelPreferences*>(EPrefs))
+    {
+        prefs->RememberToolVisibility(M->FClassID, M->IsVisible() != FALSE);
+        EPrefs->Save();
+    }
+    UI->RedrawScene();
     return TRUE;
 }
 

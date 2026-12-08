@@ -50,6 +50,7 @@ private:
 		eSaveAtEnd = (1 << 0),
 		eReadOnly = (1 << 1),
 		eOverrideNames = (1 << 2),
+		eAllowMultiline = (1 << 3),
 	};
 	Flags8 m_flags;
 	string_path m_file_name;
@@ -69,6 +70,7 @@ public:
 			 ,
 			 allow_include_func_t allow_include_func = NULL
 #endif
+             , bool allow_multiline = false
 	);
 
 	CInifile(LPCSTR szFileName,
@@ -80,6 +82,7 @@ public:
 			 ,
 			 allow_include_func_t allow_include_func = NULL
 #endif
+             , bool allow_multiline = false
 	);
 
 	virtual ~CInifile();

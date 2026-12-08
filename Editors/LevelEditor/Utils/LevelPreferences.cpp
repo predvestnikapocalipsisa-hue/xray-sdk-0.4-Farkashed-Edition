@@ -18,6 +18,13 @@ void CLevelPreferences::Load(CInifile *I)
     for (; _I != _E; _I++)
         if (_I->second && (_I->first != OBJCLASS_DUMMY))
             _I->second->m_EditFlags.flags = R_U32_SAFE("targets", _I->second->ClassName(), _I->second->m_EditFlags.flags);
+    // Migrate existing per-tool settings, then prefer the last visibility choices.
+    m_ToolVisibility = u32(-1);
+    for (auto it = Scene->FirstTool(); it != Scene->LastTool(); ++it)
+        if (it->second && it->first != OBJCLASS_DUMMY)
+            RememberToolVisibility(it->first, it->second->IsVisible() != FALSE);
+    m_ToolVisibility = R_U32_SAFE("targets", "visibility", m_ToolVisibility);
+    ApplyToolVisibility(Scene);
 }
 
 void CLevelPreferences::Save(CInifile *I)
@@ -27,11 +34,32 @@ void CLevelPreferences::Save(CInifile *I)
     I->w_bool("windows", "properties", OpenProperties);
     I->w_u32("windows", "layout", LayoutVersion);
     Gizmo.Save(I);
+    I->w_u32("targets", "visibility", m_ToolVisibility);
     SceneToolsMapPairIt _I = Scene->FirstTool();
     SceneToolsMapPairIt _E = Scene->LastTool();
     for (; _I != _E; _I++)
         if (_I->second && (_I->first != OBJCLASS_DUMMY))
             I->w_u32("targets", _I->second->ClassName(), _I->second->m_EditFlags.get());
+}
+
+void CLevelPreferences::RememberToolVisibility(u32 cls, bool visible)
+{
+    if (cls >= OBJCLASS_COUNT) return;
+    const u32 bit = 1u << cls;
+    if (visible) m_ToolVisibility |= bit;
+    else m_ToolVisibility &= ~bit;
+}
+
+void CLevelPreferences::ApplyToolVisibility(EScene* scene) const
+{
+    if (!scene) return;
+    for (auto it = scene->FirstTool(); it != scene->LastTool(); ++it)
+        if (it->second && it->first < OBJCLASS_COUNT)
+        {
+            const bool visible = (m_ToolVisibility & (1u << it->first)) != 0;
+            it->second->m_EditFlags.set(ESceneToolBase::flVisible, visible);
+            it->second->m_Appear = visible ? 1.f : 0.f;
+        }
 }
 
 void CLevelPreferences::OnEnabledChange(PropValue *prop)

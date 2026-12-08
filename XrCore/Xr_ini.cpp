@@ -119,10 +119,12 @@ CInifile::CInifile(IReader *F, LPCSTR path
 				   ,
 				   allow_include_func_t allow_include_func
 #endif
+                   , bool allow_multiline
 )
 {
 	m_file_name[0] = 0;
 	m_flags.zero();
+	m_flags.set(eAllowMultiline, allow_multiline || !Core.SocSdk);
 	m_flags.set(eSaveAtEnd, FALSE);
 	m_flags.set(eReadOnly, TRUE);
 	m_flags.set(eOverrideNames, FALSE);
@@ -143,6 +145,7 @@ CInifile::CInifile(LPCSTR szFileName,
 				   ,
 				   allow_include_func_t allow_include_func
 #endif
+                   , bool allow_multiline
 )
 
 {
@@ -151,6 +154,7 @@ CInifile::CInifile(LPCSTR szFileName,
 
 	m_file_name[0] = 0;
 	m_flags.zero();
+	m_flags.set(eAllowMultiline, allow_multiline || !Core.SocSdk);
 	if (szFileName)
 		xr_strcpy(m_file_name, sizeof(m_file_name), szFileName);
 
@@ -269,7 +273,7 @@ void CInifile::Load(IReader *F, LPCSTR path
 			if (q1 && q1 < comm)
 			{
 				LPCSTR q2 = strchr(++q1, quot);
-				if (q2 && q2 > comm)
+				if ((q2 && q2 > comm) || (!q2 && m_flags.is(eAllowMultiline)))
 					in_quot = true;
 			}
 
@@ -371,7 +375,7 @@ void CInifile::Load(IReader *F, LPCSTR path
 					*t = 0;
 					_Trim(name);
 
-					if (Core.SocSdk)					
+					if (!m_flags.is(eAllowMultiline))					
 						_parse(str2, ++t);					
 					else
 					{
@@ -384,6 +388,7 @@ void CInifile::Load(IReader *F, LPCSTR path
 							{
 								xr_strcat(value_raw, sizeof(value_raw), "\r\n");
 								string4096 str_add_raw;
+								R_ASSERT2(!F->eof(), "Unterminated multiline LTX value");
 								F->r_string(str_add_raw, sizeof(str_add_raw));
 								R_ASSERT2(
 									xr_strlen(value_raw) + xr_strlen(str_add_raw) < sizeof(value_raw),

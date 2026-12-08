@@ -26,6 +26,8 @@ void EScene::CreateSceneTools()
     RegisterSceneTools(xr_new<ESceneAIMapTool>());     //+
     RegisterSceneTools(xr_new<ESceneWallmarkTool>());  //+
     RegisterSceneTools(xr_new<ESceneFogVolumeTool>()); //+
+    if (auto* prefs = dynamic_cast<CLevelPreferences*>(EPrefs))
+        prefs->ApplyToolVisibility(this);
 }
 
 void EScene::DestroySceneTools()

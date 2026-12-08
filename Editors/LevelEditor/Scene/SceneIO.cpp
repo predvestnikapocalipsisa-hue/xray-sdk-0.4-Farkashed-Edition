@@ -260,7 +260,7 @@ BOOL EScene::LoadLevelPartLTX(ESceneToolBase* M, LPCSTR mn)
 
         M->m_EditFlags.set(ESceneToolBase::flReadonly, FALSE);
 
-        CInifile ini(map_name);
+        CInifile ini(map_name, TRUE, TRUE, FALSE, 0, nullptr, true);
 
         // check level part GUID
         xrGUID guid;
@@ -913,7 +913,7 @@ bool EScene::LoadLTX(LPCSTR map_name, bool bUndo)
         T.Start();
 
         // lock main level
-        CInifile ini(full_name.c_str());
+        CInifile ini(full_name.c_str(), TRUE, TRUE, FALSE, 0, nullptr, true);
         version = ini.r_u32("version", "value");
 
         if (version != CURRENT_FILE_VERSION)

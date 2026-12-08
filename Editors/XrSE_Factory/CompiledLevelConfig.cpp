@@ -120,7 +120,7 @@ public:
     std::unique_ptr<CInifile> Read()
     {
         IReader reader(text.data(), static_cast<int>(text.size()));
-        return std::make_unique<CInifile>(&reader);
+        return std::make_unique<CInifile>(&reader, nullptr, nullptr, true);
     }
 };
 
