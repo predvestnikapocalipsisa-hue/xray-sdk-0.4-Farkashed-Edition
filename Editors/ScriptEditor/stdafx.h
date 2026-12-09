@@ -5,3 +5,4 @@
 #include "..\XrECore\Editor\ui_main.h"
 #include "..\XrECore\Editor\EditorPreferences.h"
 #include "..\XrECore\Editor\ELog.h"
+#include "..\XrECore\Editor\EditorFileDialog.h"

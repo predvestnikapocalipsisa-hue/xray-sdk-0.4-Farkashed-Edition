@@ -360,7 +360,7 @@ void CSceneObject::OnTextureExplorerClick(ButtonValue* B, bool& bDataModified, b
 
     ofn.Flags = OFN_PATHMUSTEXIST | OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR;
 
-    if (GetOpenFileNameA(&ofn))
+    if (EditorFiles::Open(ofn))
     {
         string_path relative_path = "";
         const char* textures_root = strstr(szFile, "textures\\");

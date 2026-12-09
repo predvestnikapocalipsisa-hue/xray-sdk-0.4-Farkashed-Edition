@@ -30,3 +30,11 @@ private:
 	void DrawWorkspace();
 };
 extern UIMainForm *MainForm;
+
+namespace GamedataHotReload
+{
+    bool Enabled();
+    void SetEnabled(bool enabled);
+    void Request();
+    LPCSTR Status();
+}

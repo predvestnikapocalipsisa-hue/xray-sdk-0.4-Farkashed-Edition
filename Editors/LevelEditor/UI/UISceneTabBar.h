@@ -34,6 +34,9 @@ public:
     // Apply tab actions between frames, before drawing any scene panels.
     static void Update();
     static void RequestClose(int idx);
+    // Closes the tabs one by one between frames; a cancelled prompt stops the rest.
+    static void RequestCloseMany(const xr_vector<unsigned>& ids);
+    static void RequestNew();
     static float Draw(const ImVec2& min, const ImVec2& max);
     static xr_string NameFromPath(const char* path);
 private:
@@ -43,4 +46,5 @@ private:
     static unsigned s_closeTabId;
     static void RememberActive();
     static void SwitchToTab(int idx);
+    static void MoveTab(int from, int to);
 };

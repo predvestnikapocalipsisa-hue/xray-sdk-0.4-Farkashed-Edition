@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include <stdexcept>
 #pragma hdrstop
 
 #include "fs_internal.h"
@@ -222,6 +223,48 @@ IC BOOL is_empty_line_now(IReader *F)
 	return (*a0 == 13) && (*a1 == 10) && (*a2 == 13) && (*a3 == 10);
 };
 
+namespace
+{
+thread_local bool strictIniLoad = false;
+thread_local unsigned iniLoadDepth = 0;
+}
+
+void CInifile::LoadError(const xr_string& message) const
+{
+    if (!strictIniLoad) Debug.fatal(DEBUG_INFO, "%s", message.c_str());
+    throw std::runtime_error(message.c_str());
+}
+
+CInifile* CInifile::TryLoad(LPCSTR filename, xr_string& error)
+{
+    error.clear();
+    CInifile* result = xr_new<CInifile>(filename, TRUE, FALSE, FALSE);
+    struct StrictModeGuard
+    {
+        bool previous = strictIniLoad;
+        StrictModeGuard() { strictIniLoad = true; }
+        ~StrictModeGuard() { strictIniLoad = previous; }
+    } strictMode;
+    IReader* reader = FS.r_open(filename);
+    try
+    {
+        if (!reader) throw std::runtime_error("Cannot open configuration file");
+        string_path path, folder;
+        _splitpath(filename, path, folder, 0, 0);
+        xr_strcat(path, sizeof(path), folder);
+        result->Load(reader, path);
+        FS.r_close(reader);
+        return result;
+    }
+    catch (const std::exception& e)
+    {
+        error = e.what();
+        if (reader) FS.r_close(reader);
+        xr_delete(result);
+        return nullptr;
+    }
+}
+
 void CInifile::Load(IReader *F, LPCSTR path
 #if 1
 					,
@@ -230,6 +273,13 @@ void CInifile::Load(IReader *F, LPCSTR path
 )
 {
 	R_ASSERT(F);
+    struct DepthGuard
+    {
+        unsigned& value;
+        explicit DepthGuard(unsigned& depth) : value(depth) { ++value; }
+        ~DepthGuard() { --value; }
+    } depth(iniLoadDepth);
+    if (strictIniLoad && iniLoadDepth > 128) LoadError("LTX include cycle or nesting exceeds 128 files");
 	Sect *Current = 0;
 	string4096 str;
 	string4096 str2;
@@ -237,20 +287,33 @@ void CInifile::Load(IReader *F, LPCSTR path
 	BOOL bInsideSTR = FALSE;
 
 	bool stored = false;
+    struct PendingSectionGuard
+    {
+        Sect*& current;
+        bool& stored;
+        ~PendingSectionGuard() { if (current && !stored) xr_delete(current); }
+    } pendingSection{Current, stored};
 	auto store_current = [&]()
 	{
 		if (!Current || stored)
 			return;
 		RootIt I = std::lower_bound(DATA.begin(), DATA.end(), *Current->Name, sect_pred);
 		if ((I != DATA.end()) && ((*I)->Name == Current->Name))
-			Debug.fatal(DEBUG_INFO, "Duplicate section '%s' found.", *Current->Name);
+			LoadError(xr_string("Duplicate section: ") + *Current->Name);
 		DATA.insert(I, Current);
 		stored = true;
 	};
 
 	while (!F->eof())
 	{
-		F->r_string(str, sizeof(str));
+        if (strictIniLoad)
+        {
+            xr_string line;
+            F->r_string(line);
+            if (line.size() >= sizeof(str)) LoadError("LTX line exceeds 4095 bytes");
+            xr_strcpy(str, sizeof(str), line.c_str());
+        }
+        else F->r_string(str, sizeof(str));
 		_Trim(str);
 		LPSTR comm = strchr(str, ';');
 		LPSTR comm_1 = strchr(str, '/');
@@ -290,6 +353,16 @@ void CInifile::Load(IReader *F, LPCSTR path
 		{
 			string_path inc_name;
 			R_ASSERT(path && path[0]);
+            if (strictIniLoad && (!strchr(str, '"') || !strchr(strchr(str, '"') + 1, '"')))
+                LoadError(xr_string("Malformed include: ") + str);
+            if (strictIniLoad)
+            {
+                const char* begin = strchr(str, '"') + 1;
+                const char* end = strchr(begin, '"');
+                if (end == begin || size_t(end - begin) >= sizeof(inc_name) ||
+                    xr_strlen(path) + size_t(end - begin) >= sizeof(string_path))
+                    LoadError("Empty or oversized LTX include path");
+            }
 			if (_GetItem(str, 1, inc_name, '"'))
 			{
 				string_path fn, inc_path, folder;
@@ -303,24 +376,22 @@ void CInifile::Load(IReader *F, LPCSTR path
 					// the included file may inherit from the section preceding #include
 					store_current();
 					IReader *I = FS.r_open(fn);
+                    if (!I && strictIniLoad) LoadError(xr_string("Missing include: ") + fn);
                     if (!I && Core.DebugMode)
                     {
                         Msg("! [SDK DEBUG] Missing INI include: %s", fn);
                         continue;
                     }
 					R_ASSERT3(I, "Can't find include file:", inc_name);
-					Load(I, inc_path
-#if 1
-						 ,
-						 allow_include_func
-#endif
-					);
+                    try { Load(I, inc_path, allow_include_func); }
+                    catch (...) { FS.r_close(I); throw; }
 					FS.r_close(I);
 				}
 			}
 		}
 		else if (str[0] && (str[0] == '[')) // new section ?
 		{
+            if (strictIniLoad && !strchr(str, ']')) LoadError(xr_string("Malformed section: ") + str);
             if (Core.DebugMode && !strchr(str, ']'))
             {
                 Msg("! [SDK DEBUG] Skipping malformed INI section: %s", str);
@@ -338,6 +409,18 @@ void CInifile::Load(IReader *F, LPCSTR path
 			{
 				VERIFY2(m_flags.test(eReadOnly), "Allow for readonly mode only.");
 				inherited_names += 2;
+                if (strictIniLoad)
+                {
+                    const char* begin = inherited_names;
+                    do
+                    {
+                        const char* end = strchr(begin, ',');
+                        const size_t length = end ? size_t(end - begin) : xr_strlen(begin);
+                        if (length >= sizeof(string512)) LoadError("LTX parent section name exceeds 511 bytes");
+                        if (!end) break;
+                        begin = end + 1;
+                    } while (true);
+                }
 				u32 cnt = _GetItemCount(inherited_names);
 				u32 total_count = 0;
 				u32 k = 0;
@@ -345,6 +428,7 @@ void CInifile::Load(IReader *F, LPCSTR path
 				{
 					string512 tmp;
 					_GetItem(inherited_names, k, tmp);
+                    if (strictIniLoad && !section_exist(tmp)) LoadError(xr_string("Missing parent section: ") + tmp);
 					Sect &inherited_section = r_section(tmp);
 					total_count += inherited_section.Data.size();
 				}
@@ -386,10 +470,19 @@ void CInifile::Load(IReader *F, LPCSTR path
 						{
 							while (bInsideSTR)
 							{
+                                if (strictIniLoad && xr_strlen(value_raw) + 2 >= sizeof(value_raw)) LoadError("Multiline LTX value exceeds 4095 bytes");
 								xr_strcat(value_raw, sizeof(value_raw), "\r\n");
 								string4096 str_add_raw;
+                                if (strictIniLoad && F->eof()) LoadError("Unterminated multiline LTX value");
 								R_ASSERT2(!F->eof(), "Unterminated multiline LTX value");
-								F->r_string(str_add_raw, sizeof(str_add_raw));
+                                if (strictIniLoad)
+                                {
+                                    xr_string line;
+                                    F->r_string(line);
+                                    if (xr_strlen(value_raw) + line.size() >= sizeof(value_raw)) LoadError("Multiline LTX value exceeds 4095 bytes");
+                                    xr_strcpy(str_add_raw, sizeof(str_add_raw), line.c_str());
+                                }
+                                else F->r_string(str_add_raw, sizeof(str_add_raw));
 								R_ASSERT2(
 									xr_strlen(value_raw) + xr_strlen(str_add_raw) < sizeof(value_raw),
 									make_string(
@@ -401,7 +494,10 @@ void CInifile::Load(IReader *F, LPCSTR path
 								if (bInsideSTR)
 								{
 									if (is_empty_line_now(F))
-										xr_strcat(value_raw, sizeof(value_raw), "\r\n");
+                                        {
+                                            if (strictIniLoad && xr_strlen(value_raw) + 2 >= sizeof(value_raw)) LoadError("Multiline LTX value exceeds 4095 bytes");
+                                            xr_strcat(value_raw, sizeof(value_raw), "\r\n");
+                                        }
 								}
 							}
 						}

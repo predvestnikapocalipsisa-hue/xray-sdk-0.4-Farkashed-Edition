@@ -7,12 +7,21 @@
 
 #define BACKUP_FILE_LEVEL 5
 
+// The editor replaces the Windows file dialogs with its own. The buffer holds the initial name and
+// receives the answer: a path, or for several files "path1,path2" (as GetOpenName gives them).
+// patterns: the extensions of the FS path ("*.dds;*.tga"), nullptr for all files; filterIndex as start_flt_ext.
+typedef bool (*FileDialogHook)(bool save, bool multiple, LPCSTR initialDir, LPCSTR caption, LPCSTR patterns,
+	int filterIndex, LPSTR buffer, int bufferSize);
+
 class XRCORE_API EFS_Utils
 {
 protected:
 	bool GetOpenNameInternal(HWND hWnd, LPCSTR initial, LPSTR buffer, int sz_buf, bool bMulti = false, LPCSTR offset = 0, int start_flt_ext = -1);
 
 public:
+	// nullptr gives the Windows dialogs back
+	static void SetFileDialogHook(FileDialogHook hook);
+
 	EFS_Utils();
 	virtual ~EFS_Utils();
 	void _initialize() {}

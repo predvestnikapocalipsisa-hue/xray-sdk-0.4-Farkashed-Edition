@@ -4,6 +4,7 @@
 #include "ui_main.h"
 #include "UI_MainCommand.h"
 #include "device.h"
+#include "EditorFileDialog.h"
 #include "../../XrEUI/imgui.h"
 #include <commdlg.h>
 #include <shellapi.h>
@@ -122,7 +123,7 @@ namespace SDKScript
             dialog.hwndOwner = EDevice.m_hWnd; dialog.lpstrFile = file; dialog.nMaxFile = 32768;
             dialog.lpstrFilter = install ? L"Add-ons (*.xpy;*.zip)\0*.xpy;*.zip\0\0" : L"Python scripts (*.xpy)\0*.xpy\0\0";
             dialog.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
-            if (!GetOpenFileNameW(&dialog)) return {};
+            if (!EditorFiles::Open(dialog)) return {};
             const int count = WideCharToMultiByte(CP_UTF8,0,file,-1,nullptr,0,nullptr,nullptr);
             std::string result(size_t(count),0); WideCharToMultiByte(CP_UTF8,0,file,-1,&result[0],count,nullptr,nullptr);
             result.pop_back(); return result;

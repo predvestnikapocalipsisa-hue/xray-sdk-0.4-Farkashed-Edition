@@ -990,7 +990,7 @@ void ESceneWallmarkTool::OnTextureExplorerClick(ButtonValue *, bool &data_modifi
     dialog.lpstrInitialDir = textures_path;
     dialog.Flags = OFN_PATHMUSTEXIST | OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR;
 
-    if (GetOpenFileNameA(&dialog))
+    if (EditorFiles::Open(dialog))
     {
         size_t root_length = strlen(textures_path);
         while (root_length && (textures_path[root_length - 1] == '\\' || textures_path[root_length - 1] == '/'))

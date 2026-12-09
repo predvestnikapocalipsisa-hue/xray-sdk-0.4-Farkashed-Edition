@@ -19,7 +19,12 @@ namespace XrSE_Factory
 	FACTORY_API BOOL read_compiled_entity(ISE_Abstract* entity, NET_Packet& packet);
 	FACTORY_API void write_compiled_entity(ISE_Abstract* entity, NET_Packet& packet);
 	FACTORY_API void destroy_entity(ISE_Abstract *&);
-	FACTORY_API void initialize();
+    enum GamedataResource : unsigned { Settings = 1, Scripts = 2, Profiles = 4 };
+    // Returns the applied bits. Lua/profile updates remain queued while entities are alive.
+    FACTORY_API unsigned ReloadGamedata(unsigned resources);
+    FACTORY_API LPCSTR GamedataReloadStatus();
+    FACTORY_API bool GamedataReloadDeferred();
+    FACTORY_API void initialize();
 	FACTORY_API void destroy();
 	FACTORY_API void SelectCompiledLevelConfig(const wchar_t* directory);
 	FACTORY_API void RememberCompiledLevelConfig();

@@ -162,6 +162,7 @@ void UISpawnTool::MultiSelByRefObject(bool clear_prev)
 
 void UISpawnTool::RefreshList()
 {
+    m_Current = nullptr;
     ListItemsVec items;
     LHelper().CreateItem(items, RPOINT_CHOOSE_NAME, 0, 0, RPOINT_CHOOSE_NAME);
     LHelper().CreateItem(items, ENVMOD_CHOOSE_NAME, 0, 0, ENVMOD_CHOOSE_NAME);

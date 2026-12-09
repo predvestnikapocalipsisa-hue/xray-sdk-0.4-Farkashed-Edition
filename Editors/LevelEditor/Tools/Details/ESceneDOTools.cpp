@@ -689,7 +689,7 @@ void EDetailManager::OnBaseTextureCuttonClick(ButtonValue* B, bool& bModif, bool
 
     ofn.Flags = OFN_PATHMUSTEXIST | OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR;
 
-    if (GetOpenFileName(&ofn))
+    if (EditorFiles::Open(ofn))
     {
         string_path relative_path = "";
 

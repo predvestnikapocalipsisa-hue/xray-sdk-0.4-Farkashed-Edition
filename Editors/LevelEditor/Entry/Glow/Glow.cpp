@@ -178,7 +178,7 @@ void CGlow::OnTextureExplorerClick(ButtonValue* B, bool& bDataModified, bool& bS
     ofn.lpstrInitialDir = initial_dir;
     ofn.Flags = OFN_PATHMUSTEXIST | OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR;
 
-    if (GetOpenFileNameA(&ofn))
+    if (EditorFiles::Open(ofn))
     {
         string_path relative_path = "";
         const char* textures_root = strstr(szFile, "textures\\");

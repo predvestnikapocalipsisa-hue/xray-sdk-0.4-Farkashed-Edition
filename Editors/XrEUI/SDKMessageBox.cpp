@@ -10,6 +10,8 @@
 #include "SDKBackdrop.h"
 #include "SDKLoading.h"
 #include "ModernUI.h"
+#include "SDKSettingsUI.h"
+#include "SDKFileDialog.h"
 #include <dwmapi.h>
 #pragma comment(lib, "dwmapi.lib")
 #include "imgui_impl_dx9.h"
@@ -655,59 +657,72 @@ void SDKDialogs::SetSoundSettings(bool enabled, const char* customPath)
 bool SDKDialogs::DrawSoundSettings()
 {
     bool changed = false;
-    if (ImGui::Checkbox("Enable message box sound", &soundEnabled))
+    const float dpi = SettingsUI::Dpi();
+    SettingsUI::BeginCard("message_sound", "Message boxes", "Sound", "A short sound when a message box appears");
+    SettingsUI::Row("Play a sound", "Errors, warnings and questions each have their own", SettingsUI::SwitchWidth());
+    if (SettingsUI::Switch("##sound_enabled", &soundEnabled))
     {
         soundPreview.reset();
         changed = true;
     }
+    SettingsUI::RowEnd();
+    ImGui::BeginDisabled(!soundEnabled);
+    SettingsUI::Row("Volume");
     float percent = soundVolume * 100.f;
-    if (ImGui::SliderFloat("Volume", &percent, 0.f, 100.f, "%.0f%%"))
+    if (ImGui::SliderFloat("##sound_volume", &percent, 0.f, 100.f, "%.0f%%"))
     {
         SetSoundVolume(percent / 100.f);
         changed = true;
     }
-    ImGui::TextUnformatted(customSoundPath.empty() ? "Sound: Default" : "Sound: Custom");
-    if (!customSoundPath.empty())
+    SettingsUI::RowEnd();
+    ImGui::EndDisabled();
+    SettingsUI::EndCard();
+
+    SettingsUI::BeginCard("sound_file", "Sound file", "Image",
+        customSoundPath.empty() ? "The sounds of the SDK are used" : "One file for every message box");
+    SettingsUI::Row(customSoundPath.empty() ? "Default sounds" : "Custom sound",
+        customSoundPath.empty() ? "WAV or MP3 of your own can replace them" : customSoundPath.c_str(), 250.f * dpi);
+    if (ImGui::Button("Choose...", ImVec2(120.f * dpi, 0)))
     {
-        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 350.f);
-        ImGui::TextUnformatted(customSoundPath.c_str());
-        ImGui::PopTextWrapPos();
-    }
-    if (ImGui::Button("Choose audio file..."))
-    {
-        wchar_t filename[32768]{};
-        OPENFILENAMEW dialog{sizeof(dialog)};
-        dialog.hwndOwner = editorOwner;
-        dialog.lpstrFilter = L"Audio files (*.wav;*.mp3)\0*.wav;*.mp3\0All files\0*.*\0\0";
-        dialog.lpstrFile = filename;
-        dialog.nMaxFile = DWORD(sizeof(filename)/sizeof(filename[0]));
-        dialog.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR | OFN_EXPLORER;
-        if (GetOpenFileNameW(&dialog))
+        static const SDKFiles::Filter filters[] = { { L"Audio files", L"*.wav;*.mp3" }, { L"All files", L"*.*" } };
+        SDKFiles::Options options;
+        options.owner = editorOwner;
+        options.title = L"Choose a sound";
+        options.filters = filters;
+        options.filterCount = 2;
+        const std::wstring current = WideUTF8(customSoundPath);
+        if (!current.empty()) options.fileName = current.c_str();
+        const std::vector<std::wstring> chosen = SDKFiles::Pick(options);
+        if (!chosen.empty())
         {
             soundPreview.reset();
             Sound candidate;
-            const auto chosen = UTF8(filename);
-            if (chosen.size() >= 4000)
+            const auto path = UTF8(chosen.front().c_str());
+            if (path.size() >= 4000)
                 soundSettingsError = "The selected path is too long to save. Choose a file with a shorter path.";
-            else if (candidate.Open(filename))
+            else if (candidate.Open(chosen.front().c_str()))
             {
-                customSoundPath = chosen;
+                customSoundPath = path;
                 soundSettingsError.clear();
                 changed = true;
             }
             else soundSettingsError = "Cannot open this audio file. Choose a playable WAV or MP3 file.";
         }
-        else if (CommDlgExtendedError()) soundSettingsError = "Cannot open the audio file picker.";
     }
-    if (ImGui::Button("Use default sound"))
+    ImGui::SameLine();
+    ImGui::BeginDisabled(customSoundPath.empty());
+    if (ImGui::Button("Default", ImVec2(SettingsUI::Rest(), 0)))
     {
         soundPreview.reset();
         customSoundPath.clear();
         soundSettingsError.clear();
         changed = true;
     }
+    ImGui::EndDisabled();
+    SettingsUI::RowEnd();
+    SettingsUI::Row("Preview", "Play the sound at the chosen volume", 250.f * dpi);
     ImGui::BeginDisabled(!soundEnabled);
-    if (ImGui::Button("Test sound"))
+    if (SettingsUI::PrimaryButton("Play", ImVec2(120.f * dpi, 0)))
     {
         soundPreview.reset(new Sound);
         soundPreview->Prepare();
@@ -715,13 +730,14 @@ bool SDKDialogs::DrawSoundSettings()
         else { soundSettingsError.clear(); soundPreview->Play(); }
     }
     ImGui::EndDisabled();
-    if (ImGui::Button("Stop preview")) soundPreview.reset();
-    if (!soundSettingsError.empty())
-    {
-        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 350.f);
-        ImGui::TextUnformatted(soundSettingsError.c_str());
-        ImGui::PopTextWrapPos();
-    }
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!soundPreview);
+    if (ImGui::Button("Stop", ImVec2(SettingsUI::Rest(), 0))) soundPreview.reset();
+    ImGui::EndDisabled();
+    SettingsUI::RowEnd();
+    if (!soundSettingsError.empty()) SettingsUI::Note(soundSettingsError.c_str(), true);
+    else SettingsUI::Note("Sound settings are saved automatically.");
+    SettingsUI::EndCard();
     return changed;
 }
 

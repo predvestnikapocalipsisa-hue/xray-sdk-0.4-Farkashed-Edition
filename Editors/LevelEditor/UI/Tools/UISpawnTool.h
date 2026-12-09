@@ -3,6 +3,7 @@ class UISpawnTool : public UIToolCustom
 {
 public:
 	UISpawnTool();
+	void RefreshList();
 	virtual ~UISpawnTool();
 	virtual void Draw();
 	void SelByRefObject(bool flag);
@@ -27,7 +28,7 @@ public:
 	IC void  SetAutoShapeSize(float val)   { m_AutoShapeSize = val; }
 
 private:
-	void RefreshList();
+
 	void OnItemFocused(ListItem *item);
 	const char *m_Current;
 	UIItemListForm *m_SpawnList;

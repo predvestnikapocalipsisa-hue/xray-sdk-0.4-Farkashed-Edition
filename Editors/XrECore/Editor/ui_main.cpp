@@ -2,6 +2,7 @@
 
 #include "stdafx.h"
 #pragma hdrstop
+#include "EditorFileDialog.h"
 #include <mmsystem.h>
 
 #include "xr_input.h"
@@ -752,6 +753,7 @@ bool TUI::OnCreate()
     // Creation
     ETOOLS::ray_options(CDB::OPT_ONLYNEAREST | CDB::OPT_CULL);
 
+    EditorFiles::Install();
     pInput = xr_new<CInput>(FALSE, mouse_device_key);
     UI->IR_Capture();
 
@@ -791,6 +793,7 @@ bool TUI::OnCreate()
 
 void TUI::OnDestroy()
 {
+    EditorFiles::Uninstall();
     RT.destroy();
     ZB.destroy();
     ViewportEffects.DestroyDevice();

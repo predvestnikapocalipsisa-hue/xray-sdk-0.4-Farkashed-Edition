@@ -42,6 +42,8 @@ public:
 #endif
 	static CInifile *Create(LPCSTR szFileName, BOOL ReadOnly = TRUE);
 	static void Destroy(CInifile *);
+	// Transactional editor reload: reports malformed input without invoking the fatal-error UI.
+	static CInifile* TryLoad(LPCSTR filename, xr_string& error);
 	static IC BOOL IsBOOL(LPCSTR B) { return (xr_strcmp(B, "on") == 0 || xr_strcmp(B, "yes") == 0 || xr_strcmp(B, "true") == 0 || xr_strcmp(B, "1") == 0); }
 
 private:
@@ -55,6 +57,7 @@ private:
 	Flags8 m_flags;
 	string_path m_file_name;
 	Root DATA;
+	void LoadError(const xr_string& message) const;
     mutable Sect debugEmptySection;
 
 	void Load(IReader *F, LPCSTR path

@@ -178,6 +178,7 @@
     <ClCompile Include="Editor\EditorMarkers.cpp" />
     <ClCompile Include="Editor\ObjectPreview.cpp" />
     <ClCompile Include="Editor\Workspace.cpp" />
+    <ClCompile Include="Editor\EditorFileDialog.cpp" />
     <ClCompile Include="Editor\UI_Camera.cpp" />
     <ClCompile Include="Editor\ui_main.cpp" />
     <ClCompile Include="Editor\UI_MainCommand.cpp" />
@@ -303,6 +304,7 @@
     <ClInclude Include="Editor\EditorMarkers.h" />
     <ClInclude Include="Editor\ObjectPreview.h" />
     <ClInclude Include="Editor\Workspace.h" />
+    <ClInclude Include="Editor\EditorFileDialog.h" />
     <ClInclude Include="Editor\UI_Camera.h" />
     <ClInclude Include="Editor\ui_main.h" />
     <ClInclude Include="Editor\UI_MainCommand.h" />

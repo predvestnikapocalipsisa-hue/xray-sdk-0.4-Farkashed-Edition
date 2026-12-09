@@ -39,6 +39,7 @@ public:
     IC LPCSTR ClassDesc() { return "Spawn"; }
     IC int RenderPriority() { return 1; }
 
+    void ReloadSettings();
     void FillProp(LPCSTR pref, PropItemVec &items);
 
     virtual void Clear(bool bSpecific = false)

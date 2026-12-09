@@ -9,6 +9,7 @@
 #include "../XrECore/Editor/render.h"
 #include "../XrECore/Editor/UIRenderForm.h"
 #include "../XrECore/Editor/ELog.h"
+#include "../XrECore/Editor/EditorFileDialog.h"
 #include "../XrECore/Editor/tlsprite.h"
 #include "../XrECore/Editor/EditObject.h"
 #include "../XrECore/Editor/EditMesh.h"

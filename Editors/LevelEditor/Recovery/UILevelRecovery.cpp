@@ -98,28 +98,7 @@ std::string FolderPathUtf8(const std::wstring& path)
 
 std::wstring PickLevelFolder()
 {
-    IFileOpenDialog* dialog = nullptr;
-    if (FAILED(CoCreateInstance(__uuidof(FileOpenDialog), nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog))))
-        throw std::runtime_error("Could not open the level folder picker");
-    dialog->SetOptions(FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST);
-    dialog->SetTitle(L"Select the folder containing level and level.geom");
-    std::wstring path;
-    if (SUCCEEDED(dialog->Show(EDevice.m_hWnd)))
-    {
-        IShellItem* item = nullptr;
-        if (SUCCEEDED(dialog->GetResult(&item)))
-        {
-            PWSTR value = nullptr;
-            if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &value)))
-            {
-                path = value;
-                CoTaskMemFree(value);
-            }
-            item->Release();
-        }
-    }
-    dialog->Release();
-    return path;
+    return EditorFiles::PickFolder(L"Select the folder containing level and level.geom", nullptr, EDevice.m_hWnd);
 }
 
 struct DeferredBuffers

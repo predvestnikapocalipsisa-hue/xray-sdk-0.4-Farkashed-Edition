@@ -93,6 +93,7 @@ void UICommandPalette::Collect()
 	add("Object library", "Editors", "cls_object", []() { ExecCommand(COMMAND_LIBRARY_EDITOR); });
 	add("Light animation editor", "Editors", "cls_light", []() { ExecCommand(COMMAND_LIGHTANIM_EDITOR); });
 	add("Minimap editor", "Editors", "Image", []() { ExecCommand(COMMAND_MINIMAP_EDITOR); });
+	add("Reload gamedata", "Editors", "Refresh", []() { GamedataHotReload::Request(); });
 	add("Reload objects", "Editors", "Refresh", []() { ExecCommand(COMMAND_RELOAD_OBJECTS); });
 	add("Reload textures", "Editors", "Refresh", []() { ExecCommand(COMMAND_RELOAD_TEXTURES); });
 	add("Synchronize textures", "Editors", "Refresh", []() { ExecCommand(COMMAND_REFRESH_TEXTURES); });

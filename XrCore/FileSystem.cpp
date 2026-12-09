@@ -125,6 +125,9 @@ UINT_PTR CALLBACK OFNHookProcOldStyle(HWND, UINT, WPARAM, LPARAM)
     return 0;
 }
 
+static FileDialogHook g_FileDialogHook = nullptr;
+void EFS_Utils::SetFileDialogHook(FileDialogHook hook) { g_FileDialogHook = hook; }
+
 bool EFS_Utils::GetOpenNameInternal(HWND hWnd, LPCSTR initial, LPSTR buffer, int sz_buf, bool bMulti, LPCSTR offset, int start_flt_ext)
 {
     VERIFY(buffer && (sz_buf > 0));
@@ -149,6 +152,14 @@ bool EFS_Utils::GetOpenNameInternal(HWND hWnd, LPCSTR initial, LPSTR buffer, int
                 xr_strcpy(buffer, sz_buf, bb);
             }
         }
+    }
+    if (g_FileDialogHook)
+    {
+        string512 start;
+        xr_strcpy(start, (offset && offset[0]) ? offset : P.m_Path);
+        const bool chosen = g_FileDialogHook(false, bMulti, start, P.m_FilterCaption, P.m_DefExt, start_flt_ext, buffer, sz_buf);
+        if (chosen) strlwr(buffer);
+        return chosen;
     }
     ofn.lStructSize = sizeof(OPENFILENAME);
     ofn.hwndOwner = hWnd;
@@ -249,6 +260,14 @@ bool EFS_Utils::GetSaveName(LPCSTR initial, string_path &buffer, LPCSTR offset, 
             if (0 == dr[0])
                 P._update(buffer, buffer);
         }
+    }
+    if (g_FileDialogHook)
+    {
+        string512 start;
+        xr_strcpy(start, (offset && offset[0]) ? offset : P.m_Path);
+        const bool chosen = g_FileDialogHook(true, false, start, P.m_FilterCaption, P.m_DefExt, start_flt_ext, buffer, sizeof(buffer));
+        if (chosen) strlwr(buffer);
+        return chosen;
     }
     ofn.hwndOwner = GetForegroundWindow();
     ofn.lpstrDefExt = def_ext;

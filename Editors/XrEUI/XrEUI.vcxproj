@@ -43,6 +43,9 @@
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="SDKMessageBox.cpp" />
+    <ClCompile Include="SDKFileDialog.cpp">
+      <LanguageStandard>stdcpp17</LanguageStandard>
+    </ClCompile>
     <ClCompile Include="SDKLocalization.cpp" />
     <ClCompile Include="SDKLoading.cpp" />
   </ItemGroup>
@@ -64,6 +67,8 @@
     <ClInclude Include="stdafx.h" />
     <ClInclude Include="XrUI.h" />
     <ClInclude Include="ModernUI.h" />
+    <ClInclude Include="SDKFileDialog.h" />
+    <ClInclude Include="SDKSettingsUI.h" />
     <ClInclude Include="MediaPlayer.h" />
     <ClInclude Include="XrUIManager.h" />
     <ClInclude Include="SDKMessageBox.h" />

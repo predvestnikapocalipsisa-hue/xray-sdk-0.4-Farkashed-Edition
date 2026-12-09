@@ -306,7 +306,7 @@ void PS::CPEDef::OnTextureExplorerClick(ButtonValue* B, bool& bDataModified, boo
     ofn.lpstrInitialDir = NULL;
     ofn.Flags = OFN_PATHMUSTEXIST | OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR;
 
-    if (GetOpenFileNameA(&ofn)) // Используем 'A' версию функции
+    if (EditorFiles::Open(ofn)) // Используем 'A' версию функции
     {
         string_path relative_path = "";
 

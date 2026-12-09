@@ -1,9 +1,11 @@
 #pragma once
 #include "imgui.h"
 #include "XrUIManager.h"
+#include "SDKSettingsUI.h"
 #include "../../Launcher/DiscordSettings.h"
 #include <algorithm>
 #include <cstring>
+#include <cstdio>
 
 namespace FarkashedDiscord
 {
@@ -15,21 +17,34 @@ namespace FarkashedDiscord
         if (ImGui::InputTextWithHint(label, hint, buffer, capacity)) value = buffer;
     }
 
-    inline void DrawImageSettings(const char* title, ImageSource& source, std::string& image, std::string& tooltip)
+    // A text setting as a row of a card
+    inline void TextRow(const char* label, const char* hint, std::string& value, size_t capacity = 128, const char* placeholder = "")
+    {
+        SettingsUI::Row(label, hint);
+        ImGui::PushID(label);
+        SettingsText("##value", value, capacity, placeholder);
+        ImGui::PopID();
+        SettingsUI::RowEnd();
+    }
+
+    inline void DrawImageSettings(const char* title, const char* hint, ImageSource& source, std::string& image, std::string& tooltip)
     {
         ImGui::PushID(title);
+        SettingsUI::Row(title, hint);
         int selection = static_cast<int>(source);
-        if (ImGui::Combo(title, &selection, "None\0SDK asset key\0External URL (GIF supported)\0"))
+        static const char* const kinds[] = { "None", "Asset key", "URL" };
+        if (SettingsUI::Segmented("source", &selection, kinds, 3))
         {
             const auto previous = source;
             source = static_cast<ImageSource>(selection);
             if (source != ImageSource::None && previous != source && InferImageSource(image) != source)
                 image.clear();
         }
-        if (source == ImageSource::AssetKey) SettingsText("Asset key", image, 513, "logo");
+        SettingsUI::RowEnd();
+        if (source == ImageSource::AssetKey) TextRow("Asset key", "The name of an image uploaded to the Discord application", image, 513, "logo");
         if (source == ImageSource::ExternalUrl)
-            SettingsText("Image URL", image, ImageUrlMaxBytes + 1, "https://example.com/image.gif");
-        if (source != ImageSource::None) SettingsText("Hover text", tooltip);
+            TextRow("Image URL", "A public, direct link; animated GIFs work", image, ImageUrlMaxBytes + 1, "https://example.com/image.gif");
+        if (source != ImageSource::None) TextRow("Hover text", "Shown when the image is pointed at", tooltip);
         ImGui::PopID();
     }
 
@@ -52,8 +67,12 @@ namespace FarkashedDiscord
                 draft.enabled = saved.enabled;
             }
         }
+        const float dpi = SettingsUI::Dpi();
+
+        SettingsUI::BeginCard("presence", "Rich Presence", "Chat", XrUIManager::GetDiscordStatus());
+        SettingsUI::Row("Show activity in Discord", "Your profile tells what you are editing", SettingsUI::SwitchWidth());
         bool enabled = saved.enabled;
-        if (ImGui::Checkbox("Enable Discord RPC", &enabled))
+        if (SettingsUI::Switch("##enabled", &enabled))
         {
             Settings updated = saved;
             LoadSettings(updated);
@@ -65,98 +84,134 @@ namespace FarkashedDiscord
                 draft.enabled = enabled;
                 message.clear();
             }
-            else
-            {
-                message = "Could not save the Discord RPC switch.";
-            }
+            else message = "Could not save the Discord RPC switch.";
         }
-        if (ImGui::Checkbox("Use custom activity", &draft.custom)) message.clear();
-        ImGui::TextDisabled("Application ID (fixed): %s", ApplicationId);
-        ImGui::TextWrapped("%s", XrUIManager::GetDiscordStatus());
-        if (ImGui::Button("Apply & Save"))
+        SettingsUI::RowEnd();
+        SettingsUI::Row("Custom activity", "Your own text, images and buttons instead of the standard card", SettingsUI::SwitchWidth());
+        if (SettingsUI::Switch("##custom", &draft.custom)) message.clear();
+        SettingsUI::RowEnd();
+        char application[96];
+        snprintf(application, sizeof(application), "Application ID: %s", ApplicationId);
+        SettingsUI::Note(application);
+        SettingsUI::EndCard();
+
+        // ---- what is unsaved, and the buttons for it
+        const bool dirty = Serialize(draft) != Serialize(saved);
+        SettingsUI::BeginCard("actions", nullptr);
         {
-            message = Validate(draft);
-            if (message.empty())
+            const float button = 110.f * dpi;
+            const float textWidth = SettingsUI::InnerWidth() - button * 3.f - ImGui::GetStyle().ItemSpacing.x * 3.f;
+            const ImVec2 start = ImGui::GetCursorScreenPos();
+            ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + textWidth);
+            if (!message.empty()) ImGui::TextColored(ImGui::GetStyle().Colors[ImGuiCol_CheckMark], "%s", message.c_str());
+            else if (dirty) ImGui::TextUnformatted("Unsaved changes. Click Apply & Save.");
+            else ImGui::TextDisabled("Everything is saved.");
+            ImGui::PopTextWrapPos();
+            ImGui::SetCursorScreenPos(ImVec2(start.x + textWidth + ImGui::GetStyle().ItemSpacing.x, start.y - ImGui::GetStyle().FramePadding.y));
+            ImGui::BeginDisabled(!dirty);
+            if (SettingsUI::PrimaryButton("Apply & Save", ImVec2(button, 0)))
             {
-                if (SaveSettings(draft))
+                message = Validate(draft);
+                if (message.empty())
                 {
-                    saved = draft;
-                    message.clear();
-                }
-                else
-                {
-                    message = "Could not save Discord settings.";
+                    if (SaveSettings(draft)) { saved = draft; message.clear(); }
+                    else message = "Could not save Discord settings.";
                 }
             }
-        }
-        ImGui::SameLine();
-        if (ImGui::Button("Reload"))
-        {
-            if (LoadSettings(saved))
+            ImGui::EndDisabled();
+            ImGui::SameLine();
+            if (ImGui::Button("Reload", ImVec2(button, 0)))
             {
-                draft = saved;
+                if (LoadSettings(saved)) { draft = saved; message.clear(); }
+                else message = "No valid saved settings found.";
+            }
+            ImGui::SameLine();
+            if (ImGui::Button("Defaults", ImVec2(button, 0)))
+            {
+                draft = Settings();
+                draft.enabled = saved.enabled;
                 message.clear();
             }
-            else
-            {
-                message = "No valid saved settings found.";
-            }
         }
-        ImGui::SameLine();
-        if (ImGui::Button("Defaults"))
-        {
-            draft = Settings();
-            draft.enabled = saved.enabled;
-            message.clear();
-        }
-        if (!message.empty()) ImGui::TextWrapped("%s", message.c_str());
-        else if (Serialize(draft) != Serialize(saved)) ImGui::TextDisabled("Unsaved changes. Click Apply & Save.");
-        ImGui::BeginChild("##discord_fields", ImVec2(0, 340.f * ImGui::GetIO().FontGlobalScale), true);
+        SettingsUI::EndCard();
+
         ImGui::BeginDisabled(!draft.custom);
-        ImGui::PushItemWidth(ImGui::GetContentRegionAvail().x * .58f);
-        SettingsText("Activity name", draft.name);
-        ImGui::Checkbox("Show name in Details", &draft.showNameInDetails);
-        if (draft.showNameInDetails)
-            ImGui::TextWrapped("Uses the name as the Details line and the short status. Discord may keep the registered name in the card header.");
-        const int types[] = { 0, 2, 3, 5 };
-        int selected = 0;
-        for (int i = 0; i < 4; ++i) if (types[i] == draft.type) selected = i;
-        if (ImGui::Combo("Activity type", &selected, "Playing\0Listening\0Watching\0Competing\0")) draft.type = types[selected];
+        SettingsUI::BeginCard("activity", "Activity", "Log", "{environment} and {document} are replaced; empty fields are hidden");
+        TextRow("Name", "The title of the activity", draft.name);
+        SettingsUI::Row("Name in Details", "Use the name as the Details line and the short status", SettingsUI::SwitchWidth());
+        SettingsUI::Switch("##name_details", &draft.showNameInDetails);
+        SettingsUI::RowEnd();
+        SettingsUI::Row("Activity type");
+        {
+            const int types[] = { 0, 2, 3, 5 };
+            static const char* const names[] = { "Playing", "Listening", "Watching", "Competing" };
+            int selected = 0;
+            for (int i = 0; i < 4; ++i) if (types[i] == draft.type) selected = i;
+            if (SettingsUI::Segmented("type", &selected, names, 4)) draft.type = types[selected];
+        }
+        SettingsUI::RowEnd();
         ImGui::BeginDisabled(draft.showNameInDetails);
-        SettingsText("Details", draft.details);
+        TextRow("Details", "The first line under the name", draft.details);
         ImGui::EndDisabled();
-        SettingsText("State", draft.state);
-        ImGui::TextWrapped("Name, details and state support {environment} and {document}. Empty fields are hidden.");
-        ImGui::Separator();
-        ImGui::TextWrapped("Use a public, direct image URL for animated GIFs.");
-        DrawImageSettings("Large image", draft.largeImageSource, draft.largeImageKey, draft.largeImageText);
-        DrawImageSettings("Small image", draft.smallImageSource, draft.smallImageKey, draft.smallImageText);
-        ImGui::Separator();
-        ImGui::Combo("Timer", &draft.timer, "Hidden\0Elapsed session time\0Unix timestamps (seconds)\0");
+        TextRow("State", "The second line", draft.state);
+        SettingsUI::EndCard();
+
+        SettingsUI::BeginCard("images", "Images", "Image");
+        DrawImageSettings("Large image", "The big picture of the card", draft.largeImageSource, draft.largeImageKey, draft.largeImageText);
+        DrawImageSettings("Small image", "The badge in its corner", draft.smallImageSource, draft.smallImageKey, draft.smallImageText);
+        SettingsUI::EndCard();
+
+        SettingsUI::BeginCard("timer", "Timer", "Clock");
+        SettingsUI::Row("Show", "Time spent in the SDK, or exact moments");
+        static const char* const timers[] = { "Hidden", "Session", "Timestamps" };
+        SettingsUI::Segmented("timer", &draft.timer, timers, 3);
+        SettingsUI::RowEnd();
         if (draft.timer == 2)
         {
-            ImGui::InputScalar("Start (0 = none)", ImGuiDataType_S64, &draft.start);
-            ImGui::InputScalar("End (0 = none)", ImGuiDataType_S64, &draft.end);
+            SettingsUI::Row("Start", "Unix time in seconds, 0 for none");
+            ImGui::InputScalar("##start", ImGuiDataType_S64, &draft.start);
+            SettingsUI::RowEnd();
+            SettingsUI::Row("End", "Unix time in seconds, 0 for none");
+            ImGui::InputScalar("##end", ImGuiDataType_S64, &draft.end);
+            SettingsUI::RowEnd();
         }
-        ImGui::Separator();
-        SettingsText("Button 1 label", draft.buttonLabel[0], 33);
-        SettingsText("Button 1 URL", draft.buttonUrl[0], 513);
-        SettingsText("Button 2 label", draft.buttonLabel[1], 33);
-        SettingsText("Button 2 URL", draft.buttonUrl[1], 513);
-        ImGui::TextWrapped("Buttons are visible to other Discord users. Clear both fields to remove a button.");
-        if (ImGui::CollapsingHeader("Advanced activity metadata"))
+        SettingsUI::EndCard();
+
+        SettingsUI::BeginCard("buttons", "Buttons", "Link", "Visible to other Discord users; clear both fields to remove a button");
+        for (int i = 0; i < 2; ++i)
         {
-            SettingsText("Party ID", draft.partyId);
-            ImGui::InputInt("Party size", &draft.partySize);
-            ImGui::InputInt("Party maximum", &draft.partyMax);
-            SettingsText("Match secret", draft.matchSecret);
-            SettingsText("Join secret", draft.joinSecret);
-            SettingsText("Spectate secret", draft.spectateSecret);
-            ImGui::Checkbox("Instance", &draft.instance);
-            ImGui::TextWrapped("Metadata only: the SDK does not handle game invites or join commands.");
+            ImGui::PushID(i);
+            char label[32], url[32];
+            snprintf(label, sizeof(label), "Button %d", i + 1);
+            snprintf(url, sizeof(url), "Button %d link", i + 1);
+            TextRow(label, "Its caption", draft.buttonLabel[i], 33);
+            TextRow(url, "Where it leads", draft.buttonUrl[i], 513, "https://");
+            ImGui::PopID();
         }
-        ImGui::PopItemWidth();
+        SettingsUI::EndCard();
+
+        SettingsUI::BeginCard("advanced", "Advanced", "Settings", "Metadata only: the SDK does not handle game invites or join commands");
+        static bool advanced = false;
+        SettingsUI::Row("Show party and secrets", nullptr, SettingsUI::SwitchWidth());
+        SettingsUI::Switch("##advanced", &advanced);
+        SettingsUI::RowEnd();
+        if (advanced)
+        {
+            TextRow("Party ID", nullptr, draft.partyId);
+            SettingsUI::Row("Party size");
+            ImGui::InputInt("##party_size", &draft.partySize);
+            SettingsUI::RowEnd();
+            SettingsUI::Row("Party maximum");
+            ImGui::InputInt("##party_max", &draft.partyMax);
+            SettingsUI::RowEnd();
+            TextRow("Match secret", nullptr, draft.matchSecret);
+            TextRow("Join secret", nullptr, draft.joinSecret);
+            TextRow("Spectate secret", nullptr, draft.spectateSecret);
+            SettingsUI::Row("Instance", nullptr, SettingsUI::SwitchWidth());
+            SettingsUI::Switch("##instance", &draft.instance);
+            SettingsUI::RowEnd();
+        }
+        SettingsUI::EndCard();
         ImGui::EndDisabled();
-        ImGui::EndChild();
     }
 }

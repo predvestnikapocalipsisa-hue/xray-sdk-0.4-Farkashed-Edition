@@ -9,20 +9,30 @@
 #include "UISceneFileDialog.h"
 #include "../UIContentBrowser.h"
 #include <vector>
+#include "../../XrSE_Factory/xrSE_Factory_import_export.h"
 
 UIMainForm* MainForm = nullptr;
 
+namespace GamedataHotReload
+{
+namespace { bool enabled = true, requested = false; xr_string status = "Watching gamedata for changes."; }
+bool Enabled() { return enabled; }
+void SetEnabled(bool value) { enabled = value; if (value) requested = true; }
+void Request() { requested = true; }
+LPCSTR Status() { return status.c_str(); }
+}
+
 namespace
 {
-// Directory notifications are cheap even for large asset trees. Reloads happen on the UI thread,
-// after writes have settled, so the renderer and scene never see half-written files.
+// Notifications are drained every frame, including while a build/preview is active.
+// The batch runs on the UI thread after a quiet period and outside scene mutations.
 class AssetHotReload
 {
-    struct Watch { HANDLE handle; unsigned category; };
+    struct Watch { HANDLE handle; unsigned category; xr_string alias; };
     std::vector<Watch> watches;
-    unsigned pending = 0;
-    ULONGLONG lastChange = 0;
-    enum : unsigned { Textures = 1, Objects = 2, Sounds = 4 };
+    unsigned pending = 0, runtimePending = 0;
+    ULONGLONG lastChange = 0, lastAttempt = 0;
+    enum : unsigned { Textures = 1, Objects = 2, Sounds = 4, Configs = 8, Scripts = 16 };
 
     void Add(const char* alias, unsigned category)
     {
@@ -31,7 +41,17 @@ class AssetHotReload
         HANDLE handle = FindFirstChangeNotificationA(path->m_Path, TRUE,
             FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME |
             FILE_NOTIFY_CHANGE_LAST_WRITE | FILE_NOTIFY_CHANGE_SIZE);
-        if (handle != INVALID_HANDLE_VALUE) watches.push_back({handle, category});
+        if (handle != INVALID_HANDLE_VALUE) watches.push_back({handle, category, alias});
+        else Msg("! [Hot Reload] Cannot watch %s (Windows error %lu)", path->m_Path, GetLastError());
+    }
+
+    void Report(LPCSTR message)
+    {
+        if (GamedataHotReload::status != message)
+        {
+            GamedataHotReload::status = message;
+            Msg("[Hot Reload] %s", message);
+        }
     }
 
 public:
@@ -42,6 +62,8 @@ public:
         Add(_objects_, Objects);
         Add(_sounds_, Sounds);
         Add(_game_sounds_, Sounds);
+        Add("$game_config$", Configs);
+        Add("$game_scripts$", Scripts);
     }
     ~AssetHotReload()
     {
@@ -52,13 +74,39 @@ public:
         for (const Watch& watch : watches)
             if (WaitForSingleObject(watch.handle, 0) == WAIT_OBJECT_0)
             {
-                pending |= watch.category;
+                if (GamedataHotReload::Enabled()) pending |= watch.category;
                 lastChange = GetTickCount64();
-                FindNextChangeNotification(watch.handle);
+                if (auto* path = FS.get_path(watch.alias.c_str())) path->rescan_path_cb();
+                if (!FindNextChangeNotification(watch.handle))
+                    Msg("! [Hot Reload] Failed to rearm watch %s", watch.alias.c_str());
             }
-        if (!canReload || !pending || GetTickCount64() - lastChange < 500) return;
+        if (!canReload) return;
+        const bool manual = GamedataHotReload::requested;
+        if (manual)
+        {
+            pending |= Textures | Objects | Sounds | Configs | Scripts;
+            GamedataHotReload::requested = false;
+            lastChange = 0;
+        }
+        if (!manual && !GamedataHotReload::Enabled() && !runtimePending) return;
+        if (GetTickCount64() - lastChange < 750) return;
         const unsigned changed = pending;
         pending = 0;
+        if (changed & Configs) runtimePending |= XrSE_Factory::Settings | XrSE_Factory::Profiles | XrSE_Factory::Scripts;
+        if (changed & Scripts) runtimePending |= XrSE_Factory::Scripts;
+        if (runtimePending && (changed || manual || GetTickCount64() - lastAttempt >= 1000))
+        {
+            lastAttempt = GetTickCount64();
+            const unsigned applied = XrSE_Factory::ReloadGamedata(runtimePending);
+            runtimePending &= ~applied;
+            if (!XrSE_Factory::GamedataReloadDeferred()) runtimePending = 0; // Failed input retries on the next edit/request.
+            if (applied & XrSE_Factory::Settings)
+            {
+                if (auto* spawn = dynamic_cast<ESceneSpawnTool*>(Scene->GetOTool(OBJCLASS_SPAWNPOINT))) spawn->ReloadSettings();
+                ExecCommand(COMMAND_UPDATE_PROPERTIES);
+            }
+            Report(XrSE_Factory::GamedataReloadStatus());
+        }
         if (changed & Textures)
         {
             ExecCommand(COMMAND_RELOAD_TEXTURES);
@@ -69,8 +117,7 @@ public:
         {
             if (MainForm && MainForm->GetMainMenu() && MainForm->GetMainMenu()->GetContentBrowser())
                 MainForm->GetMainMenu()->GetContentBrowser()->RefreshObjects();
-            else
-                ExecCommand(COMMAND_RELOAD_OBJECTS);
+            else ExecCommand(COMMAND_RELOAD_OBJECTS);
         }
         if ((changed & Sounds) && SndLib) SndLib->RefreshSounds(false);
     }
@@ -170,7 +217,8 @@ UIMainForm::~UIMainForm()
 void UIMainForm::Draw()
 {
     static AssetHotReload hotReload;
-    hotReload.Poll(Workspaces::HostActive() && !LUI->IsInGame());
+    hotReload.Poll(Workspaces::HostActive() && !LUI->IsInGame() && Scene && !Scene->locked() &&
+        !ImGui::IsAnyItemActive() && ImGui::GetCurrentContext()->OpenPopupStack.Size == 0);
     UISceneFileDialog::Update();
     // A tab clicked during the last frame: the switch happens between frames
     Workspaces::Update();

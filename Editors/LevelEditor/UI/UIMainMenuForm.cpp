@@ -301,6 +301,16 @@ void UIMainMenuForm::Draw()
             if (ImGui::MenuItem("Minimap Editor..."))
                 ExecCommand(COMMAND_MINIMAP_EDITOR);
             ImGui::Separator();
+            if (ImGui::BeginMenu("Gamedata Hot Reload"))
+            {
+                bool enabled = GamedataHotReload::Enabled();
+                if (ImGui::MenuItem("Automatic Reload", nullptr, &enabled)) GamedataHotReload::SetEnabled(enabled);
+                if (ImGui::MenuItem("Reload Now")) GamedataHotReload::Request();
+                ImGui::Separator();
+                ImGui::TextWrapped("%s", GamedataHotReload::Status());
+                ImGui::TextWrapped("Lua classes and character profiles update after closing scenes with spawn objects. Existing scene properties are preserved.");
+                ImGui::EndMenu();
+            }
             if (ImGui::BeginMenu("Objects"))
             {
                 if (ImGui::MenuItem("Reload Objects"))

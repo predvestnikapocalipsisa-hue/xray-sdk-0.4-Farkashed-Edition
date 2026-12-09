@@ -176,40 +176,7 @@ std::wstring ModuleFolder()
 
 std::wstring PickFolder(const std::wstring &start)
 {
-	std::wstring result;
-	const HRESULT init = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-	IFileOpenDialog *dialog = nullptr;
-	if (SUCCEEDED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog))))
-	{
-		DWORD options = 0;
-		dialog->GetOptions(&options);
-		dialog->SetOptions(options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM);
-		dialog->SetTitle(L"The folder of the configs (gamedata\\configs)");
-		IShellItem *folder = nullptr;
-		if (!start.empty() && SUCCEEDED(SHCreateItemFromParsingName(start.c_str(), nullptr, IID_PPV_ARGS(&folder))))
-		{
-			dialog->SetFolder(folder);
-			folder->Release();
-		}
-		if (SUCCEEDED(dialog->Show(EDevice.m_hWnd)))
-		{
-			IShellItem *item = nullptr;
-			if (SUCCEEDED(dialog->GetResult(&item)))
-			{
-				PWSTR path = nullptr;
-				if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &path)))
-				{
-					result = path;
-					CoTaskMemFree(path);
-				}
-				item->Release();
-			}
-		}
-		dialog->Release();
-	}
-	if (SUCCEEDED(init))
-		CoUninitialize();
-	return result;
+	return EditorFiles::PickFolder(L"The folder of the configs (gamedata\\configs)", start.empty() ? nullptr : start.c_str(), EDevice.m_hWnd);
 }
 
 bool IconButton(const char *id, const char *icon, const char *tip, bool enabled = true, bool on = false, ImU32 tint = 0)

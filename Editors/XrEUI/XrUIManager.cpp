@@ -625,29 +625,7 @@ namespace
             titleMenuRect = {menuMin.x,menuMin.y,menuMax.x,menuMax.y};
             const float mediaX = DrawMediaPlayer(origin,width,menuEnd);
 
-            // Document in the middle of the window, or in the middle of the free space
-            char caption[256] = {};
-            GetWindowTextA(editorWindow, caption, sizeof(caption));
-            const xr_string editorName = XrUIManager::ConvertCP1251ToUTF8(caption);
-            const xr_string documentName = document.empty() ? editorName : XrUIManager::ConvertCP1251ToUTF8(document.c_str());
-            const xr_string suffix = document.empty() ? xr_string() : xr_string("  -  ")+editorName;
-            const float nameWidth = ImGui::CalcTextSize(documentName.c_str()).x, suffixWidth = ImGui::CalcTextSize(suffix.c_str()).x;
-            static float dot = 0.f;
-            dot = ModernUI::Step(dot,modified ? 1.f : 0.f,10.f);
-            const float dotSpace = 14.f*uiScale*dot;
-            const float freeMin = menuEnd+16.f*uiScale, freeMax = mediaX-16.f*uiScale, total = nameWidth+suffixWidth+dotSpace;
-            if (freeMax-freeMin > nameWidth*.6f)
-            {
-                float x = origin.x+(width-total)*.5f;
-                if (x < freeMin || x+total > freeMax) x = ImMax(freeMin,(freeMin+freeMax-total)*.5f);
-                draw->PushClipRect(ImVec2(freeMin,origin.y),ImVec2(freeMax,origin.y+height),true);
-                if (dot > 0.f)
-                    draw->AddCircleFilled(ImVec2(x+4.f*uiScale,origin.y+height*.5f),3.5f*uiScale*dot,ImGui::GetColorU32(ImGuiCol_CheckMark,dot),14);
-                x += dotSpace;
-                draw->AddText(ImVec2(floorf(x),textY),ImGui::GetColorU32(ImGuiCol_Text),documentName.c_str());
-                draw->AddText(ImVec2(floorf(x+nameWidth),textY),ImGui::GetColorU32(ImGuiCol_TextDisabled),suffix.c_str());
-                draw->PopClipRect();
-            }
+            (void)mediaX; (void)document; (void)modified;
             const SmoothIconDraw smooth(draw);
             for (int i = 0; i < 3; ++i)
             {

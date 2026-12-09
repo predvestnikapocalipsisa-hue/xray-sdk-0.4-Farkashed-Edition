@@ -111,6 +111,12 @@ ESceneSpawnTool::ESceneSpawnTool() : ESceneCustomOTool(OBJCLASS_SPAWNPOINT)
     m_Flags.zero();
     if (!UIChooseForm::GetEvents(smSpawnItem))
         UIChooseForm::AppendEvents(smSpawnItem, "Select Spawn Item", FillSpawnItems, 0, 0, 0, 0);
+    ReloadSettings();
+}
+
+void ESceneSpawnTool::ReloadSettings()
+{
+    m_Icons.clear();
     m_Classes.clear();
     CInifile::Root const &data = pSettings->sections();
     for (CInifile::RootCIt it = data.begin(); it != data.end(); it++)
@@ -123,6 +129,7 @@ ESceneSpawnTool::ESceneSpawnTool() : ESceneCustomOTool(OBJCLASS_SPAWNPOINT)
             m_Classes[cls_id].push_back(SChooseItem(*v, *(*it)->Name));
         }
     }
+    if (pForm) static_cast<UISpawnTool*>(pForm)->RefreshList();
 }
 
 ESceneSpawnTool::~ESceneSpawnTool()

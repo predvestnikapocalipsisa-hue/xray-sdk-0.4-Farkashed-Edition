@@ -13,6 +13,7 @@
 #include "../XrEUI/SDKMessageBox.h"
 #include "../XrEUI/DiscordSettingsUI.h"
 #include "../XrEUI/ModernUI.h"
+#include "../XrEUI/SDKSettingsUI.h"
 
 namespace Colors {
 
@@ -645,17 +646,17 @@ static inline bool ThemeCard(const char* id, const char* name, const float bg[4]
     return pressed;
 }
 
-// Cards in as many columns as the window allows
+// Cards in as many columns as the space allows
 struct CardGrid
 {
     float width, gap; int columns, index = 0;
-    CardGrid()
+    explicit CardGrid(float available)
     {
-        const float dpi = XrUIManager::GetUIScale(), available = ImGui::GetContentRegionAvail().x;
+        const float dpi = XrUIManager::GetUIScale();
         gap = 10.f * dpi;
         columns = int((available + gap) / (150.f * dpi + gap));
         if (columns < 1) columns = 1;
-        width = (available - gap * (columns - 1)) / columns;
+        width = floorf((available - gap * (columns - 1)) / columns);
     }
     void Next()
     {
@@ -672,216 +673,300 @@ inline void Render()
     if (!s_showGui) return;
 
     const float dpi = XrUIManager::GetUIScale();
-    ImGui::SetNextWindowSize(ImVec2(620.f * dpi, 560.f * dpi), ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowSizeConstraints(ImVec2(420.f * dpi, 320.f * dpi), ImVec2(1100.f * dpi, 1200.f * dpi));
+    ImGui::SetNextWindowSize(ImVec2(780.f * dpi, 620.f * dpi), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSizeConstraints(ImVec2(560.f * dpi, 380.f * dpi), ImVec2(1400.f * dpi, 1400.f * dpi));
     if (!ImGui::Begin("Appearance", &s_showGui, ImGuiWindowFlags_NoDocking)) { ImGui::End(); return; }
 
     // Pages on the left, the accent marker slides between them
-    struct Page { const char* name; const char* icon; };
-    static const Page pages[] = { {"Themes","Palette"}, {"Colors","Sun"}, {"Layout","Panel"}, {"Motion","Motion"}, {"Sound","Sound"}, {"Discord","Chat"}, {"Config","Settings"} };
+    struct Page { const char* name; const char* icon; const char* text; };
+    static const Page pages[] = {
+        {"Themes", "Palette", "Pick a ready look or keep your own."},
+        {"Colors", "Sun", "Fine-tune every color of the interface."},
+        {"Layout", "Panel", "Size, density and shape of panels and controls."},
+        {"Motion", "Motion", "Animations, shadows and glass."},
+        {"Sound", "Sound", "What message boxes sound like."},
+        {"Discord", "Chat", "What your Discord profile shows while you work."},
+        {"Config", "Settings", "Where the settings live, and a fresh start."}};
     static int page = 0;
     static float marker = -1.f, appear = 1.f;
-    const float menuWidth = 132.f * dpi, row = 34.f * dpi;
-    ImGui::BeginChild("Pages", ImVec2(menuWidth, 0), false);
+    const ImGuiStyle& style = ImGui::GetStyle();
+    const float menuWidth = 160.f * dpi, row = 36.f * dpi;
+    ImGui::BeginChild("Pages", ImVec2(menuWidth, 0), false, ImGuiWindowFlags_NoScrollbar);
     {
         ImDrawList* draw = ImGui::GetWindowDrawList();
         const ImVec2 origin = ImGui::GetCursorScreenPos();
         marker = marker < 0.f ? page * row : ModernUI::Step(marker, page * row, 18.f);
-        draw->AddRectFilled(ImVec2(origin.x, origin.y + marker), ImVec2(origin.x + menuWidth - 4.f * dpi, origin.y + marker + row - 4.f * dpi), ImGui::GetColorU32(ImGuiCol_Header), ImGui::GetStyle().FrameRounding);
-        draw->AddRectFilled(ImVec2(origin.x, origin.y + marker + 8.f * dpi), ImVec2(origin.x + 3.f * dpi, origin.y + marker + row - 12.f * dpi), ImGui::GetColorU32(ImGuiCol_CheckMark), 1.5f * dpi);
+        const ImVec4 accent = style.Colors[ImGuiCol_CheckMark];
+        draw->AddRectFilled(ImVec2(origin.x, origin.y + marker), ImVec2(origin.x + menuWidth - 6.f * dpi, origin.y + marker + row - 4.f * dpi),
+            ImGui::GetColorU32(ModernUI::Alpha(accent, .14f)), 9.f * dpi);
+        draw->AddRectFilled(ImVec2(origin.x, origin.y + marker + 9.f * dpi), ImVec2(origin.x + 3.f * dpi, origin.y + marker + row - 13.f * dpi),
+            ImGui::GetColorU32(accent), 1.5f * dpi);
         for (int i = 0; i < IM_ARRAYSIZE(pages); ++i)
         {
             ImGui::SetCursorScreenPos(ImVec2(origin.x, origin.y + i * row));
-            if (ImGui::InvisibleButton(pages[i].name, ImVec2(menuWidth - 4.f * dpi, row - 4.f * dpi)) && page != i) { page = i; appear = 0.f; }
-            const float over = ModernUI::AnimateState(ImGui::GetStateStorage(), ImGui::GetID(pages[i].name) ^ 0x51AD9C33u, ImGui::IsItemHovered() || page == i);
-            const ImU32 ink = ImGui::GetColorU32(ModernUI::Mix(ImGui::GetStyle().Colors[ImGuiCol_TextDisabled], ImGui::GetStyle().Colors[ImGuiCol_Text], over));
+            if (ImGui::InvisibleButton(pages[i].name, ImVec2(menuWidth - 6.f * dpi, row - 4.f * dpi)) && page != i) { page = i; appear = 0.f; }
+            const bool hovered = ImGui::IsItemHovered();
+            const float over = ModernUI::AnimateState(ImGui::GetStateStorage(), ImGui::GetID(pages[i].name) ^ 0x51AD9C33u, hovered || page == i);
+            if (hovered && page != i)
+                draw->AddRectFilled(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), ImGui::GetColorU32(ModernUI::Alpha(style.Colors[ImGuiCol_ButtonHovered], .6f)), 9.f * dpi);
+            const ImU32 ink = ImGui::GetColorU32(ModernUI::Mix(style.Colors[ImGuiCol_TextDisabled], style.Colors[ImGuiCol_Text], over));
             const float font = ImGui::GetFontSize(), y = origin.y + i * row + (row - 4.f * dpi - font) * .5f;
-            ModernUI::DrawPath(ModernUI::IconPath(pages[i].icon), ImVec2(origin.x + 12.f * dpi, y), font, page == i ? ImGui::GetColorU32(ImGuiCol_CheckMark) : ink);
-            draw->AddText(ImVec2(origin.x + 20.f * dpi + font + over * 2.f * dpi, y), ink, pages[i].name);
+            ModernUI::DrawPath(ModernUI::IconPath(pages[i].icon), ImVec2(origin.x + 14.f * dpi, y), font, page == i ? ImGui::GetColorU32(accent) : ink);
+            draw->AddText(page == i ? ModernUI::BoldFont() : ImGui::GetFont(), font, ImVec2(origin.x + 24.f * dpi + font, y), ink, ModernUI::DisplayText(pages[i].name));
         }
     }
     ImGui::EndChild();
-    ImGui::SameLine(0, 12.f * dpi);
+    // A thin line between the menu and the page
+    {
+        const ImVec2 p = ImGui::GetItemRectMax();
+        ImGui::GetWindowDrawList()->AddLine(ImVec2(p.x + 6.f * dpi, ImGui::GetItemRectMin().y), ImVec2(p.x + 6.f * dpi, p.y),
+            ImGui::GetColorU32(ModernUI::Alpha(style.Colors[ImGuiCol_Text], .07f)));
+    }
+    ImGui::SameLine(0, 14.f * dpi);
     appear = ModernUI::Step(appear, 1.f, 12.f);
-    ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * appear);
+    ImGui::PushStyleVar(ImGuiStyleVar_Alpha, style.Alpha * appear);
     ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (1.f - appear) * 14.f * dpi);
-    ImGui::BeginChild("Page", ImVec2(0, 0), false);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(4.f * dpi, 2.f * dpi));
+    ImGui::BeginChild("Page", ImVec2(0, 0), false, ImGuiWindowFlags_AlwaysUseWindowPadding);
+    ImGui::PopStyleVar();
+    // Controls of the page are a little roomier than the compact panels of the editor
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2((std::max)(style.FramePadding.x, 8.f * dpi), (std::max)(style.FramePadding.y, 5.f * dpi)));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2((std::max)(style.ItemSpacing.x, 8.f * dpi), (std::max)(style.ItemSpacing.y, 6.f * dpi)));
+    SettingsUI::PageHeader(pages[page].name, pages[page].text);
     bool changed = false;
     switch (page)
     {
     case 0:
     {
-        SectionLabel("Built-in themes");
-        ImGui::Dummy(ImVec2(0, 2.f * dpi));
-        CardGrid grid;
-        for (int i = 0; i < s_themeCount; ++i)
+        SettingsUI::BeginCard("builtin", "Built-in themes", "Palette", "A click applies the theme to every editor of the SDK");
         {
-            grid.Next();
-            char id[16]; _snprintf(id, sizeof(id), "t%d", i);
-            if (ThemeCard(id, s_themes[i].name, s_themes[i].bg, s_themes[i].accent, s_themes[i].text, s_themes[i].rounding, i == s_activeTheme, grid.width))
-                ApplyTheme(i);
+            CardGrid grid(SettingsUI::InnerWidth());
+            for (int i = 0; i < s_themeCount; ++i)
+            {
+                grid.Next();
+                char id[16]; _snprintf(id, sizeof(id), "t%d", i);
+                if (ThemeCard(id, s_themes[i].name, s_themes[i].bg, s_themes[i].accent, s_themes[i].text, s_themes[i].rounding, i == s_activeTheme, grid.width))
+                    ApplyTheme(i);
+            }
         }
-        ImGui::Dummy(ImVec2(0, 10.f * dpi));
-        SectionLabel("My themes");
+        SettingsUI::EndCard();
+
+        SettingsUI::BeginCard("mine", "My themes", "Star", "Save the current colors under a name");
         static bool loaded = false;
         if (!loaded) { loaded = true; RefreshUserThemes(); }
-        ImGui::SetNextItemWidth(220.f * dpi);
-        const bool enter = ImGui::InputTextWithHint("##name", "Name of the current theme", s_userThemeName, sizeof(s_userThemeName), ImGuiInputTextFlags_EnterReturnsTrue);
-        ImGui::SameLine();
-        ImGui::BeginDisabled(!s_userThemeName[0]);
-        if ((ImGui::Button("Save theme") || enter) && s_userThemeName[0])
         {
-            if (SaveUserTheme(s_userThemeName)) XrUIManager::Toast(EUIToast::Success, "Theme saved", s_userThemeName, "theme");
-            else XrUIManager::Toast(EUIToast::Error, "Cannot save the theme", s_userThemeName, "theme");
-            s_userThemeName[0] = 0;
-        }
-        ImGui::EndDisabled();
-        ImGui::Dummy(ImVec2(0, 4.f * dpi));
-        if (s_userThemes.empty()) ImGui::TextDisabled("Change colors and save them here as a theme.");
-        CardGrid mine;
-        int remove = -1;
-        for (int i = 0; i < int(s_userThemes.size()); ++i)
-        {
-            mine.Next();
-            const UserTheme theme = s_userThemes[i];
-            ImGui::PushID(i);
-            const bool current = !memcmp(theme.bg, s_windowBg, sizeof(theme.bg)) && !memcmp(theme.accent, s_accent, sizeof(theme.accent)) && !memcmp(theme.text, s_text, sizeof(theme.text));
-            if (ThemeCard("mine", theme.name.c_str(), theme.bg, theme.accent, theme.text, 8.f, current, mine.width)) ApplyUserTheme(theme);
-            if (ImGui::BeginPopupContextItem("actions"))
+            const float button = 120.f * dpi;
+            ImGui::SetNextItemWidth(SettingsUI::InnerWidth() - button - style.ItemSpacing.x);
+            const bool enter = ImGui::InputTextWithHint("##name", "Name of the current theme", s_userThemeName, sizeof(s_userThemeName), ImGuiInputTextFlags_EnterReturnsTrue);
+            ImGui::SameLine();
+            ImGui::BeginDisabled(!s_userThemeName[0]);
+            if ((SettingsUI::PrimaryButton("Save theme", ImVec2(button, 0)) || enter) && s_userThemeName[0])
             {
-                if (ImGui::MenuItem("Delete theme")) remove = i;
-                ImGui::EndPopup();
+                if (SaveUserTheme(s_userThemeName)) XrUIManager::Toast(EUIToast::Success, "Theme saved", s_userThemeName, "theme");
+                else XrUIManager::Toast(EUIToast::Error, "Cannot save the theme", s_userThemeName, "theme");
+                s_userThemeName[0] = 0;
             }
-            ImGui::PopID();
+            ImGui::EndDisabled();
         }
-        if (remove >= 0)
+        ImGui::Dummy(ImVec2(0, 4.f * dpi));
+        if (s_userThemes.empty()) SettingsUI::Note("No saved themes yet. Change the colors and save them here.");
+        else
         {
-            DeleteFileW(s_userThemes[remove].file.c_str());
-            RefreshUserThemes();
+            CardGrid mine(SettingsUI::InnerWidth());
+            int remove = -1;
+            for (int i = 0; i < int(s_userThemes.size()); ++i)
+            {
+                mine.Next();
+                const UserTheme theme = s_userThemes[i];
+                ImGui::PushID(i);
+                const bool current = !memcmp(theme.bg, s_windowBg, sizeof(theme.bg)) && !memcmp(theme.accent, s_accent, sizeof(theme.accent)) && !memcmp(theme.text, s_text, sizeof(theme.text));
+                if (ThemeCard("mine", theme.name.c_str(), theme.bg, theme.accent, theme.text, 8.f, current, mine.width)) ApplyUserTheme(theme);
+                if (ImGui::IsItemHovered()) ImGui::SetTooltip("Right click for actions");
+                if (ImGui::BeginPopupContextItem("actions"))
+                {
+                    if (ImGui::MenuItem("Delete theme")) remove = i;
+                    ImGui::EndPopup();
+                }
+                ImGui::PopID();
+            }
+            if (remove >= 0)
+            {
+                DeleteFileW(s_userThemes[remove].file.c_str());
+                RefreshUserThemes();
+            }
         }
+        SettingsUI::EndCard();
         break;
     }
     case 1:
     {
         const auto color = [&](const char* label, const char* tip, float c[4])
         {
-            ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * .58f);
-            if (ImGui::ColorEdit4(label, c, ImGuiColorEditFlags_AlphaBar | ImGuiColorEditFlags_AlphaPreviewHalf | ImGuiColorEditFlags_PickerHueWheel))
+            SettingsUI::Row(label, tip, 200.f * dpi);
+            if (SettingsUI::ColorField(label, c))
             {
                 changed = true;
                 s_activeTheme = -1;
             }
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tip);
+            SettingsUI::RowEnd();
         };
-        SectionLabel("Accent");
+        SettingsUI::BeginCard("accent", "Accent", "Palette");
         color("Accent", "Selection, sliders, marks and highlights", s_accent);
-        ImGui::Spacing();
-        SectionLabel("Surfaces");
+        SettingsUI::EndCard();
+        SettingsUI::BeginCard("surfaces", "Surfaces", "Layers");
         color("Background", "Panels and windows, other surfaces are made of it", s_windowBg);
         color("Inner panels", "Lists and nested areas", s_childBg);
         color("Popups", "Menus and tooltips", s_popupBg);
         color("Borders", "Outlines and separators", s_border);
         color("Scrollbar track", "Shown under the cursor", s_scrollbar);
-        ImGui::Spacing();
-        SectionLabel("Text");
+        SettingsUI::EndCard();
+        SettingsUI::BeginCard("text", "Text", "Log");
         color("Text", "Main text", s_text);
         color("Secondary text", "Hints and inactive items", s_textDisabled);
+        SettingsUI::EndCard();
         break;
     }
     case 2:
     {
-        SectionLabel("Scale and density");
-        float percent = s_dpiScale * 100.f;
-        ImGui::SetNextItemWidth(220.f * dpi);
-        if (ImGui::SliderFloat("UI scale", &percent, 75.f, 200.f, "%.0f%%")) { s_dpiScale = percent / 100.f; changed = true; }
-        ImGui::SameLine();
-        if (ImGui::SmallButton("100%")) { s_dpiScale = 1.f; changed = true; }
-        if (ImGui::RadioButton("Comfortable", !s_compact)) { s_compact = false; changed = true; }
-        ImGui::SameLine(0, 16.f * dpi);
-        if (ImGui::RadioButton("Compact", s_compact)) { s_compact = true; changed = true; }
-        ImGui::Spacing();
-        SectionLabel("Shape");
-        ImGui::PushItemWidth(220.f * dpi);
-        if (ImGui::SliderFloat("Rounding", &s_rounding, 0.f, 14.f, "%.0f px")) { changed = true; s_activeTheme = -1; }
-        if (ImGui::SliderFloat("Control height", &s_framePad, 1.f, 6.f, "%.0f px")) changed = true;
-        if (ImGui::SliderFloat("Row spacing", &s_itemSpacing, 1.f, 6.f, "%.0f px")) changed = true;
-        if (ImGui::SliderFloat("Panel padding", &s_windowPad, 4.f, 24.f, "%.0f px")) changed = true;
-        if (ImGui::SliderFloat("Border", &s_borderSize, 0.f, 2.f, "%.1f px")) changed = true;
-        ImGui::PopItemWidth();
-        ImGui::Spacing();
+        SettingsUI::BeginCard("scale", "Scale and density", "Zoom");
+        SettingsUI::Row("UI scale", "Size of text and controls in every editor");
+        {
+            float percent = s_dpiScale * 100.f;
+            const float reset = 58.f * dpi;
+            ImGui::SetNextItemWidth(ImGui::CalcItemWidth() - reset - style.ItemSpacing.x);
+            if (ImGui::SliderFloat("##scale", &percent, 75.f, 200.f, "%.0f%%")) { s_dpiScale = percent / 100.f; changed = true; }
+            ImGui::SameLine();
+            ImGui::BeginDisabled(s_dpiScale == 1.f);
+            if (ImGui::Button("100%", ImVec2(reset, 0))) { s_dpiScale = 1.f; changed = true; }
+            ImGui::EndDisabled();
+        }
+        SettingsUI::RowEnd();
+        SettingsUI::Row("Density", "Compact fits more rows into panels");
+        {
+            static const char* const density[] = { "Comfortable", "Compact" };
+            int value = s_compact ? 1 : 0;
+            if (SettingsUI::Segmented("density", &value, density, 2)) { s_compact = value == 1; changed = true; }
+        }
+        SettingsUI::RowEnd();
+        SettingsUI::EndCard();
+
+        SettingsUI::BeginCard("shape", "Shape", "Panel");
         struct Shape { const char* label; float round, border; };
         static const Shape shapes[] = { {"Flat",0.f,1.f}, {"Soft",5.f,1.f}, {"Rounded",8.f,1.f}, {"Capsule",12.f,0.f}, {"Borderless",6.f,0.f} };
-        for (int i = 0; i < IM_ARRAYSIZE(shapes); ++i)
+        static const char* const shapeNames[] = { "Flat", "Soft", "Rounded", "Capsule", "Borderless" };
+        SettingsUI::Row("Preset", "A starting point for the values below", 360.f * dpi);
         {
-            if (i) ImGui::SameLine();
-            if (ImGui::Button(shapes[i].label)) { s_rounding = shapes[i].round; s_borderSize = shapes[i].border; changed = true; }
+            int preset = -1;
+            for (int i = 0; i < IM_ARRAYSIZE(shapes); ++i)
+                if (fabsf(s_rounding - shapes[i].round) < .01f && fabsf(s_borderSize - shapes[i].border) < .01f) preset = i;
+            if (SettingsUI::Segmented("preset", &preset, shapeNames, IM_ARRAYSIZE(shapes)))
+            {
+                s_rounding = shapes[preset].round; s_borderSize = shapes[preset].border; changed = true;
+            }
         }
-        ImGui::Spacing();
-        SectionLabel("Caption");
-        if (ImGui::Checkbox("Show media player", &s_showMediaPlayer)) changed = true;
+        SettingsUI::RowEnd();
+        const auto slider = [&](const char* label, const char* hint, float* value, float min, float max, const char* format)
+        {
+            SettingsUI::Row(label, hint);
+            ImGui::PushID(label);
+            const bool moved = ImGui::SliderFloat("##value", value, min, max, format);
+            ImGui::PopID();
+            SettingsUI::RowEnd();
+            return moved;
+        };
+        if (slider("Rounding", "Corners of panels and controls", &s_rounding, 0.f, 14.f, "%.0f px")) { changed = true; s_activeTheme = -1; }
+        if (slider("Control height", "Inner space of buttons and fields", &s_framePad, 1.f, 6.f, "%.0f px")) changed = true;
+        if (slider("Row spacing", "Space between rows of a panel", &s_itemSpacing, 1.f, 6.f, "%.0f px")) changed = true;
+        if (slider("Panel padding", "Space between the edge of a panel and its content", &s_windowPad, 4.f, 24.f, "%.0f px")) changed = true;
+        if (slider("Border", "Thickness of outlines", &s_borderSize, 0.f, 2.f, "%.1f px")) changed = true;
+        SettingsUI::EndCard();
+
+        SettingsUI::BeginCard("caption", "Title bar", "Window");
+        SettingsUI::Row("Media player", "Music controls next to the menus", SettingsUI::SwitchWidth());
+        if (SettingsUI::Switch("##media", &s_showMediaPlayer)) changed = true;
+        SettingsUI::RowEnd();
+        SettingsUI::EndCard();
         break;
     }
     case 3:
     {
-        SectionLabel("Animations");
-        if (ImGui::Checkbox("Animate the interface", &s_animations)) changed = true;
+        SettingsUI::BeginCard("animations", "Animations", "Motion");
+        SettingsUI::Row("Animate the interface", "Panels, lists and buttons move smoothly", SettingsUI::SwitchWidth());
+        if (SettingsUI::Switch("##animate", &s_animations)) changed = true;
+        SettingsUI::RowEnd();
         ImGui::BeginDisabled(!s_animations);
-        ImGui::SetNextItemWidth(220.f * dpi);
-        if (ImGui::SliderFloat("Speed", &s_motionSpeed, .4f, 2.5f, "x%.1f")) changed = true;
-        if (ImGui::Checkbox("Smooth scrolling", &s_smoothScroll)) changed = true;
+        SettingsUI::Row("Speed", "How fast the animations play");
+        if (ImGui::SliderFloat("##speed", &s_motionSpeed, .4f, 2.5f, "x%.1f")) changed = true;
+        SettingsUI::RowEnd();
+        SettingsUI::Row("Smooth scrolling", "Lists glide to the new position", SettingsUI::SwitchWidth());
+        if (SettingsUI::Switch("##scroll", &s_smoothScroll)) changed = true;
+        SettingsUI::RowEnd();
         ImGui::EndDisabled();
-        ImGui::Spacing();
-        SectionLabel("Depth");
-        if (ImGui::Checkbox("Shadows of windows and menus", &s_shadows)) changed = true;
-        if (ImGui::Checkbox("Liquid Glass (experimental)", &s_glass)) changed = true;
-        if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("Floating windows, menus and tooltips become glass:\nwhat is behind them shows through, blurred.");
+        SettingsUI::EndCard();
+
+        SettingsUI::BeginCard("depth", "Depth", "Layers");
+        SettingsUI::Row("Shadows", "Under windows and menus", SettingsUI::SwitchWidth());
+        if (SettingsUI::Switch("##shadows", &s_shadows)) changed = true;
+        SettingsUI::RowEnd();
+        SettingsUI::Row("Liquid Glass", "Experimental: floating windows, menus and tooltips show what is behind them, blurred", SettingsUI::SwitchWidth());
+        if (SettingsUI::Switch("##glass", &s_glass)) changed = true;
+        SettingsUI::RowEnd();
         ImGui::BeginDisabled(!s_glass);
-        ImGui::SetNextItemWidth(220.f * dpi);
-        if (ImGui::SliderFloat("Glass strength", &s_glassStrength, .1f, 1.f, "%.2f")) changed = true;
+        SettingsUI::Row("Glass strength", "How much of the background shows through");
+        if (ImGui::SliderFloat("##glass_strength", &s_glassStrength, .1f, 1.f, "%.2f")) changed = true;
+        SettingsUI::RowEnd();
         ImGui::EndDisabled();
-        ImGui::Spacing();
-        SectionLabel("Preview");
+        SettingsUI::EndCard();
+
         // Everything on this page can be tried at once
+        SettingsUI::BeginCard("preview", "Preview", "Eye", "Try the settings above on real controls");
         static bool sample = true; static float value = .4f; static int choice = 1;
-        ImGui::Checkbox("Switch", &sample);
-        ImGui::SetNextItemWidth(220.f * dpi);
-        ImGui::SliderFloat("Slider", &value, 0.f, 1.f);
-        ImGui::SetNextItemWidth(220.f * dpi);
-        ImGui::Combo("List", &choice, "Cordon\0Agroprom\0Pripyat\0Chernobyl NPP\0");
-        if (ImGui::Button("Show a notification")) XrUIManager::Toast(EUIToast::Success, "Notification", "It looks like this.", "sample");
+        SettingsUI::Row("Switch", nullptr, SettingsUI::SwitchWidth());
+        SettingsUI::Switch("##sample", &sample);
+        SettingsUI::RowEnd();
+        SettingsUI::Row("Slider");
+        ImGui::SliderFloat("##sample_slider", &value, 0.f, 1.f);
+        SettingsUI::RowEnd();
+        SettingsUI::Row("List");
+        ImGui::Combo("##sample_list", &choice, "Cordon\0Agroprom\0Pripyat\0Chernobyl NPP\0");
+        SettingsUI::RowEnd();
+        SettingsUI::Row("Notification", nullptr, 180.f * dpi);
+        if (ImGui::Button("Show a notification", ImVec2(SettingsUI::Rest(), 0))) XrUIManager::Toast(EUIToast::Success, "Notification", "It looks like this.", "sample");
+        SettingsUI::RowEnd();
+        SettingsUI::EndCard();
         break;
     }
     case 4:
-        SectionLabel("Message box sound");
         if (SDKDialogs::DrawSoundSettings() && EPrefs) EPrefs->Save();
-        ImGui::Spacing();
-        ImGui::TextDisabled("Sound settings are saved automatically.");
         break;
     case 5:
         FarkashedDiscord::DrawSettings();
         break;
     default:
     {
-        SectionLabel("Theme file");
-        if (ImGui::Button("Save settings")) { SaveSettings(); XrUIManager::Toast(EUIToast::Success, "Settings saved", "", "theme"); }
+        SettingsUI::BeginCard("file", "Settings file", "Save", "Documents / X-Ray SDK / theme.cfg");
+        SettingsUI::Row("Automatic saving", "Changes are saved at once and shared by all editors of the SDK", 230.f * dpi);
+        if (ImGui::Button("Save now", ImVec2(110.f * dpi, 0))) { SaveSettings(); XrUIManager::Toast(EUIToast::Success, "Settings saved", "", "theme"); }
         ImGui::SameLine();
-        if (ImGui::Button("Load settings")) LoadSettings();
-        ImGui::Spacing();
-        ImGui::TextDisabled("Documents / X-Ray SDK / theme.cfg");
-        ImGui::TextWrapped("Changes are saved automatically and are shared by all editors of the SDK.");
-        ImGui::Spacing();
-        SectionLabel("Reset");
-        if (ImGui::Button("Reset to defaults"))
+        if (ImGui::Button("Reload", ImVec2(110.f * dpi, 0))) LoadSettings();
+        SettingsUI::RowEnd();
+        SettingsUI::EndCard();
+
+        SettingsUI::BeginCard("reset", "Reset", "Refresh");
+        SettingsUI::Row("Reset to defaults", "Theme, layout and motion return to how they were after installation", 160.f * dpi);
+        if (ImGui::Button("Reset", ImVec2(SettingsUI::Rest(), 0)))
         {
             s_animations = s_smoothScroll = s_shadows = true;
             s_motionSpeed = 1.f; s_compact = false;
             s_glass = false; s_glassStrength = .7f;
             ResetDefaults();
         }
+        SettingsUI::RowEnd();
+        SettingsUI::EndCard();
         break;
     }
     }
+    ImGui::PopStyleVar(2);
     ImGui::EndChild();
     ImGui::PopStyleVar();
     if (changed) UpdateImGuiStyle();

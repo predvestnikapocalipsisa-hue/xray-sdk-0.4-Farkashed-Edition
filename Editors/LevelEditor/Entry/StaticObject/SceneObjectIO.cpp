@@ -50,7 +50,7 @@ bool ResolveMissingObjectReference(LPCSTR missing_reference, xr_string& replacem
     ofn.lpstrInitialDir = objects_path;
     ofn.Flags = OFN_PATHMUSTEXIST | OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR;
 
-    if (!GetOpenFileNameA(&ofn))
+    if (!EditorFiles::Open(ofn))
         return false;
 
     // Scene references are relative to gamedata\\objects so a repaired level
