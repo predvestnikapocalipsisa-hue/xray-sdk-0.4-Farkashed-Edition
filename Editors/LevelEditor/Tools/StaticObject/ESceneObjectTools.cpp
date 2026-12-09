@@ -1,5 +1,7 @@
 #include "stdafx.h"
 #include <set>
+#include <algorithm>
+#include "../../Entry/Group/GroupObject.h"
 
 ESceneObjectTool::ESceneObjectTool() : ESceneCustomOTool(OBJCLASS_SCENEOBJECT)
 {
@@ -31,6 +33,82 @@ void ESceneObjectTool::CreateControls()
 void ESceneObjectTool::RemoveControls()
 {
     inherited::RemoveControls();
+}
+
+bool& ESceneObjectTool::AutoRepairGroupDuplicates()
+{
+    static bool enabled = true;
+    return enabled;
+}
+
+unsigned ESceneObjectTool::RepairGroupDuplicates()
+{
+    if (Scene->locked() || !IsEditable() || UI->GetEState() != esEditScene) return 0;
+    // Only group/standalone duplicates are repaired automatically. Independent groups stay independent.
+    xr_map<CEditableObject*, xr_vector<CSceneObject*>> grouped;
+    for (auto* item : m_Objects)
+    {
+        auto* object = static_cast<CSceneObject*>(item);
+        if (dynamic_cast<CGroupObject*>(object->GetOwner()) && !object->IsDeleted() &&
+            object->GetReference() && (object->IsStatic() || object->IsMUStatic()))
+            grouped[object->GetReference()].push_back(object);
+    }
+    xr_vector<std::pair<CSceneObject*, CSceneObject*>> repairs;
+    xr_set<CSceneObject*> used;
+    for (auto* item : m_Objects)
+    {
+        auto* keep = static_cast<CSceneObject*>(item);
+        if (keep->GetOwner() || keep->IsDeleted()) continue;
+        const auto found = grouped.find(keep->GetReference());
+        if (found == grouped.end()) continue;
+        CSceneObject* duplicate = nullptr;
+        bool ambiguous = false;
+        for (auto* candidate : found->second)
+            if (!used.count(candidate) && keep->IsIdenticalPlacement(*candidate))
+            {
+                if (duplicate) { ambiguous = true; break; }
+                duplicate = candidate;
+            }
+        if (!duplicate || ambiguous) continue;
+        // A pair assigned to different sectors requires a choice, rather than silently moving geometry.
+        bool conflict = false;
+        for (auto* mesh : *keep->Meshes())
+        {
+            auto* oldSector = PortalUtils.FindSector(duplicate, mesh);
+            auto* newSector = PortalUtils.FindSector(keep, mesh);
+            if (oldSector && newSector && oldSector != newSector) { conflict = true; break; }
+        }
+        if (conflict) continue;
+        used.insert(duplicate);
+        repairs.emplace_back(keep, duplicate);
+    }
+    if (repairs.empty()) return 0;
+    Scene->UndoSave();
+    unsigned repaired = 0;
+    for (const auto& repair : repairs)
+    {
+        auto* keep = repair.first;
+        auto* duplicate = repair.second;
+        auto* group = dynamic_cast<CGroupObject*>(duplicate->GetOwner());
+        if (!group || !group->ReplaceDuplicateMember(duplicate, keep)) continue;
+        for (auto* item : Scene->ListObj(OBJCLASS_SECTOR))
+            static_cast<CSector*>(item)->ReplaceDuplicateObject(duplicate, keep);
+        if (Scene->FindObjectInSnapList(duplicate)) Scene->AddToSnapList(keep, false);
+        if (duplicate->Selected()) keep->Select(TRUE);
+        ELog.Msg(mtInformation, "Auto-fixed duplicate group object '%s': kept '%s' in group '%s'.", duplicate->GetName(), keep->GetName(), group->GetName());
+        Scene->RemoveObject(duplicate, false, true);
+        xr_delete(duplicate);
+        ++repaired;
+    }
+    if (repaired)
+    {
+        Scene->Modified();
+        Scene->UndoSave();
+        UI->UpdateScene(true);
+        ExecCommand(COMMAND_UPDATE_PROPERTIES);
+        ELog.Msg(mtInformation, "Auto-fixed %u duplicate group object(s). Undo is available.", repaired);
+    }
+    return repaired;
 }
 
 bool ESceneObjectTool::Validate(bool full_test)
@@ -67,17 +145,17 @@ bool ESceneObjectTool::Validate(bool full_test)
     for (ObjectIt a_it = m_Objects.begin(); a_it != m_Objects.end(); a_it++)
     {
         A = (CSceneObject *)(*a_it);
-        for (ObjectIt b_it = m_Objects.begin(); b_it != m_Objects.end(); b_it++)
+        for (ObjectIt b_it = std::next(a_it); b_it != m_Objects.end(); b_it++)
         {
             B = (CSceneObject *)(*b_it);
             if (A == B)
                 continue;
             if (A->RefCompare(B->GetReference()))
             {
-                if (A->GetPosition().similar(B->GetPosition(), EPS_L))
+                if (A->IsIdenticalPlacement(*B))
                 {
                     bRes = false;
-                    ELog.Msg(mtError, "Duplicate object position '%s'-'%s' with reference '%s'.", A->GetName(), B->GetName(), A->RefName());
+                    ELog.Msg(mtError, "Duplicate object placement '%s'-'%s' with reference '%s'.", A->GetName(), B->GetName(), A->RefName());
                 }
             }
         }

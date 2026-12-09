@@ -217,6 +217,9 @@ void UIMainMenuForm::Draw()
                 ExecCommand(COMMAND_VALIDATE_SCENE);
             if (ImGui::BeginMenu("Validation Options"))
             {
+                ImGui::MenuItem("Auto-fix Duplicate Group Objects", nullptr, &ESceneObjectTool::AutoRepairGroupDuplicates());
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("Merge identical group/standalone objects during validation. Preserves groups and sector links; Undo is available. Different rotations, scales and materials are kept.");
                 ImGui::MenuItem("Auto-fix Unassociated Meshes", nullptr, &EScene::AutoRepairValidation());
                 if (ImGui::IsItemHovered())
                     ImGui::SetTooltip("Assign free meshes to the default sector before validation. Undo is available.");

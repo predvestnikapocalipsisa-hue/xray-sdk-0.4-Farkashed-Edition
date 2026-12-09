@@ -397,6 +397,9 @@ bool EScene::Validate(bool bNeedOkMsg, bool bTestPortal, bool bTestHOM, bool bTe
         xr_string report;
         {
             CLogDialogBatch batch;
+            if (canRepair && ESceneObjectTool::AutoRepairGroupDuplicates())
+                if (auto* objects = dynamic_cast<ESceneObjectTool*>(GetOTool(OBJCLASS_SCENEOBJECT)))
+                    objects->RepairGroupDuplicates();
             if (repair && bTestPortal && (ObjCount(OBJCLASS_SECTOR) || ObjCount(OBJCLASS_PORTAL)))
                 PortalUtils.RepairUnassociatedMeshes();
             result = ValidateChecks(bTestPortal, bTestHOM, bTestGlow, bTestShaderCompatible, bFullTest, hasUnassociated);

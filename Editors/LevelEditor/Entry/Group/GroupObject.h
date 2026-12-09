@@ -32,6 +32,7 @@ public:
 	bool CanUngroup(bool bMsg);
 	void GroupObjects(ObjectList &lst);
 	void UngroupObjects();
+    bool ReplaceDuplicateMember(CCustomObject* oldObject, CCustomObject* replacement);
 	u32 GetObjects(ObjectList &lst);
 	IC int ObjectInGroupCount() { return m_ObjectsInGroup.size(); }
 

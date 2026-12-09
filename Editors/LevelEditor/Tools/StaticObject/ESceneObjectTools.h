@@ -34,6 +34,8 @@ public:
 public:
     ESceneObjectTool();
     void ReloadReferences();
+    static bool& AutoRepairGroupDuplicates();
+    unsigned RepairGroupDuplicates();
 
     virtual bool AllowEnabling() { return false; }
 

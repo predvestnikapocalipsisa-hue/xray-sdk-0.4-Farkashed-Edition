@@ -101,11 +101,11 @@ bool CGroupObject::AppendObjectLoadCB(CCustomObject *object)
     m_ObjectsInGroup.resize(m_ObjectsInGroup.size() + 1);
     m_ObjectsInGroup.back().pObject = object;
 
-    string256 buf;
-    Scene->GenObjectName(object->FClassID, buf, object->GetName());
-    LPCSTR N = object->GetName();
-    if (xr_strcmp(N, buf) != 0)
+    // Keep authored names: sectors and snap lists resolve these after groups load.
+    if (Scene->FindObjectByName(object->GetName(), OBJCLASS_DUMMY))
     {
+        string256 buf;
+        Scene->GenObjectName(object->FClassID, buf, object->GetName());
         Msg("Load_Append name changed from[%s] to[%s]", object->GetName(), buf);
         object->SetName(buf);
     }
@@ -449,6 +449,23 @@ void CGroupObject::OnShowHint(AStringVec &dest)
         dest.push_back(it->pObject->GetName());
 }
 //----------------------------------------------------
+
+bool CGroupObject::ReplaceDuplicateMember(CCustomObject* oldObject, CCustomObject* replacement)
+{
+    if (!replacement || replacement->GetOwner()) return false;
+    for (auto& member : m_ObjectsInGroup)
+    {
+        if (member.pObject != oldObject) continue;
+        member.pObject = replacement;
+        replacement->m_pOwnerObject = this;
+        replacement->m_CO_Flags.set(flObjectInGroup, TRUE);
+        replacement->m_CO_Flags.set(flObjectInGroupUnique, oldObject->m_CO_Flags.test(flObjectInGroupUnique));
+        oldObject->m_pOwnerObject = nullptr;
+        oldObject->m_CO_Flags.set(flObjectInGroup | flObjectInGroupUnique, FALSE);
+        return true;
+    }
+    return false;
+}
 
 void CGroupObject::OnObjectRemove(const CCustomObject *object)
 {

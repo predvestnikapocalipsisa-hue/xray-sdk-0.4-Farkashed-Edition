@@ -101,6 +101,7 @@ public:
     virtual void FillProp(LPCSTR pref, PropItemVec &values);
     virtual bool GetSummaryInfo(SSceneSummary *inf);
 
+    void ReplaceDuplicateObject(CSceneObject* oldObject, CSceneObject* replacement);
     bool AddMesh(CSceneObject *O, CEditableMesh *M); // возвращает добавлен ли объект
     int DelMesh(CSceneObject *O, CEditableMesh *M);  // 0-не удален 1-удален 2-удален сектор вообще
 

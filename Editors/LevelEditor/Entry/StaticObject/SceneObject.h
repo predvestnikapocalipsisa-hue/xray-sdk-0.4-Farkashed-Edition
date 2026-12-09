@@ -60,6 +60,7 @@ public:
 	IC CEditableObject *GetReference() { return m_pReference; }
 	CEditableObject *SetReference(LPCSTR ref_name);
 	CEditableObject *UpdateReference();
+    bool IsIdenticalPlacement(const CSceneObject& other) const;
 	IC EditMeshVec *Meshes() { return m_pReference ? &m_pReference->Meshes() : 0; }
 	virtual LPCSTR RefName() { return m_pReference ? m_pReference->GetName() : 0; }
 	virtual bool CanAttach() { return true; }

@@ -75,6 +75,20 @@ bool CSector::FindSectorItem(CSceneObject *o, CEditableMesh *m, SItemIt &it)
     return false;
 }
 
+void CSector::ReplaceDuplicateObject(CSceneObject* oldObject, CSceneObject* replacement)
+{
+    for (auto it = sector_items.begin(); it != sector_items.end();)
+    {
+        if (it->object != oldObject) { ++it; continue; }
+        const auto* mesh = it->mesh;
+        const bool alreadyPresent = std::any_of(sector_items.begin(), sector_items.end(),
+            [replacement, mesh](const CSectorItem& item) { return item.object == replacement && item.mesh == mesh; });
+        if (alreadyPresent) it = sector_items.erase(it);
+        else { it->object = replacement; ++it; }
+        m_Flags.set(flNeedUpdateVolume, TRUE);
+    }
+}
+
 bool CSector::AddMesh(CSceneObject *O, CEditableMesh *M)
 {
     VERIFY(O && M);

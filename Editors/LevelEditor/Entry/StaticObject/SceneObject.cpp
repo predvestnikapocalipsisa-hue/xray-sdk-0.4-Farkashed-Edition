@@ -9,6 +9,26 @@ CSceneObject::CSceneObject(LPVOID data, LPCSTR name) : CCustomObject(data, name)
     Construct(data);
 }
 
+bool CSceneObject::IsIdenticalPlacement(const CSceneObject& other) const
+{
+    if (!m_pReference || m_pReference != other.m_pReference || HasMotion() || other.HasMotion()) return false;
+    // A shared origin is common in authored levels; rotation, scale and material overrides matter too.
+    if (!FPosition.similar(other.FPosition, EPS_S) || !FRotation.similar(other.FRotation, EPS_S) ||
+        !FScale.similar(other.FScale, EPS_S) || Visible() != other.Visible() || m_Flags.get() != other.m_Flags.get()) return false;
+    const u32 groupFlags = flObjectInGroup | flObjectInGroupUnique;
+    if ((m_CO_Flags.get() & ~groupFlags) != (other.m_CO_Flags.get() & ~groupFlags)) return false;
+    if (m_Surfaces.size() != other.m_Surfaces.size()) return false;
+    for (size_t i = 0; i < m_Surfaces.size(); ++i)
+    {
+        const auto* a = m_Surfaces[i];
+        const auto* b = other.m_Surfaces[i];
+        if (a->m_Name != b->m_Name || a->m_Texture != b->m_Texture || a->m_VMap != b->m_VMap ||
+            a->m_ShaderName != b->m_ShaderName || a->m_ShaderXRLCName != b->m_ShaderXRLCName ||
+            a->m_GameMtlName != b->m_GameMtlName || a->m_Flags.get() != b->m_Flags.get() || a->m_dwFVF != b->m_dwFVF) return false;
+    }
+    return true;
+}
+
 void CSceneObject::Construct(LPVOID data)
 {
     FClassID = OBJCLASS_SCENEOBJECT;
