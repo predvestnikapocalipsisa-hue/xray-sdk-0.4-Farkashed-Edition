@@ -251,6 +251,8 @@ public:
     Fvector t_vScale;
     Fvector t_vRotate;
 
+    bool m_GeometryRepaired;
+    void OnGeometryRepaired();
     bool bOnModified;
     IC bool IsModified() { return bOnModified; }
     IC void Modified() { bOnModified = true; }

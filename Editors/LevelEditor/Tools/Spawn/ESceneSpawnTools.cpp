@@ -132,6 +132,12 @@ void ESceneSpawnTool::ReloadSettings()
     if (pForm) static_cast<UISpawnTool*>(pForm)->RefreshList();
 }
 
+void ESceneSpawnTool::OnDeviceDestroy()
+{
+    m_Icons.clear();
+    inherited::OnDeviceDestroy();
+}
+
 ESceneSpawnTool::~ESceneSpawnTool()
 {
     FreeLibrary(hXRSE_FACTORY);

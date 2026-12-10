@@ -61,7 +61,7 @@ bool CLE_Visual::g_NoToAll_MissingVisual = false;
 
 CLE_Visual::~CLE_Visual()
 {
-    ::Render->model_Delete(visual, TRUE);
+    if (visual) ::Render->model_Delete(visual, TRUE);
 }
 
 void CLE_Visual::OnDrawUI()
@@ -326,11 +326,25 @@ void CSpawnPoint::SSpawnData::WritePacket(NET_Packet& packet)
     else m_Data->Spawn_Write(packet, TRUE);
 }
 
+void CSpawnPoint::SSpawnData::ReleaseDeviceVisuals()
+{
+    // Shader Editor resets the shared model pool, including models in inactive level tabs.
+    // Release them while the old pool still exists, and leave no borrowed pointers behind.
+    if (m_Visual && m_Visual->visual) ::Render->model_Delete(m_Visual->visual, TRUE);
+    for (auto*& helper : m_VisualHelpers) xr_delete(helper);
+    m_VisualHelpers.clear();
+    m_PassesOf = nullptr;
+    m_ModelPasses = 0;
+    m_RenderFrame = 0;
+}
+
 void CSpawnPoint::SSpawnData::Destroy()
 {
-    XrSE_Factory::destroy_entity(m_Data);
+    ReleaseDeviceVisuals();
     xr_delete(m_Visual);
     xr_delete(m_Motion);
+    XrSE_Factory::destroy_entity(m_Data);
+    m_Look = nullptr;
 }
 void CSpawnPoint::SSpawnData::get_bone_xform(LPCSTR name, Fmatrix& xform)
 {
@@ -729,7 +743,11 @@ void CSpawnPoint::SSpawnData::OnFrame()
     if (m_Visual)
     {
         if (m_Data->m_editor_flags.is(ISE_Abstract::flVisualChange))
+        {
+            m_PassesOf = nullptr;
+            m_ModelPasses = 0;
             m_Visual->OnChangeVisual();
+        }
 
         if (m_Data->m_editor_flags.is(ISE_Abstract::flVisualAnimationChange))
         {
@@ -840,6 +858,23 @@ void CSpawnPoint::Construct(LPVOID data)
         else
             m_Type = ptSpawnPoint;
     }
+}
+
+void CSpawnPoint::OnDeviceDestroy()
+{
+    DeletePhysicsShell(); // Skeleton callbacks must be released before their models.
+    m_SpawnData.ReleaseDeviceVisuals();
+    if (m_AttachedObject) m_AttachedObject->OnDeviceDestroy();
+    inherited::OnDeviceDestroy();
+}
+
+void CSpawnPoint::OnDeviceCreate()
+{
+    inherited::OnDeviceCreate();
+    if (m_AttachedObject) m_AttachedObject->OnDeviceCreate();
+    if (m_SpawnData.Valid())
+        m_SpawnData.m_Data->set_editor_flag(ISE_Abstract::flVisualChange | ISE_Abstract::flVisualAnimationChange);
+    // OnFrame recreates primary/helper models in the new pool when this scene resumes.
 }
 
 void CSpawnPoint::OnSceneRemove()

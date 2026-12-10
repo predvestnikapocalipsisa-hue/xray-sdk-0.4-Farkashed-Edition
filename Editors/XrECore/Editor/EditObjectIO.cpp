@@ -31,6 +31,8 @@ bool CEditableObject::Load(const char *fname)
         {
             m_LoadName = fname;
             m_ObjectVersion = age;
+            if (m_GeometryRepaired)
+                Save(fname); // Backup + atomic replacement; failed writes keep repaired memory.
         }
         return bRes;
     }
@@ -58,6 +60,39 @@ bool CEditableObject::Save(const char *fname)
             t_vPosition.set(0, 0, 0);
             t_vScale.set(1, 1, 1);
         }
+    }
+
+    // Auto-repaired topology is persisted by the normal library save path.
+    // Keep a unique original and atomically replace it only after serialization.
+    if (m_GeometryRepaired)
+    {
+        const xr_string target = fname;
+        string128 suffix;
+        xr_sprintf(suffix, ".geometry-backup-%lu-%llu", GetCurrentProcessId(), GetTickCount64());
+        const xr_string backup = target + suffix;
+        const xr_string temporary = backup + ".tmp";
+        if (FS.exist(fname) && !CopyFileA(fname, backup.c_str(), TRUE))
+        {
+            ELog.Msg(mtInformation, "Geometry auto-repair: cannot back up '%s'; changes remain in memory.", fname);
+            return false;
+        }
+        CMemoryWriter repaired;
+        repaired.open_chunk(EOBJ_CHUNK_OBJECT_BODY);
+        Save(repaired);
+        repaired.close_chunk();
+        if (!repaired.save_to(temporary.c_str()) ||
+            !MoveFileExA(temporary.c_str(), fname, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+        {
+            DeleteFileA(temporary.c_str());
+            Modified();
+            ELog.Msg(mtInformation, "Geometry auto-repair: cannot save '%s'; changes remain in memory.", fname);
+            return false;
+        }
+        m_GeometryRepaired = false;
+        m_LoadName = fname;
+        m_ObjectVersion = (int)FS.get_file_age(fname);
+        Msg("Geometry auto-repair: saved '%s' (original backup: '%s').", fname, backup.c_str());
+        return true;
     }
 
     // save object

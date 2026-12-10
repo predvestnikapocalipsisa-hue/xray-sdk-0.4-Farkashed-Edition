@@ -6,6 +6,8 @@
 #pragma hdrstop
 
 #include "EditMesh.h"
+#include "EditObject.h"
+#include "GeometryRepair.h"
 
 //----------------------------------------------------
 void CEditableMesh::Transform(const Fmatrix &parent)
@@ -53,6 +55,25 @@ int CEditableMesh::FindSimilarWeight(st_VMap *vmap, float _w)
 
 void CEditableMesh::RebuildVMaps()
 {
+    // Deleted faces leave unused refs behind. The old rebuild allocated entries
+    // for them but never initialized their points, then serialized garbage.
+    // Give every surviving corner its own initialized ref before rebuilding.
+    VMRefsVec used_refs;
+    used_refs.reserve(m_FaceCount * 3);
+    for (u32 f = 0; f < m_FaceCount; ++f)
+        for (auto& corner : m_Faces[f].pv)
+        {
+            const st_VMapPtLst& source = m_VMRefs[corner.vmref];
+            st_VMapPtLst ref;
+            ref.count = source.count;
+            ref.pts = xr_alloc<st_VMapPt>(ref.count);
+            Memory.mem_copy(ref.pts, source.pts, ref.count * sizeof(st_VMapPt));
+            corner.vmref = used_refs.size();
+            used_refs.push_back(ref);
+        }
+    for (auto& ref : m_VMRefs) xr_free(ref.pts);
+    m_VMRefs.swap(used_refs);
+
 	//.	Log			("Rebuilding VMaps...");
 	IntVec m_VertVMap;
 	m_VertVMap.resize(m_VertCount, -1);
@@ -235,7 +256,7 @@ bool CEditableMesh::OptimizeFace(st_Face &face)
 
 	if ((mface[0] == mface[1]) || (mface[1] == mface[2]) || (mface[0] == mface[2]))
 	{
-		Msg("!Optimize: Invalid face found. Removed.");
+		Msg("Geometry auto-repair: removed a collapsed face during optimization.");
 		return false;
 	}
 	else
@@ -293,10 +314,14 @@ void CEditableMesh::OptimizeMesh(BOOL NoOpt)
 			}
 		}
 
+		if (i_del_face == int(m_FaceCount))
+			return; // Keep the original mesh if welding would collapse every face.
+
 		m_VertCount = m_NewPoints.size();
 		xr_free(m_Vertices);
 		m_Vertices = xr_alloc<Fvector>(m_VertCount);
-		Memory.mem_copy(m_Vertices, &*m_NewPoints.begin(), m_NewPoints.size() * sizeof(Fvector));
+		if (!m_NewPoints.empty())
+			Memory.mem_copy(m_Vertices, m_NewPoints.data(), m_NewPoints.size() * sizeof(Fvector));
 
 		if (i_del_face)
 		{
@@ -306,42 +331,164 @@ void CEditableMesh::OptimizeMesh(BOOL NoOpt)
 			m_Faces = xr_alloc<st_Face>(m_FaceCount - i_del_face);
 			m_SmoothGroups = xr_alloc<u32>(m_FaceCount - i_del_face);
 
+			IntVec face_remap(m_FaceCount, -1);
 			u32 new_dk = 0;
 			for (u32 dk = 0; dk < m_FaceCount; ++dk)
 			{
-				if (faces_mark[dk])
-				{
-					for (SurfFacesPairIt plp_it = m_SurfFaces.begin(); plp_it != m_SurfFaces.end(); ++plp_it)
-					{
-						IntVec &pol_lst = plp_it->second;
-						for (int k = 0; k < int(pol_lst.size()); ++k)
-						{
-							int &f = pol_lst[k];
-							if (f > (int)dk)
-							{
-								--f;
-							}
-							else if (f == (int)dk)
-							{
-								pol_lst.erase(pol_lst.begin() + k);
-								--k;
-							}
-						}
-					}
-					continue;
-				}
-				//. -----in plugin
-				//.				new_dk++;
-
+				if (faces_mark[dk]) continue;
+				face_remap[dk] = new_dk;
 				m_Faces[new_dk] = old_faces[dk];
-				m_SmoothGroups[new_dk] = old_sg[dk];
-
-				//. -----in editors
-				++new_dk;
+				m_SmoothGroups[new_dk++] = old_sg[dk];
+			}
+			for (auto it = m_SurfFaces.begin(); it != m_SurfFaces.end(); )
+			{
+				GeometryRepair::RemapFaces(it->second, face_remap);
+				if (it->second.empty()) it = m_SurfFaces.erase(it);
+				else ++it;
 			}
 			m_FaceCount = m_FaceCount - i_del_face;
 			xr_free(old_faces);
 			xr_free(old_sg);
 		}
+		RepairGeometry();
+		RebuildVMaps();
+		RecomputeBBox();
+		m_Parent->OnGeometryRepaired();
 	}
+}
+
+
+bool CEditableMesh::RepairGeometry()
+{
+    if (!m_Vertices || !m_Faces || !m_VertCount || !m_FaceCount)
+        return false;
+
+    // Check UV/weight references before RebuildVMaps dereferences them.
+    boolVec valid_refs;
+    valid_refs.resize(m_VMRefs.size(), false);
+    for (u32 r = 0; r < m_VMRefs.size(); ++r)
+    {
+        const st_VMapPtLst& ref = m_VMRefs[r];
+        bool valid = ref.count && ref.pts;
+        bool has_uv = false;
+        for (u32 p = 0; valid && p < ref.count; ++p)
+        {
+            const st_VMapPt& pt = ref.pts[p];
+            valid = pt.vmap_index >= 0 && u32(pt.vmap_index) < m_VMaps.size();
+            if (!valid) break;
+            const st_VMap* map = m_VMaps[pt.vmap_index];
+            valid = map && ((map->type == vmtUV && map->dim == 2) ||
+                (map->type == vmtWeight && map->dim == 1));
+            if (!valid) break;
+            valid = pt.index >= 0 && size_t(pt.index) < map->getVM().size() / map->dim;
+            if (!valid) break;
+            for (u32 dim = 0; dim < map->dim; ++dim)
+                valid = valid && std::isfinite(map->getVM()[pt.index * map->dim + dim]);
+            has_uv = has_uv || map->type == vmtUV;
+        }
+        valid_refs[r] = valid && has_uv;
+    }
+
+    IntVec owners(m_FaceCount, -1), face_remap(m_FaceCount, -1), vertex_remap(m_VertCount, -1);
+    bool changed = false;
+    int surface_id = 0;
+    for (const auto& surface : m_SurfFaces)
+    {
+        if (surface.second.empty()) changed = true;
+        for (int face : surface.second)
+        {
+            if (!surface.first || face < 0 || u32(face) >= m_FaceCount || owners[face] != -1)
+                changed = true;
+            else
+                owners[face] = surface_id;
+        }
+        ++surface_id;
+    }
+    u32 face_count = 0, vertex_count = 0;
+    for (u32 f = 0; f < m_FaceCount; ++f)
+    {
+        const st_Face& face = m_Faces[f];
+        bool valid = owners[f] != -1;
+        for (int k = 0; valid && k < 3; ++k)
+        {
+            const st_FaceVert& corner = face.pv[k];
+            valid = corner.pindex >= 0 && u32(corner.pindex) < m_VertCount &&
+                corner.vmref >= 0 && u32(corner.vmref) < valid_refs.size() && valid_refs[corner.vmref];
+            if (valid) valid = GeometryRepair::Finite(m_Vertices[corner.pindex]);
+        }
+        Fvector normal;
+        if (valid)
+            valid = GeometryRepair::FaceNormal(m_Vertices[face.pv[0].pindex],
+                m_Vertices[face.pv[1].pindex], m_Vertices[face.pv[2].pindex], normal);
+        if (!valid) { changed = true; continue; }
+        face_remap[f] = face_count++;
+        for (const auto& corner : face.pv)
+            if (vertex_remap[corner.pindex] == -1)
+                vertex_remap[corner.pindex] = vertex_count++;
+    }
+    // Fully damaged meshes are reported rather than silently emptied.
+    if (!face_count) return false;
+    changed = changed || vertex_count != m_VertCount || !m_SmoothGroups;
+    if (!changed) return true;
+
+#ifdef _EDITOR
+    UnloadRenderBuffers();
+    UnloadCForm();
+#endif
+    UnloadFNormals(true);
+    UnloadVNormals(true);
+    UnloadSVertices(true);
+    UnloadAdjacency(true);
+    Fvector* vertices = xr_alloc<Fvector>(vertex_count);
+    st_Face* faces = xr_alloc<st_Face>(face_count);
+    u32* groups = xr_alloc<u32>(face_count);
+    VMRefsVec refs;
+    refs.reserve(face_count * 3);
+    for (u32 v = 0; v < m_VertCount; ++v)
+        if (vertex_remap[v] >= 0) vertices[vertex_remap[v]] = m_Vertices[v];
+    for (u32 f = 0; f < m_FaceCount; ++f)
+    {
+        if (face_remap[f] < 0) continue;
+        st_Face& face = faces[face_remap[f]];
+        face = m_Faces[f];
+        groups[face_remap[f]] = m_SmoothGroups ? m_SmoothGroups[f] : u32(-1);
+        for (auto& corner : face.pv)
+        {
+            const st_VMapPtLst& old = m_VMRefs[corner.vmref];
+            st_VMapPtLst ref;
+            ref.count = old.count;
+            ref.pts = xr_alloc<st_VMapPt>(ref.count);
+            Memory.mem_copy(ref.pts, old.pts, ref.count * sizeof(st_VMapPt));
+            corner.vmref = refs.size();
+            refs.push_back(ref);
+            corner.pindex = vertex_remap[corner.pindex];
+        }
+    }
+    surface_id = 0;
+    for (auto it = m_SurfFaces.begin(); it != m_SurfFaces.end(); )
+    {
+        IntVec indices;
+        for (int f : it->second)
+            if (f >= 0 && u32(f) < m_FaceCount && owners[f] == surface_id && face_remap[f] >= 0)
+                indices.push_back(face_remap[f]);
+        std::sort(indices.begin(), indices.end());
+        indices.erase(std::unique(indices.begin(), indices.end()), indices.end());
+        it->second.swap(indices);
+        ++surface_id;
+        if (it->second.empty()) it = m_SurfFaces.erase(it);
+        else ++it;
+    }
+    for (auto& ref : m_VMRefs) xr_free(ref.pts);
+    m_VMRefs.swap(refs);
+    xr_free(m_Vertices); m_Vertices = vertices;
+    xr_free(m_Faces); m_Faces = faces;
+    xr_free(m_SmoothGroups); m_SmoothGroups = groups;
+    Msg("Geometry auto-repair: '%s' / '%s': removed %u damaged faces and %u unused/invalid vertices.",
+        m_Parent->GetName(), m_Name.c_str(), m_FaceCount - face_count, m_VertCount - vertex_count);
+    m_FaceCount = face_count;
+    m_VertCount = vertex_count;
+    RebuildVMaps();
+    RecomputeBBox();
+    m_Parent->OnGeometryRepaired();
+    return true;
 }

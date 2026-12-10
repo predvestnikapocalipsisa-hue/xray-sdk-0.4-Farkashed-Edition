@@ -105,7 +105,7 @@ bool CSector::AddMesh(CSceneObject *O, CEditableMesh *M)
     return false;
 }
 
-int CSector::DelMesh(CSceneObject *O, CEditableMesh *M)
+int CSector::DelMesh(CSceneObject *O, CEditableMesh *M, bool deleteEmpty)
 {
     VERIFY(O && M);
     int res = 0;
@@ -116,7 +116,7 @@ int CSector::DelMesh(CSceneObject *O, CEditableMesh *M)
         m_Flags.set(flNeedUpdateVolume, TRUE);
         res = 1;
     }
-    if (sector_items.empty())
+    if (res && sector_items.empty() && deleteEmpty)
     {
         res = 2;
         ELog.Msg(mtInformation, "Last mesh deleted.\nSector has no meshes and will be removed.");
@@ -127,12 +127,14 @@ int CSector::DelMesh(CSceneObject *O, CEditableMesh *M)
 
 bool CSector::GetBox(Fbox &box)
 {
+    if (sector_items.empty()) return false;
     box.set(m_SectorBox);
     return true;
 }
 
 void CSector::Render(int priority, bool strictB2F)
 {
+    if (sector_items.empty()) return;
     ESceneSectorTool *lt = dynamic_cast<ESceneSectorTool *>(FParentTools);
     VERIFY(lt);
     if (2 == priority)
@@ -193,6 +195,7 @@ void CSector::Move(Fvector &amount)
 
 bool CSector::FrustumPick(const CFrustum &frustum)
 {
+    if (sector_items.empty()) return false;
     if (!frustum.testSphere_dirty(m_SectorCenter, m_SectorRadius))
         return false;
     for (SItemIt s_it = sector_items.begin(); s_it != sector_items.end(); s_it++)
@@ -213,6 +216,11 @@ bool CSector::RayPick(float &distance, const Fvector &start, const Fvector &dire
 
 void CSector::UpdateVolume()
 {
+    if (sector_items.empty())
+    {
+        m_Flags.set(flNeedUpdateVolume, FALSE);
+        return;
+    }
     Fbox bb;
     Fvector pt;
     m_SectorBox.invalidate();

@@ -7,6 +7,8 @@ class EParticlesObject : public CCustomObject
 	shared_str m_RefName;
 
 	IParticleCustom *m_Particles;
+    bool m_ReloadParticles = false;
+    bool m_ResumeParticles = false;
 	GameTypeChooser m_GameType;
 
 	void OnRefChange(PropValue *V);

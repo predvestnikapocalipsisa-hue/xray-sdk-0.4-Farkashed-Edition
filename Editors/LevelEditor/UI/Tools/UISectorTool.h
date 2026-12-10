@@ -12,6 +12,8 @@ public:
 	IC void SetCreateNewSingle(bool mode) { m_CreateNewSingle = mode; }
 	IC bool IsMeshAdd() const { return m_MeshAdd; }
 	IC bool IsBoxPick() const { return m_BoxPick; }
+    bool PickObjects() const { return m_SelectObjects; }
+    bool ReassignExisting() const { return m_ReassignExisting; }
 
 private:
 	bool m_CreateNewMultiple;
@@ -19,4 +21,10 @@ private:
 	bool m_MeshAdd;
 	bool m_BoxPick;
 	bool m_Edit;
+    bool m_SelectObjects = true;
+    bool m_ReassignExisting = true;
+    bool m_OnlyUnassigned = false;
+    char m_TargetSector[256] = {};
+    char m_SectorFilter[96] = {};
+    char m_NewSectorName[128] = {};
 };

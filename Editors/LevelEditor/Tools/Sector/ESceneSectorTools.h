@@ -14,6 +14,7 @@ protected:
     };
     Flags32 m_Flags;
 
+    xr_string m_AssignmentStatus;
     CSector* m_pAutoSector = nullptr; 
 
     virtual void CreateControls();
@@ -30,7 +31,15 @@ public:
     virtual void OnObjectAppend(CCustomObject* O);
 
     IC CSector* GetCurrentSector() { return m_pAutoSector; }
-    IC void SetAutoSector(CSector* s) { m_pAutoSector = s; }
+    void SetAutoSector(CSector* sector);
+    void SelectedGeometry(ObjectList& objects) const;
+    bool ReassignMesh(CSector* target, CSceneObject* object, CEditableMesh* mesh, bool onlyUnassigned = false);
+    unsigned AssignSelected(CSector* target, bool onlyUnassigned = false);
+    unsigned AssignObjects(CSector* target, const ObjectList& objects, bool onlyUnassigned, bool saveUndo = true);
+    CSector* CreateSector(LPCSTR name, bool fromSelection);
+    void SelectSectorObjects(CSector* sector);
+    unsigned RemoveEmptySectors();
+    LPCSTR AssignmentStatus() const { return m_AssignmentStatus.c_str(); }
 
     void _OnObjectRemove(CSceneObject *O);
     virtual void OnBeforeObjectChange(CCustomObject *O);
@@ -41,6 +50,8 @@ public:
     {
         inherited::Clear(bSpecific);
         m_Flags.zero();
+        m_pAutoSector = nullptr;
+        m_AssignmentStatus.clear();
     }
     // IO
     virtual bool IsNeedSave() { return true; }

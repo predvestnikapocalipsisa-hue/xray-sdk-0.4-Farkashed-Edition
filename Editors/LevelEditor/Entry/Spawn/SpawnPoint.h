@@ -90,6 +90,7 @@ public:
         }
         void Create(LPCSTR entity_ref, CLASS_ID compiledClass = 0);
         void Destroy();
+        void ReleaseDeviceVisuals();
         bool ReadPacket(NET_Packet& packet);
         void WritePacket(NET_Packet& packet);
         bool Valid() const { return m_Data; }
@@ -185,6 +186,8 @@ public:
     virtual bool GetBox(Fbox& box);
 
     virtual void OnFrame();
+    void OnDeviceDestroy() override;
+    void OnDeviceCreate() override;
 
     virtual void Select(int flag);
 

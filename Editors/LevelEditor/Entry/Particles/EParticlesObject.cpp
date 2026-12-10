@@ -64,9 +64,7 @@ void EParticlesObject::Construct(LPVOID data)
 
 EParticlesObject::~EParticlesObject()
 {
-    auto model = dynamic_cast<IRenderVisual *>(m_Particles);
-    ::Render->model_Delete(model);
-    m_Particles = nullptr;
+    OnDeviceDestroy();
 }
 
 bool EParticlesObject::GetBox(Fbox &box)
@@ -93,6 +91,21 @@ void EParticlesObject::OnUpdateTransform()
 void EParticlesObject::OnFrame()
 {
     inherited::OnFrame();
+    if (m_ReloadParticles)
+    {
+        m_ReloadParticles = false;
+        const shared_str reference = m_RefName;
+        if (Compile(reference.c_str()))
+        {
+            if (m_ResumeParticles) Play();
+        }
+        else
+        {
+            m_RefName = reference;
+            Msg("! Cannot restore particle '%s' after device reset.", reference.c_str());
+        }
+        m_ResumeParticles = false;
+    }
     Fbox bb;
     GetBox(bb);
     if (::Render->occ_visible(bb))
@@ -285,6 +298,12 @@ void EParticlesObject::OnDeviceCreate()
 
 void EParticlesObject::OnDeviceDestroy()
 {
+    if (!m_Particles) return; // Groups and scene tools may both visit the same object.
+    m_ResumeParticles = !!m_Particles->IsPlaying();
+    m_ReloadParticles = m_RefName.size() != 0;
+    auto* model = dynamic_cast<IRenderVisual*>(m_Particles);
+    ::Render->model_Delete(model, TRUE);
+    m_Particles = nullptr;
 }
 
 bool EParticlesObject::ExportGame(SExportStreams *F)

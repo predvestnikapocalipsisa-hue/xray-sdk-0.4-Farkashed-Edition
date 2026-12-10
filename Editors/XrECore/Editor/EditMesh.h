@@ -448,6 +448,8 @@ public:
 	int FindVMapByName(VMapVec &vmaps, const char *name, u8 t, bool polymap);
 	void RebuildVMaps();
 
+	// Sanitizes topology before maps, picking and rendering dereference indices.
+	bool RepairGeometry();
 	bool Validate();
 };
 //----------------------------------------------------

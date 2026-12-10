@@ -61,6 +61,7 @@ CEditableObject::CEditableObject(LPCSTR name) : m_physics_shell(0),
     a_vRotate.set(0.f, 0.f, 0.f);
 
     bOnModified = false;
+    m_GeometryRepaired = false;
 
     m_RefCount = 0;
 
@@ -296,8 +297,8 @@ void CEditableObject::Optimize()
     for (EditMeshIt m_def = m_Meshes.begin(); m_def != m_Meshes.end(); m_def++)
     {
         (*m_def)->OptimizeMesh(false);
-        (*m_def)->RebuildVMaps();
     }
+    UpdateBox();
 }
 
 bool CEditableObject::Validate()
@@ -348,4 +349,11 @@ Fobb &CEditableObject::LL_GetBox(u16 bone_id)
     VERIFY(false);
     static Fobb dummy_box;
     return dummy_box;
+}
+
+void CEditableObject::OnGeometryRepaired()
+{
+    m_GeometryRepaired = true;
+    m_FaceCount = m_VertexCount = -1;
+    Modified();
 }

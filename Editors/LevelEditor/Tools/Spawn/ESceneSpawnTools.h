@@ -40,6 +40,7 @@ public:
     IC int RenderPriority() { return 1; }
 
     void ReloadSettings();
+    void OnDeviceDestroy() override;
     void FillProp(LPCSTR pref, PropItemVec &items);
 
     virtual void Clear(bool bSpecific = false)

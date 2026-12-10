@@ -26,16 +26,16 @@ void TUI_ControlSectorAdd::AddMesh()
     CSector *sector = PortalUtils.GetSelectedSector();
     if (!sector)
         return;
+    auto* tool = static_cast<ESceneSectorTool*>(parent_tool);
+    auto* panel = static_cast<UISectorTool*>(parent_tool->pForm);
     SRayPickInfo pinf;
-    if (Scene->RayPickObject(pinf.inf.range, UI->m_CurrentRStart, UI->m_CurrentRDir, OBJCLASS_SCENEOBJECT, &pinf, 0))
-        sector->AddMesh(dynamic_cast<CSceneObject *>(pinf.s_obj), pinf.e_mesh);
-    else if (Scene->RayPickObject(pinf.inf.range, UI->m_CurrentRStart, UI->m_CurrentRDir, OBJCLASS_GROUP, &pinf, 0))
+    if (Scene->RayPickObject(pinf.inf.range, UI->m_CurrentRStart, UI->m_CurrentRDir, OBJCLASS_SCENEOBJECT, &pinf, 0) ||
+        Scene->RayPickObject(pinf.inf.range, UI->m_CurrentRStart, UI->m_CurrentRDir, OBJCLASS_GROUP, &pinf, 0))
     {
-        CSceneObject *so = dynamic_cast<CSceneObject *>(pinf.s_obj);
-        if (so)
-        {
-            sector->AddMesh(so, pinf.e_mesh);
-        }
+        auto* object = dynamic_cast<CSceneObject*>(pinf.s_obj);
+        const bool changed = panel->ReassignExisting() ? tool->ReassignMesh(sector, object, pinf.e_mesh) :
+            (object && sector->AddMesh(object, pinf.e_mesh));
+        if (changed) Scene->UndoSave();
     }
 }
 
@@ -47,7 +47,7 @@ void TUI_ControlSectorAdd::DelMesh()
         return;
     SRayPickInfo pinf;
     if (Scene->RayPickObject(pinf.inf.range, UI->m_CurrentRStart, UI->m_CurrentRDir, OBJCLASS_SCENEOBJECT, &pinf, 0))
-        sector->DelMesh(dynamic_cast<CSceneObject *>(pinf.s_obj), pinf.e_mesh);
+        if (sector->DelMesh(dynamic_cast<CSceneObject *>(pinf.s_obj), pinf.e_mesh, false)) Scene->UndoSave();
 }
 
 bool TUI_ControlSectorAdd::AddSector()
@@ -206,9 +206,12 @@ bool TUI_ControlSectorAdd::End(TShiftState _Shift)
                         if ((*m_def)->FrustumPick(frustum, matrix))
                         {
                             if (fraSector->IsMeshAdd())
-                                sector->AddMesh(O_ref, *m_def);
-                            else if (sector->DelMesh(O_ref, *m_def))
-                                break;
+                            {
+                                if (fraSector->ReassignExisting())
+                                    static_cast<ESceneSectorTool*>(parent_tool)->ReassignMesh(sector, O_ref, *m_def);
+                                else sector->AddMesh(O_ref, *m_def);
+                            }
+                            else sector->DelMesh(O_ref, *m_def, false);
                         }
                     }
                 }
@@ -245,9 +248,28 @@ void TUI_ControlSectorSelect::OnExit()
 }
 bool TUI_ControlSectorSelect::Start(TShiftState Shift)
 {
-    bool bRes = SelectStart(Shift);
-    //	if(!bBoxSelection) pFrame->OnChange();
-    return bRes;
+    if (!pFrame || !pFrame->PickObjects()) return SelectStart(Shift);
+    if (CheckSnapList(Shift)) return false;
+    if (Shift == ssRBOnly)
+    { ExecCommand(COMMAND_SHOWCONTEXTMENU, OBJCLASS_SECTOR); return false; }
+    if (!((Shift & ssCtrl) || (Shift & ssAlt)))
+    {
+        Scene->SelectObjects(false, OBJCLASS_SCENEOBJECT);
+        Scene->SelectObjects(false, OBJCLASS_GROUP);
+    }
+    float objectDistance = UI->ZFar(), groupDistance = UI->ZFar();
+    Scene->GetOTool(OBJCLASS_SCENEOBJECT)->RaySelect(1, objectDistance, UI->m_CurrentRStart, UI->m_CurrentRDir, TRUE);
+    Scene->GetOTool(OBJCLASS_GROUP)->RaySelect(1, groupDistance, UI->m_CurrentRStart, UI->m_CurrentRDir, TRUE);
+    const auto pickedClass = groupDistance < objectDistance ? OBJCLASS_GROUP : OBJCLASS_SCENEOBJECT;
+    const int count = Scene->RaySelect((Shift & ssCtrl) ? -1 : (Shift & ssAlt) ? 0 : 1, pickedClass);
+    bBoxSelection = ((count != 0) && ((Shift & ssCtrl) || (Shift & ssAlt))) || count == 0;
+    if (bBoxSelection)
+    {
+        UI->EnableSelectionRect(true);
+        UI->UpdateSelectionRect(UI->m_StartCp, UI->m_CurrentCp);
+    }
+    ExecCommand(COMMAND_UPDATE_PROPERTIES);
+    return bBoxSelection;
 }
 void TUI_ControlSectorSelect::Move(TShiftState Shift)
 {
@@ -256,7 +278,14 @@ void TUI_ControlSectorSelect::Move(TShiftState Shift)
 
 bool TUI_ControlSectorSelect::End(TShiftState Shift)
 {
-    bool bRes = SelectEnd(Shift);
-    //	if (bBoxSelection) pFrame->OnChange();
-    return bRes;
+    if (!pFrame || !pFrame->PickObjects()) return SelectEnd(Shift);
+    if (bBoxSelection)
+    {
+        UI->EnableSelectionRect(false);
+        bBoxSelection = false;
+        Scene->FrustumSelect(Shift & ssAlt ? 0 : 1, OBJCLASS_SCENEOBJECT);
+        Scene->FrustumSelect(Shift & ssAlt ? 0 : 1, OBJCLASS_GROUP);
+    }
+    ExecCommand(COMMAND_UPDATE_PROPERTIES);
+    return true;
 }

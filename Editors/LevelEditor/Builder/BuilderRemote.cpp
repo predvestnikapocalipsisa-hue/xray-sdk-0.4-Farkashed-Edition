@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../../XrECore/Editor/GeometryRepair.h"
 
 // !!! использовать prefix если нужно имя !!! (Связано с группами)
 
@@ -498,12 +499,7 @@ void SceneBuilder::Clear()
 //------------------------------------------------------------------------------
 float CalcArea(const Fvector &v0, const Fvector &v1, const Fvector &v2)
 {
-    float e1 = v0.distance_to(v1);
-    float e2 = v0.distance_to(v2);
-    float e3 = v1.distance_to(v2);
-
-    float p = (e1 + e2 + e3) / 2.f;
-    return _sqrt(p * (p - e1) * (p - e2) * (p - e3));
+    return float(GeometryRepair::TriangleArea(v0, v1, v2));
 }
 
 // const Fmatrix& parent,
@@ -762,7 +758,7 @@ BOOL SceneBuilder::BuildMesh(const Fmatrix &parent,
             }
         }
         if (dwInvalidFaces)
-            Msg("!Object '%s' - '%s' has %d invalid face(s). Removed.", object->GetName(), mesh->Name().c_str(), dwInvalidFaces);
+            Msg("Geometry auto-repair: object '%s' / '%s': omitted %d collapsed faces from export.", object->GetName(), mesh->Name().c_str(), dwInvalidFaces);
 
         if (!bResult)
             break;

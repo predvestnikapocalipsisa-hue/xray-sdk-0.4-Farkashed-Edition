@@ -14,9 +14,11 @@ class CEditableMesh;
 
 class CSectorItem
 {
+    friend class ESceneSectorTool;
     friend class CSector;
     friend class SceneBuilder;
     friend class CPortalUtils;
+    friend class ESceneSectorTool;
     CSceneObject *object;
     CEditableMesh *mesh;
 
@@ -40,6 +42,7 @@ class CSector : public CCustomObject
     friend class TfrmPropertiesSector;
     friend class SceneBuilder;
     friend class CPortalUtils;
+    friend class ESceneSectorTool;
     friend class CPortal;
     typedef CCustomObject inherited;
 
@@ -103,7 +106,7 @@ public:
 
     void ReplaceDuplicateObject(CSceneObject* oldObject, CSceneObject* replacement);
     bool AddMesh(CSceneObject *O, CEditableMesh *M); // возвращает добавлен ли объект
-    int DelMesh(CSceneObject *O, CEditableMesh *M);  // 0-не удален 1-удален 2-удален сектор вообще
+    int DelMesh(CSceneObject *O, CEditableMesh *M, bool deleteEmpty = true);  // 0-не удален 1-удален 2-удален сектор вообще
 
     bool IsDefault() { return m_bDefault; }
     bool Contains(CSceneObject *O, CEditableMesh *M)

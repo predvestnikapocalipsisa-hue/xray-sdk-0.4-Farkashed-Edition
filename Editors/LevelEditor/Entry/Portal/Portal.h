@@ -43,6 +43,7 @@ public:
     void InvertOrientation(bool bUndo);
 
     FvectorVec &Vertices() { return m_Vertices; }
+    bool UsesSector(const CSector* sector) const { return m_SectorFront == sector || m_SectorBack == sector; }
     void SetSectors(CSector *sf, CSector *sb)
     {
         m_SectorFront = sf;

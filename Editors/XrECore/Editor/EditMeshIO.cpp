@@ -220,6 +220,12 @@ bool CEditableMesh::LoadMesh(IReader &F)
 			}
 		}
 	}
+	// Repair before map rebuilding and render/pick caches read indices.
+	if (!RepairGeometry())
+	{
+		Log("!Mesh has no recoverable faces:", m_Name.c_str());
+		return false;
+	}
 	// Normalize once, before render buffers consume the maps. Legacy maps used
 	// to be rebuilt here and then rebuilt a second time at the end of loading.
 	RebuildVMaps();
