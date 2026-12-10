@@ -18,73 +18,39 @@ void ESceneSectorTool::RemoveControls()
     inherited::RemoveControls();
 }
 
-void ESceneSectorTool::_OnObjectRemove(CSceneObject *obj)
+void ESceneSectorTool::_OnObjectRemove(CSceneObject* object)
 {
-    if (obj && !m_Objects.empty())
+    if (!object) return;
+    for (auto* entry : m_Objects)
     {
-        EditMeshVec *meshes = obj->Meshes();
-        for (EditMeshIt m_it = meshes->begin(); m_it != meshes->end(); ++m_it)
-        {
-            for (ObjectIt _F = m_Objects.begin(); _F != m_Objects.end(); ++_F)
-            {
-                CSector *sector = dynamic_cast<CSector *>(*_F);
-                VERIFY(sector);
-                if (sector->DelMesh(obj, *m_it))
-                    break;
-            }
-        }
+        auto* sector = static_cast<CSector*>(entry);
+        const auto oldSize = sector->sector_items.size();
+        sector->sector_items.erase(std::remove_if(sector->sector_items.begin(), sector->sector_items.end(),
+            [object](const CSectorItem& item) { return item.object == object; }), sector->sector_items.end());
+        if (sector->sector_items.size() != oldSize)
+            sector->m_Flags.set(CSector::flNeedUpdateVolume, TRUE);
     }
 }
 
-void ESceneSectorTool::OnObjectRemove(CCustomObject *O, bool bDeleting)
+void ESceneSectorTool::OnObjectRemove(CCustomObject* object, bool deleting)
 {
-    if (O == m_pAutoSector) m_pAutoSector = nullptr;
-    inherited::OnObjectRemove(O, bDeleting);
-
-    if (bDeleting)
+    if (object == m_pAutoSector) m_pAutoSector = nullptr;
+    inherited::OnObjectRemove(object, deleting);
+    if (!deleting) return;
+    if (auto* sceneObject = dynamic_cast<CSceneObject*>(object))
+        _OnObjectRemove(sceneObject);
+    else if (auto* group = dynamic_cast<CGroupObject*>(object))
     {
-        CSceneObject *obj = dynamic_cast<CSceneObject *>(O);
-        if (!obj)
-        { /*
-          CGroupObject* go = dynamic_cast<CGroupObject*>(O);
-          if(go && !go->IsOpened())
-          {
-              ObjectList 					lst;
-              go->GetObjects				(lst);
-
-              ObjectList::iterator it 	= lst.begin();
-              ObjectList::iterator it_e 	= lst.end();
-              for(; it!=it_e; ++it)
-              {
-                  CSceneObject* obj2 	= dynamic_cast<CSceneObject*>(*it);
-                  _OnObjectRemove(obj2);
-              }
-          } */
-        }
-        else
-            _OnObjectRemove(obj);
+        ObjectList children;
+        group->GetObjects(children);
+        for (auto* child : children) OnObjectRemove(child, true);
     }
 }
 
-void ESceneSectorTool::OnBeforeObjectChange(CCustomObject *O)
+void ESceneSectorTool::OnBeforeObjectChange(CCustomObject* object)
 {
-    inherited::OnBeforeObjectChange(O);
-
-    CSceneObject *obj = dynamic_cast<CSceneObject *>(O);
-    if (obj && !m_Objects.empty())
-    {
-        EditMeshVec *meshes = obj->Meshes();
-        for (EditMeshIt m_it = meshes->begin(); m_it != meshes->end(); m_it++)
-        {
-            for (ObjectIt _F = m_Objects.begin(); _F != m_Objects.end(); _F++)
-            {
-                CSector *sector = dynamic_cast<CSector *>(*_F);
-                VERIFY(sector);
-                if (sector->DelMesh(obj, *m_it))
-                    break;
-            }
-        }
-    }
+    inherited::OnBeforeObjectChange(object);
+    if (auto* sceneObject = dynamic_cast<CSceneObject*>(object)) _OnObjectRemove(sceneObject);
 }
 
 //----------------------------------------------------

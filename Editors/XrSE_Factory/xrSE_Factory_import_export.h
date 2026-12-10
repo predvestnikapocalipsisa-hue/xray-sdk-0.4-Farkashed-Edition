@@ -10,6 +10,7 @@
 struct ISE_Abstract;
 class NET_Packet;
 class CInifile;
+struct GameTypeChooser;
 
 namespace XrSE_Factory
 {
@@ -18,6 +19,7 @@ namespace XrSE_Factory
 	FACTORY_API ISE_Abstract *create_compiled_entity(LPCSTR section, CLASS_ID clsid);
 	FACTORY_API BOOL read_compiled_entity(ISE_Abstract* entity, NET_Packet& packet);
 	FACTORY_API void write_compiled_entity(ISE_Abstract* entity, NET_Packet& packet);
+	FACTORY_API GameTypeChooser& game_type(ISE_Abstract* entity);
 	FACTORY_API void destroy_entity(ISE_Abstract *&);
     enum GamedataResource : unsigned { Settings = 1, Scripts = 2, Profiles = 4 };
     // Returns the applied bits. Lua/profile updates remain queued while entities are alive.

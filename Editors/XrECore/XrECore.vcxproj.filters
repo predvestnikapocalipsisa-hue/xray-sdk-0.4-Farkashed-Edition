@@ -839,4 +839,8 @@
       <Filter>Editor</Filter>
     </None>
   </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="Editor\EditorInstancing.cpp"><Filter>Editor</Filter></ClCompile>
+    <ClInclude Include="Editor\EditorInstancing.h"><Filter>Editor</Filter></ClInclude>
+  </ItemGroup>
 </Project>

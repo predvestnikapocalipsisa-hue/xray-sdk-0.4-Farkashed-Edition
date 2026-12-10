@@ -907,7 +907,7 @@ void ReadGlobalGameplay(const fs::path& dir, Gameplay& result, ArchiveIndexDecod
 }
 }
 
-Gameplay ReadGameplay(const std::string& directory, ArchiveIndexDecoder decodeArchiveIndex)
+Gameplay ReadGameplay(const std::string& directory, ArchiveIndexDecoder decodeArchiveIndex, bool socGameTypes)
 {
     const auto dir = fs::u8path(directory);
     Gameplay result;
@@ -973,6 +973,7 @@ Gameplay ReadGameplay(const std::string& directory, ArchiveIndexDecoder decodeAr
             point.type = record.Get<uint8_t>();
             Require(point.type < 3, "Unsupported respawn type");
             point.gameType = record.Get<uint16_t>();
+            point.legacyGameType = socGameTypes;
             if (record.Remaining()) point.profile = record.String();
             record.End();
             result.respawns.push_back(std::move(point));

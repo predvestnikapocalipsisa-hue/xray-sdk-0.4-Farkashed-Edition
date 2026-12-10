@@ -10,6 +10,7 @@
 #include "render.h"
 #include "ResourceManager.h"
 #include "ImageManager.h"
+#include "EditorInstancing.h"
 
 const float tex_w = LOD_SAMPLE_COUNT * LOD_IMAGE_SIZE;
 const float tex_h = 1 * LOD_IMAGE_SIZE;
@@ -579,4 +580,42 @@ void CEditableObject::RenameBone(CBone *bone, LPCSTR new_name)
     // bone->SetName(new_name);
 
     Modified();
+}
+
+
+bool CEditableObject::CanRenderInstanced(int priority)
+{
+    if (IsSkeleton() || IsDynamic() || m_objectFlags.is_any(eoHOM | eoSoundOccluder) ||
+        (m_objectFlags.is(eoUsingLOD) && EPrefs->object_flags.is(epoDrawLOD)) || !EditorInstancing::Supported()) return false;
+    if (!m_LoadState.is(LS_RBUFFERS)) DefferedLoadRP();
+    bool found = false;
+    for (CSurface* surface : m_Surfaces)
+    {
+        if (surface->_Priority() != priority || surface->_StrictB2F()) continue;
+        if (!EditorInstancing::Compatible(&*surface->_Shader())) return false;
+        for (auto* mesh : m_Meshes) if (!mesh->CanRenderInstanced(surface)) return false;
+        found = true;
+    }
+    return found;
+}
+
+bool CEditableObject::RenderInstanced(const Fmatrix* transforms, u32 count, int priority)
+{
+    for (CSurface* surface : m_Surfaces)
+    {
+        if (surface->_Priority() != priority || surface->_StrictB2F()) continue;
+        for (auto* mesh : m_Meshes) if (!mesh->RenderInstanced(surface, transforms, count)) return false;
+    }
+    return true;
+}
+
+
+bool CEditableObject::CanOcclusionCull()
+{
+    if (IsSkeleton() || IsDynamic() || m_objectFlags.is_any(eoHOM | eoSoundOccluder) ||
+        (m_objectFlags.is(eoUsingLOD) && EPrefs->object_flags.is(epoDrawLOD))) return false;
+    if (!m_LoadState.is(LS_RBUFFERS)) DefferedLoadRP();
+    for (auto* surface : m_Surfaces)
+        if (!EditorInstancing::OcclusionCompatible(&*surface->_Shader())) return false;
+    return !m_Surfaces.empty();
 }

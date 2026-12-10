@@ -634,20 +634,15 @@ void TUI::OnFrame()
 }
 void TUI::LimitFrameRate()
 {
-    // Nothing is rendered in the background, do not spin there.
-    if (!m_bAppActive)
-    {
-        Sleep(10);
-        return;
-    }
-    if (!m_FrameLimit)
-        return;
+    // Focus controls input only. Keep the update loop running on every monitor.
+    const u32 frameLimit = m_FrameLimit ? m_FrameLimit : (::IsIconic(EDevice.m_hWnd) ? 60u : 0u);
+    if (!frameLimit) return;
 
     static const s64 frequency = [] { LARGE_INTEGER v; QueryPerformanceFrequency(&v); return s64(v.QuadPart); }();
     static s64 next = 0;
     LARGE_INTEGER now;
     QueryPerformanceCounter(&now);
-    const s64 period = frequency / m_FrameLimit;
+    const s64 period = frequency / frameLimit;
     if (next > now.QuadPart)
     {
         // Default timer granularity is 15.6 ms: sleep with 1 ms granularity, spin the remainder.
@@ -720,12 +715,13 @@ bool TUI::Idle()
     // Tools may also use renderer resources; keep them paused until a pending
     // reset succeeds, while continuing to dispatch window messages above.
     // Apply restored dimensions even if the previous reset has not succeeded.
-    if (m_bAppActive && m_Flags.is(flResize))
+    const bool minimized = ::IsIconic(EDevice.m_hWnd) != FALSE;
+    if (!minimized && m_Flags.is(flResize))
         RealResize();
-    const bool frameReady = m_bAppActive ? EDevice.EnsureReady() : !EDevice.m_ResetPending;
+    const bool frameReady = minimized ? !EDevice.m_ResetPending : EDevice.EnsureReady();
     if (frameReady)
         OnFrame();
-    if (frameReady && m_bAppActive && !m_Flags.is(flNeedQuit) && !m_AppClosed)
+    if (frameReady && !minimized && !m_Flags.is(flNeedQuit) && !m_AppClosed)
         RealRedrawScene();
 
     // test quit

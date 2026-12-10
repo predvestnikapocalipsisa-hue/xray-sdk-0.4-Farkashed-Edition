@@ -2,6 +2,7 @@
 #include "../../../XrECore/Editor/EditorMarkers.h"
 
 #include "../../Recovery/LevelRecovery.h"
+#include "../../../../xrServerEntities/legacy_game_types.h"
 
 #define SPAWNPOINT_CHUNK_VERSION 0xE411
 #define SPAWNPOINT_CHUNK_POSITION 0xE412
@@ -24,6 +25,7 @@
 #define SPAWNPOINT_CHUNK_COMPILED_COP 0xE426
 #define SPAWNPOINT_CHUNK_COMPILED_PREVIEW 0xE427
 #define SPAWNPOINT_CHUNK_SOURCE_LTX 0xE428
+#define SPAWNPOINT_CHUNK_GAME_TYPE_MASK 0xE429
 
 const float RPOINT_SIZE = 0.5f;
 const float ENVMOD_SIZE = 0.25f;
@@ -391,6 +393,9 @@ bool CSpawnPoint::SSpawnData::LoadLTX(CInifile& ini, LPCSTR sect_name)
         if (!ReadPacket(Packet))
             Destroy();
 
+    if (Valid() && !m_CompiledClass && ini.line_exist(sect_name, "game_type_mask"))
+        XrSE_Factory::game_type(m_Data).m_GameType.assign(ini.r_u16(sect_name, "game_type_mask"));
+
     if (sourceCop && Valid())
     {
         m_SourceScriptVersion = ini.r_u16(sect_name, "000015");
@@ -426,6 +431,8 @@ void CSpawnPoint::SSpawnData::SaveLTX(CInifile& ini, LPCSTR sect_name)
     Packet.inistream = &ini_stream;
 
     WritePacket(Packet);
+    if (!m_CompiledClass)
+        ini.w_u16(sect_name, "game_type_mask", XrSE_Factory::game_type(m_Data).m_GameType.get());
     if (m_SourceScriptVersion != u32(-1))
     {
         // Spawn_Write already emitted this header field. Replace its host-SDK
@@ -468,6 +475,12 @@ void CSpawnPoint::SSpawnData::SaveStream(IWriter& F)
     F.w_u32(Packet.B.count);
     F.w(Packet.B.data, Packet.B.count);
     F.close_chunk();
+    if (!m_CompiledClass)
+    {
+        F.open_chunk(SPAWNPOINT_CHUNK_GAME_TYPE_MASK);
+        F.w_u16(XrSE_Factory::game_type(m_Data).m_GameType.get());
+        F.close_chunk();
+    }
     if (m_SourceScriptVersion != u32(-1))
     {
         F.open_chunk(SPAWNPOINT_CHUNK_SOURCE_LTX);
@@ -497,6 +510,9 @@ bool CSpawnPoint::SSpawnData::LoadStream(IReader& F)
 
     if (Valid() && !ReadPacket(Packet))
         Destroy();
+
+    if (Valid() && !m_CompiledClass && F.find_chunk(SPAWNPOINT_CHUNK_GAME_TYPE_MASK) == sizeof(u16))
+        XrSE_Factory::game_type(m_Data).m_GameType.assign(F.r_u16());
 
     if (Valid() && F.find_chunk(SPAWNPOINT_CHUNK_SOURCE_LTX))
     {
@@ -541,13 +557,36 @@ bool CSpawnPoint::SSpawnData::ExportGame(SExportStreams* F, CSpawnPoint* owner)
     }
     // end
 
-    NET_Packet Packet;
-    WritePacket(Packet);
-
     SExportStreamItem& tgt = (m_flags.test(eSDTypeRespawn)) ? F->spawn_rs : F->spawn;
-    tgt.stream.open_chunk(tgt.chunk++);
-    tgt.stream.w(Packet.B.data, Packet.B.count);
-    tgt.stream.close_chunk();
+    const auto write = [&]()
+    {
+        NET_Packet packet;
+        WritePacket(packet);
+        tgt.stream.open_chunk(tgt.chunk++);
+        tgt.stream.w(packet.B.data, packet.B.count);
+        tgt.stream.close_chunk();
+    };
+    if (Core.SocSdk && !m_CompiledClass)
+    {
+        auto& game = XrSE_Factory::game_type(m_Data);
+        struct RestoreGameType
+        {
+            GameTypeChooser& game;
+            u16 mask;
+            ~RestoreGameType() { game.m_GameType.assign(mask); }
+        } restore{game, game.m_GameType.get()};
+        if (!LegacyGameTypes::ForEachSocGame(restore.mask, false, [&](u16 selected, u8)
+            {
+                game.m_GameType.assign(selected);
+                write();
+            }))
+        {
+            ELog.Msg(mtError, "Spawn '%s' uses game modes unsupported by SoC (mask 0x%04x).", owner->GetName(), restore.mask);
+            return false;
+        }
+    }
+    else
+        write();
 
     return true;
 }
@@ -826,16 +865,8 @@ void CSpawnPoint::Construct(LPVOID data)
         m_Type = ptRPoint;
         m_RP_Type = rptActorSpawn;
 
-        if (Core.SocSdk)
-        {
-            m_GameType.m_GameType.assign(static_cast<u16>(rpgtGameAny));
-            m_RP_TeamID = 0;
-        }
-        else
-        {
-            m_GameType.SetDefaults();
-            m_RP_TeamID = 1;
-        }
+        m_GameType.SetDefaults();
+        m_RP_TeamID = Core.SocSdk ? 0 : 1;
     }
     else if (!strcmp(LPSTR(data), ENVMOD_CHOOSE_NAME))
     {
@@ -1081,7 +1112,8 @@ void CSpawnPoint::ImportCompiledRespawn(const LevelRecovery::RespawnRecord& reco
 {
     m_RP_TeamID = record.team;
     m_RP_Type = record.type;
-    m_GameType.m_GameType.assign(record.gameType);
+    m_GameType.m_GameType.assign(record.legacyGameType ?
+        LegacyGameTypes::RespawnMask(u8(record.gameType)) : record.gameType);
     m_rpProfile = record.profile.c_str();
     SetPosition(Fvector().set(record.position[0], record.position[1], record.position[2]));
     SetRotation(Fvector().set(record.rotation[0], record.rotation[1], record.rotation[2]));
@@ -1708,7 +1740,13 @@ bool CSpawnPoint::LoadStream(IReader& F)
 
                 m_RP_TeamID = F.r_u8();
                 m_RP_Type = F.r_u8();
-                m_GameType.LoadStream(F);
+                if (version == 0x0014)
+                {
+                    m_GameType.m_GameType.assign(LegacyGameTypes::RespawnMask(F.r_u8()));
+                    F.r_u8(); // reserved
+                }
+                else
+                    m_GameType.LoadStream(F);
                 if (version >= 0x0017)
                     F.r_stringZ(m_rpProfile);
             }
@@ -1752,10 +1790,7 @@ void CSpawnPoint::SaveStream(IWriter& F)
     CCustomObject::SaveStream(F);
     F.open_chunk(SPAWNPOINT_CHUNK_VERSION);
 
-    if (!Core.SocSdk)
-        F.w_u16(SPAWNPOINT_VERSION);
-    else
-        F.w_u16(SPAWNPOINT_VERSION - 3);
+    F.w_u16(SPAWNPOINT_VERSION);
 
     F.close_chunk();
 
@@ -1782,16 +1817,8 @@ void CSpawnPoint::SaveStream(IWriter& F)
         F.w_u8(m_RP_TeamID);
         F.w_u8(m_RP_Type);
 
-        if (Core.SocSdk)
-        {
-            F.w_u8(m_GameType.m_GameType.get());
-            F.w_u8(0);
-        }
-        else
-        {
-            m_GameType.SaveStream(F);
-            F.w_stringZ(m_rpProfile);
-        }
+        m_GameType.SaveStream(F);
+        F.w_stringZ(m_rpProfile);
 
         F.close_chunk();
         break;
@@ -1839,7 +1866,7 @@ bool CSpawnPoint::ExportGame(SExportStreams* F)
     if (m_SpawnData.Valid())
     {
         if (m_SpawnData.m_Data->validate())
-            m_SpawnData.ExportGame(F, this);
+            return m_SpawnData.ExportGame(F, this);
         else
         {
             Log("!Invalid spawn data:", GetName());
@@ -1852,23 +1879,38 @@ bool CSpawnPoint::ExportGame(SExportStreams* F)
         switch (m_Type)
         {
         case ptRPoint:
-            F->rpoint.stream.open_chunk(F->rpoint.chunk++);
-            F->rpoint.stream.w_fvector3(GetPosition());
-            F->rpoint.stream.w_fvector3(GetRotation());
-            F->rpoint.stream.w_u8(m_RP_TeamID);
-            F->rpoint.stream.w_u8(m_RP_Type);
-
+        {
+            const auto write = [&](u16 mask, u8 legacyId)
+            {
+                F->rpoint.stream.open_chunk(F->rpoint.chunk++);
+                F->rpoint.stream.w_fvector3(GetPosition());
+                F->rpoint.stream.w_fvector3(GetRotation());
+                F->rpoint.stream.w_u8(m_RP_TeamID);
+                F->rpoint.stream.w_u8(m_RP_Type);
+                if (Core.SocSdk)
+                {
+                    F->rpoint.stream.w_u8(legacyId);
+                    F->rpoint.stream.w_u8(0); // reserved, not the high byte of a mask
+                }
+                else
+                {
+                    F->rpoint.stream.w_u16(mask);
+                    F->rpoint.stream.w_stringZ(m_rpProfile);
+                }
+                F->rpoint.stream.close_chunk();
+            };
             if (Core.SocSdk)
             {
-                F->rpoint.stream.w_u8(static_cast<u8>(m_GameType.m_GameType.get()));
-                F->rpoint.stream.w_u8(0);
+                if (!LegacyGameTypes::ForEachSocGame(m_GameType.m_GameType.get(), true, write))
+                {
+                    ELog.Msg(mtError, "Respawn '%s' uses game modes unsupported by SoC (mask 0x%04x).", GetName(), m_GameType.m_GameType.get());
+                    return false;
+                }
             }
             else
-                F->rpoint.stream.w_u16(m_GameType.m_GameType.get());
-
-            F->rpoint.stream.w_stringZ(m_rpProfile);
-            F->rpoint.stream.close_chunk();
+                write(m_GameType.m_GameType.get(), 0);
             break;
+        }
 
         case ptEnvMod:
             Fcolor tmp;

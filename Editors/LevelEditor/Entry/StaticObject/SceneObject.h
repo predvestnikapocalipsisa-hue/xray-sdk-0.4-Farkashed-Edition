@@ -74,6 +74,7 @@ public:
 	int GetSurfFaceCount(const char *surf_name);
 
 	// render methods
+	bool HasSurfaceOverrides() const { return m_Flags.is(flUseSurface); }
 	virtual bool IsRender();
 	virtual void Render(int priority, bool strictB2F);
 	virtual u8 RenderPasses();

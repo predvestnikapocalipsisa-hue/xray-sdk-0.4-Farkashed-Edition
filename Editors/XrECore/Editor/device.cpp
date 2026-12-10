@@ -1,5 +1,6 @@
 //---------------------------------------------------------------------------
 #include "stdafx.h"
+#include "EditorInstancing.h"
 #pragma hdrstop
 #include "ViewportEffects.h"
 #include "EditorMarkers.h"
@@ -269,6 +270,7 @@ void CEditorRenderDevice::_Create(IReader* F)
 
 void CEditorRenderDevice::_Destroy(BOOL bKeepTextures)
 {
+    EditorInstancing::BeforeDeviceReset();
 	xr_delete(pSystemFont);
 
 	b_is_Ready = FALSE;
@@ -313,6 +315,7 @@ bool CEditorRenderDevice::Reset()
 	if (!m_ResetPending)
 	{
 		m_ResetPending = true;
+        EditorInstancing::BeforeDeviceReset();
 		Resources->reset_begin();
 		UI->ResetBegin();
 		ViewportEffects.DestroyDevice();

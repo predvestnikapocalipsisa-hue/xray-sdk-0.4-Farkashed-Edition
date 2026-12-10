@@ -440,7 +440,7 @@ namespace
 
         void Launch(const std::wstring& editorId, const std::wstring& file, const std::wstring& directory, const std::wstring& workspace = std::wstring())
         {
-            if (ResourceScreen() || SDKResources::Missing(directory)) return;
+            if (ResourceScreen()) return;
             const Editor* editor = FindEditor(editorId);
             if (!editor)
                 return;
@@ -976,7 +976,7 @@ namespace
 
         bool ResourceScreen() const
         {
-            return !updateMode && (forceResourceDemo || SDKResources::Missing(sdkDirectory) || resourceDownload.Running() || resourceCheckPending);
+            return !updateMode && (forceResourceDemo || resourceDownload.Running() || resourceCheckPending);
         }
 
         void ChooseResourceSDK()
@@ -1064,16 +1064,10 @@ namespace
                 resourceCheckMessage : "Progress is saved. You can close and resume later.";
             CenteredText(draw, 385.f, hint, saveError.empty() && resourceCheckMessage.empty() ? 0.45f : 1.f, 11.f);
             if (AnimatedButton("CheckResources", 244.f, 414.f, 200.f, 27.f,
-                resourceCheckPending ? "Checking..." : "Check resources", nullptr, !resourceCheckPending))
+                resourceCheckPending ? "Stopping..." : "Back to launcher", nullptr, !resourceCheckPending))
                 pendingAction = [this]
                 {
-                    if (SDKResources::Missing(sdkDirectory))
-                    {
-                        resourceCheckMessage = "Required resource folders are still missing.";
-                        return;
-                    }
-                    // Wait for the worker to stop before letting editors use files
-                    // that the user has just installed manually.
+                    // Explicitly leave the optional resource download screen.
                     resourceCheckPending = true;
                     resourceCheckMessage = "Stopping the download before opening the launcher...";
                     resourceDownload.Pause();
@@ -1358,17 +1352,11 @@ namespace
             if (resourceCheckPending && !resourceDownload.Running())
             {
                 resourceCheckPending = false;
-                // Recheck after stopping: files may have changed while waiting.
-                if (SDKResources::Missing(sdkDirectory))
-                    resourceCheckMessage = "Required resource folders are still missing.";
-                else
-                {
-                    forceResourceDemo = false;
-                    resourceCheckMessage.clear();
-                    historyDirty = true;
-                    status = "Resources found.";
-                    statusExpires = ImGui::GetTime() + 5.;
-                }
+                forceResourceDemo = false;
+                resourceCheckMessage.clear();
+                historyDirty = true;
+                status = "Download stopped. Ready to launch editors.";
+                statusExpires = ImGui::GetTime() + 5.;
             }
         }
 

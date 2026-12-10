@@ -375,6 +375,9 @@ public:
     int GetSurfFaceCount(LPCSTR surf_name);
 
     // render methods
+    bool CanOcclusionCull();
+    bool CanRenderInstanced(int priority);
+    bool RenderInstanced(const Fmatrix* transforms, u32 count, int priority);
     void Render(const Fmatrix &parent, int priority, bool strictB2F, SurfaceVec *surfaces = nullptr);
     // Bit index of a render pass and the mask of passes where Render() can draw something
     IC static int RenderPass(int priority, bool strictB2F) { return (priority & 3) * 2 + (strictB2F ? 1 : 0); }

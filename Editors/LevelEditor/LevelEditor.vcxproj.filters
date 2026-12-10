@@ -845,4 +845,8 @@
     <ClInclude Include="Recovery\LevelRecovery.h"><Filter>Recovery</Filter></ClInclude>
     <ClInclude Include="Recovery\UILevelRecovery.h"><Filter>Recovery</Filter></ClInclude>
   </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="Scene\ViewportOptimization.cpp"><Filter>Scene</Filter></ClCompile>
+    <ClInclude Include="Scene\ViewportOptimization.h"><Filter>Scene</Filter></ClInclude>
+  </ItemGroup>
 </Project>

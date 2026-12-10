@@ -401,26 +401,31 @@ bool EScene::ApplyDifference(const SUndoState& target, size_t& changes)
 		ObjectPointers pointers;
 		SChange change;
 	};
-	xr_vector<SWork> works;
+	xr_vector<SWork> works, dependents;
 	for (SceneToolsMapPairIt it = m_SceneTools.begin(); it != m_SceneTools.end(); ++it)
 	{
 		if (it->first == OBJCLASS_DUMMY || !it->second || !it->second->IsEnabled() || !it->second->IsEditable())
 			continue;
-		if (!dynamic_cast<ESceneCustomOTool*>(it->second) || it->first == OBJCLASS_SECTOR || it->first == OBJCLASS_PORTAL)
-			continue;
-		works.push_back(SWork());
-		SWork& work = works.back();
+        const bool dependent = !dynamic_cast<ESceneCustomOTool*>(it->second) ||
+            it->first == OBJCLASS_SECTOR || it->first == OBJCLASS_PORTAL;
+        auto& queue = dependent ? dependents : works;
+        queue.push_back(SWork());
+        SWork& work = queue.back();
 		work.tool = it->second;
 		work.target = target.Find(it->first);
 		work.captured = CaptureTool(it->second, it->first, work.target, work.current, &work.pointers);
-		if ((work.captured && (!work.current.hasObjects || !work.current.uniqueNames)) ||
-			(work.target && (!work.target->hasObjects || !work.target->uniqueNames)))
+		if (!dependent && ((work.captured && (!work.current.hasObjects || !work.current.uniqueNames)) ||
+			(work.target && (!work.target->hasObjects || !work.target->uniqueNames))))
 			return false;
 	}
 
 	// All removals come first: an object may move between tools (groups) under the same name
 	for (SWork& work : works)
 		work.change = Compare(work.captured ? &work.current : nullptr, work.pointers, work.target);
+    bool geometryChanged = false;
+    for (const auto& work : works)
+        if ((work.tool->FClassID == OBJCLASS_SCENEOBJECT || work.tool->FClassID == OBJCLASS_GROUP) && !work.change.empty())
+            geometryChanged = true;
 	for (SWork& work : works)
 		for (CCustomObject* object : work.change.remove)
 		{
@@ -449,30 +454,37 @@ bool EScene::ApplyDifference(const SUndoState& target, size_t& changes)
 			LoadTool(work.tool, *work.target, false);
 	}
 
-	// The rest depends on scene objects and is compared after them
-	bool sectorsReplaced = false;
-	for (SceneToolsMapPairIt it = m_SceneTools.begin(); it != m_SceneTools.end(); ++it)
-	{
-		ESceneToolBase* tool = it->second;
-		if (it->first == OBJCLASS_DUMMY || !tool || !tool->IsEnabled() || !tool->IsEditable())
-			continue;
-		if (dynamic_cast<ESceneCustomOTool*>(tool) && it->first != OBJCLASS_SECTOR && it->first != OBJCLASS_PORTAL)
-			continue;
-
-		const SUndoTool* wanted = target.Find(it->first);
-		SUndoTool current;
-		ObjectPointers pointers;
-		const bool captured = CaptureTool(tool, it->first, wanted, current, &pointers);
+    // Restore dependents from their pre-change snapshots. Serializing a sector
+    // after its mesh owner was removed would dereference freed library geometry.
+    bool sectorsReplaced = false;
+    for (SWork& dependent : dependents)
+    {
+        ESceneToolBase* tool = dependent.tool;
+        const ObjClassID cls = tool->FClassID;
+        const SUndoTool* wanted = dependent.target;
+        SUndoTool& current = dependent.current;
+        ObjectPointers& pointers = dependent.pointers;
+        const bool captured = dependent.captured;
 		if (!captured && !wanted)
 			continue;
 
-		if (it->first == OBJCLASS_SECTOR && captured && wanted && current.hasObjects && wanted->hasObjects && current.uniqueNames &&
+		if (cls == OBJCLASS_SECTOR && captured && wanted && current.hasObjects && wanted->hasObjects && current.uniqueNames &&
 			wanted->uniqueNames && Same(current.own, wanted->own))
 		{
 			// Portals keep pointers to sectors, so sectors are modified in place
 			SChange change = Compare(&current, pointers, wanted);
 			if (change.remove.empty() && change.create.empty())
 			{
+                // Equal names/bytes do not imply equal mesh addresses after
+                // object recreation. Rebind every surviving sector in place.
+                if (geometryChanged)
+                {
+                    change.update.clear();
+                    const auto byName = Names(wanted);
+                    for (size_t i = 0; i < current.objects.size(); ++i)
+                        change.update.push_back(std::make_pair(pointers[i], byName.at(current.objects[i].name.c_str())));
+                }
+
 				for (auto& update : change.update)
 					static_cast<CSector*>(update.first)->ClearItems();
 				for (auto& update : change.update)
@@ -488,7 +500,7 @@ bool EScene::ApplyDifference(const SUndoState& target, size_t& changes)
 		bool equal = captured && wanted && Same(current.own, wanted->own) && current.objects.size() == wanted->objects.size();
 		for (size_t i = 0; equal && i < current.objects.size(); ++i)
 			equal = current.objects[i].name == wanted->objects[i].name && Same(current.objects[i].data, wanted->objects[i].data);
-		if (equal && !(it->first == OBJCLASS_PORTAL && sectorsReplaced))
+		if (equal && !(cls == OBJCLASS_PORTAL && sectorsReplaced))
 			continue;
 
 		xr_vector<xr_string> snap;
@@ -511,7 +523,7 @@ bool EScene::ApplyDifference(const SUndoState& target, size_t& changes)
 		}
 
 		++changes;
-		sectorsReplaced |= it->first == OBJCLASS_SECTOR;
+		sectorsReplaced |= cls == OBJCLASS_SECTOR;
 		tool->Clear();
 		if (wanted)
 			LoadTool(tool, *wanted, true);

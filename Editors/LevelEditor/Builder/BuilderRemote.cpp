@@ -480,6 +480,7 @@ void SceneBuilder::Clear()
     l_mu_models.clear();
     l_mu_refs.clear();
     l_lods.clear();
+    l_lod_sources.clear();
     l_light_static.clear();
     l_light_dynamic.clear();
     l_light_control.clear();
@@ -1514,62 +1515,7 @@ BOOL SceneBuilder::CompileStatic(bool b_selected_only)
     UI->ProgressEnd(pb);
     // process lods
     if (bResult && !l_lods.empty())
-    {
-        SPBItem *pb = UI->ProgressStart(l_lods.size() * 2, "Merge LOD textures...");
-        Fvector2Vec offsets;
-        Fvector2Vec scales;
-        boolVec rotated;
-        U32Vec remap;
-        SSimpleImageVec images;
-        for (int k = 0; k < (int)l_lods.size(); ++k)
-        {
-            images.push_back(SSimpleImage());
-            SSimpleImage &I = images.back();
-            I.name = l_lods[k].lod_name;
-            I.layers.push_back(l_lods[k].data);
-            I.layers.push_back(l_lods[k].ndata);
-            I.w = LOD_IMAGE_SIZE * LOD_SAMPLE_COUNT;
-            I.h = LOD_IMAGE_SIZE;
-            pb->Inc();
-        }
-
-        SSimpleImage merged_image;
-        xr_string fn_color = ChangeFileExt(MakeLevelPath(LEVEL_LODS_TEX_NAME).c_str(), ".dds").c_str();
-        xr_string fn_normal = ChangeFileExt(MakeLevelPath(LEVEL_LODS_NRM_NAME).c_str(), ".dds").c_str();
-        if (1 == ImageLib.CreateMergedTexture(2, images, merged_image, 512, 4096, 64, 4096, offsets, scales, rotated, remap))
-        {
-            // all right, make texture
-            STextureParams tp;
-            tp.width = merged_image.w;
-            tp.height = merged_image.h;
-            tp.fmt = STextureParams::tfDXT5;
-            tp.type = STextureParams::ttImage;
-            tp.mip_filter = STextureParams::kMIPFilterAdvanced;
-            tp.flags.assign(STextureParams::flDitherColor);
-            ImageLib.MakeGameTexture(fn_color.c_str(), merged_image.layers[0].data(), tp);
-            ImageLib.MakeGameTexture(fn_normal.c_str(), merged_image.layers[1].data(), tp);
-            for (int k = 0; k < (int)l_lods.size(); k++)
-            {
-                e_b_lod &l = l_lods[k];
-                for (u32 f = 0; f < 8; f++)
-                {
-                    for (u32 t = 0; t < 4; t++)
-                    {
-                        Fvector2 &uv = l.lod.faces[f].t[t];
-                        u32 id = remap[k];
-                        ImageLib.MergedTextureRemapUV(uv.x, uv.y, uv.x, uv.y, offsets[id], scales[id], rotated[id]);
-                    }
-                }
-                pb->Inc();
-            }
-        }
-        else
-        {
-            ELog.DlgMsg(mtError, "Failed to build merged LOD texture. Merged texture more than [4096x4096].");
-            bResult = FALSE;
-        }
-        UI->ProgressEnd(pb);
-    }
+        bResult = MergeLODTextures();
 
     // save build
     if (bResult && !UI->NeedAbort())

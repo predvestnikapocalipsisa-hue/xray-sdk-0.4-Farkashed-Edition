@@ -132,6 +132,7 @@
     <ClCompile Include="Editor\du_sphere.cpp" />
     <ClCompile Include="Editor\du_sphere_part.cpp" />
     <ClCompile Include="Editor\EDetailModel.cpp" />
+    <ClCompile Include="Editor\EditorInstancing.cpp" />
     <ClCompile Include="Editor\EditMesh.cpp" />
     <ClCompile Include="Editor\EditMeshIO.cpp" />
     <ClCompile Include="Editor\EditMeshModify.cpp" />
@@ -268,6 +269,7 @@
     <ClInclude Include="Editor\du_sphere.h" />
     <ClInclude Include="Editor\du_sphere_part.h" />
     <ClInclude Include="Editor\EDetailModel.h" />
+    <ClInclude Include="Editor\EditorInstancing.h" />
     <ClInclude Include="Editor\EditMesh.h" />
     <ClInclude Include="Editor\EditObject.h" />
     <ClInclude Include="Editor\EditorChooseEvents.h" />

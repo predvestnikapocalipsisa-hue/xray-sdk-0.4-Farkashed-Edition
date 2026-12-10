@@ -4,6 +4,10 @@
 #pragma hdrstop
 
 #include "ImageManager.h"
+#include "../../XrDXT/CompressionProgress.h"
+#include <atomic>
+#include <future>
+#include <chrono>
 #include "../XrEUI/SDKMessageBox.h"
 #include "xrImage_Resampler.h"
 #include "..\Engine\Image.h"
@@ -315,11 +319,32 @@ void CImageManager::CreateGameTexture(LPCSTR src_name, ETextureThumbnail* thumb)
 //------------------------------------------------------------------------------
 bool CImageManager::MakeGameTexture(LPCSTR game_name, u32* data, const STextureParams& tp)
 {
+    return MakeGameTexture(game_name, data, tp, nullptr);
+}
+
+bool CImageManager::MakeGameTexture(LPCSTR game_name, u32* data, const STextureParams& tp, SPBItem* progress)
+{
     VerifyPath(game_name);
     // fill texture params
     // compress
     u32 w4 = tp.width * 4;
-    int res = DXTCompress(game_name, (u8*)data, 0, tp.width, tp.height, w4, (STextureParams*)&tp, 4);
+    int res;
+    if (progress)
+    {
+        std::atomic<float> fraction{0.f};
+        STextureParams options = tp;
+        auto work = std::async(std::launch::async, [&]()
+        {
+            return DXTCompressWithProgress(game_name, (u8*)data, nullptr, tp.width, tp.height, w4, &options, 4,
+                [](float value, void* context) { static_cast<std::atomic<float>*>(context)->store(value); }, &fraction);
+        });
+        while (work.wait_for(std::chrono::milliseconds(33)) != std::future_status::ready)
+            progress->Update(fraction.load() * progress->max);
+        res = work.get();
+        if (res == 1) progress->Update(progress->max);
+    }
+    else
+        res = DXTCompress(game_name, (u8*)data, 0, tp.width, tp.height, w4, (STextureParams*)&tp, 4);
     if (1 != res)
     {
         FS.file_delete(game_name);

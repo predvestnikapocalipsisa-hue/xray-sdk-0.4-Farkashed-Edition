@@ -1,4 +1,8 @@
 #include "stdafx.h"
+#include "LODAtlas.h"
+
+static_assert(LOD_IMAGE_SIZE * LOD_SAMPLE_COUNT == LODAtlas::Layout::tileWidth &&
+    LOD_IMAGE_SIZE == LODAtlas::Layout::tileHeight, "LOD atlas tile dimensions must match the object format");
 
 #define LEVEL_LODS_TEX_NAME "level_lods"
 #define LEVEL_LODS_NRM_NAME "level_lods_nm"
@@ -76,12 +80,24 @@ int SceneBuilder::BuildObjectLOD(const Fmatrix &parent, CEditableObject *E, int 
     }
     b.lod.dwMaterial = mtl_idx;
     b.lod_name = lod_name.c_str();
+    const auto cached = l_lod_sources.find(b.lod_name);
+    if (cached != l_lod_sources.end())
+    {
+        b.texture_source = cached->second;
+        return int(l_lods.size()) - 1;
+    }
+    b.texture_source = u32(l_lods.size()) - 1;
     xr_string l_name = lod_name.c_str();
     u32 w, h;
     int age;
     if (!ImageLib.LoadTextureData(l_name.c_str(), b.data, w, h, &age))
     {
         Msg("!Can't find LOD texture: '%s'", l_name.c_str());
+        return -2;
+    }
+    if (w != LOD_IMAGE_SIZE * LOD_SAMPLE_COUNT || h != LOD_IMAGE_SIZE || b.data.size() != w * h)
+    {
+        ELog.Msg(mtError, "Invalid LOD texture dimensions: '%s' (%ux%u).", l_name.c_str(), w, h);
         return -2;
     }
     /*    if (age!=E->Version()){
@@ -94,6 +110,12 @@ int SceneBuilder::BuildObjectLOD(const Fmatrix &parent, CEditableObject *E, int 
         Msg("!Can't find LOD texture: '%s'", l_name.c_str());
         return -2;
     }
+    if (w != LOD_IMAGE_SIZE * LOD_SAMPLE_COUNT || h != LOD_IMAGE_SIZE || b.ndata.size() != w * h)
+    {
+        ELog.Msg(mtError, "Invalid LOD normal texture dimensions: '%s' (%ux%u).", l_name.c_str(), w, h);
+        return -2;
+    }
+    l_lod_sources[b.lod_name] = b.texture_source;
     /*    if (age!=E->Version()){
             Msg("!Invalid LOD texture version: '%s'",l_name.c_str());
             return -2;
@@ -261,3 +283,104 @@ int SceneBuilder::BuildObjectLOD(const Fmatrix &parent, CEditableObject *E, int 
     return l_lods.size() - 1;
 }
 //------------------------------------------------------------------------------
+
+
+namespace
+{
+struct ScopedLODProgress
+{
+    SPBItem* item;
+    ScopedLODProgress(float work, LPCSTR label) : item(UI->ProgressStart(work, label)) {}
+    ~ScopedLODProgress() { UI->ProgressEnd(item); }
+};
+}
+
+BOOL SceneBuilder::MergeLODTextures()
+{
+    CTimer timer;
+    timer.Start();
+    ScopedLODProgress merge(4.f, "Merge LOD textures...");
+    LODAtlas::Layout layout;
+    if (!LODAtlas::Fit(l_lod_sources.size(), layout))
+    {
+        ELog.Msg(mtError, "Cannot fit %u unique LOD textures into a 4096x4096 atlas.", u32(l_lod_sources.size()));
+        return FALSE;
+    }
+    Msg("LOD atlas: %u instances, %u unique textures, %ux%u.",
+        u32(l_lods.size()), u32(l_lod_sources.size()), layout.width, layout.height);
+
+    SSimpleImage merged;
+    merged.w = layout.width;
+    merged.h = layout.height;
+    merged.a = TRUE;
+    merged.layers.resize(2);
+    for (auto& layer : merged.layers) layer.resize(layout.width * layout.height, 0);
+    U32Vec tile_ids;
+    tile_ids.resize(l_lods.size());
+    {
+        ScopedLODProgress pack(float(l_lod_sources.size() * 2 * LOD_IMAGE_SIZE), "Packing unique LOD textures...");
+        u32 tile = 0;
+        for (u32 k = 0; k < l_lods.size(); ++k)
+        {
+            if (UI->NeedAbort()) return FALSE;
+            e_b_lod& lod = l_lods[k];
+            if (lod.texture_source != k)
+            {
+                VERIFY(lod.texture_source < k);
+                tile_ids[k] = tile_ids[lod.texture_source];
+                continue;
+            }
+            tile_ids[k] = tile;
+            LODAtlas::CopyTile(merged.layers[0].data(), lod.data.data(), layout, tile, [&]() { pack.item->Inc(); });
+            LODAtlas::CopyTile(merged.layers[1].data(), lod.ndata.data(), layout, tile, [&]() { pack.item->Inc(); });
+            U32Vec().swap(lod.data);
+            U32Vec().swap(lod.ndata);
+            ++tile;
+        }
+        VERIFY(tile == l_lod_sources.size());
+    }
+    merge.item->Inc();
+    const float packed = timer.GetElapsed_sec();
+
+    STextureParams tp;
+    tp.width = merged.w;
+    tp.height = merged.h;
+    tp.fmt = STextureParams::tfDXT5;
+    tp.type = STextureParams::ttImage;
+    tp.mip_filter = STextureParams::kMIPFilterAdvanced;
+    tp.flags.assign(STextureParams::flDitherColor);
+    const xr_string color = ChangeFileExt(MakeLevelPath(LEVEL_LODS_TEX_NAME).c_str(), ".dds");
+    const xr_string normal = ChangeFileExt(MakeLevelPath(LEVEL_LODS_NRM_NAME).c_str(), ".dds");
+    {
+        if (UI->NeedAbort()) return FALSE;
+        ScopedLODProgress compress(100.f, "Compressing LOD color (DXT5)...");
+        if (!ImageLib.MakeGameTexture(color.c_str(), merged.layers[0].data(), tp, compress.item)) return FALSE;
+    }
+    merge.item->Inc();
+    const float colored = timer.GetElapsed_sec();
+    {
+        if (UI->NeedAbort()) return FALSE;
+        ScopedLODProgress compress(100.f, "Compressing LOD normals (DXT5)...");
+        if (!ImageLib.MakeGameTexture(normal.c_str(), merged.layers[1].data(), tp, compress.item)) return FALSE;
+    }
+    merge.item->Inc();
+    const float compressed = timer.GetElapsed_sec();
+    {
+        ScopedLODProgress remap(float(l_lods.size()), "Updating LOD texture coordinates...");
+        for (u32 k = 0; k < l_lods.size(); ++k)
+        {
+            if (UI->NeedAbort()) return FALSE;
+            for (u32 frame = 0; frame < LOD_SAMPLE_COUNT; ++frame)
+                for (u32 corner = 0; corner < 4; ++corner)
+                {
+                    Fvector2& uv = l_lods[k].lod.faces[frame].t[corner];
+                    LODAtlas::RemapUV(uv.x, uv.y, tile_ids[k], layout);
+                }
+            remap.item->Inc();
+        }
+    }
+    merge.item->Inc();
+    Msg("LOD merge timings: packing %.3fs, color %.3fs, normals %.3fs, total %.3fs.",
+        packed, colored - packed, compressed - colored, timer.GetElapsed_sec());
+    return TRUE;
+}

@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../Scene/ViewportOptimization.h"
 #include "../LevelEditor/color_editor.h"
 #include "UISceneTabBar.h"
 #include "UIContentBrowser.h" 
@@ -190,6 +191,9 @@ void UIMainMenuForm::Draw()
             };
             flag("Textures", rsRenderTextures, true);
             flag("Lighting", rsLighting, true);
+            if (ImGui::MenuItem("Object Instancing", nullptr, &ViewportOptimization::InstancingEnabled())) UI->RedrawScene();
+            if (ImGui::MenuItem("Occlusion Culling", nullptr, &ViewportOptimization::OcclusionEnabled()))
+            { ViewportOptimization::Invalidate(Scene); UI->RedrawScene(); }
             flag("Fog", rsFog, true);
             flag("Linear Texture Filtering", rsFilterLinear, true);
             ImGui::Separator();

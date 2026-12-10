@@ -475,6 +475,9 @@ CCommandVar CommandCleanLibrary(CCommandVar p1, CCommandVar p2)
 CCommandVar CommandReloadObjects(CCommandVar p1, CCommandVar p2)
 {
     Lib.ReloadObjects();
+    if (auto* objects = dynamic_cast<ESceneObjectTool*>(Scene->GetTool(OBJCLASS_SCENEOBJECT))) objects->ReloadReferences();
+    Scene->OnObjectsUpdate();
+    UI->RedrawScene();
     return TRUE;
 }
 

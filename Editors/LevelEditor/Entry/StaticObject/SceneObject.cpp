@@ -1,4 +1,6 @@
 #include "stdafx.h"
+#include "ReferenceLifetime.h"
+#include "../../Scene/ViewportOptimization.h"
 #include <windows.h>
 #include <commdlg.h>
 
@@ -134,7 +136,7 @@ void CSceneObject::Render(int priority, bool strictB2F)
         inherited::Render(priority, strictB2F);
     if (!m_pReference)
         return;
-    if (Scene->m_RenderPhase != EScene::rpMarkers)
+    if (Scene->m_RenderPhase != EScene::rpMarkers && !ViewportOptimization::SkipGeometry(this, priority, strictB2F))
     {
 #ifdef _LEVEL_EDITOR
         Scene->SelectLightsForObject(this);
@@ -294,8 +296,10 @@ CEditableObject *CSceneObject::UpdateReference()
         xr_delete(i);
     }
     m_Surfaces.clear();
-    Lib.RemoveEditObject(m_pReference);
-    m_pReference = (m_ReferenceName.size()) ? Lib.CreateEditObject(*m_ReferenceName) : 0;
+    ReferenceLifetime::Replace(m_pReference,
+        [&]() { return m_ReferenceName.size() ? Lib.CreateEditObject(*m_ReferenceName) : nullptr; },
+        [&](CEditableObject*& reference) { Lib.RemoveEditObject(reference); },
+        [&]() { Scene->BeforeObjectChange(this); });
     UpdateTransform();
     if (m_pReference)
     {

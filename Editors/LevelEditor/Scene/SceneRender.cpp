@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "ViewportOptimization.h"
 #include "../../XrECore/Editor/EditorMarkers.h"
 
 #ifdef USE_ARENA_ALLOCATOR
@@ -170,6 +171,7 @@ void EScene::Render(const Fmatrix &camera)
                 const float motion = ImGui::GetCurrentContext() ? ImGui::GetStyle().MotionSpeed : 0.f;
                 if (appear != wanted)
                 {
+                    ViewportOptimization::Invalidate(this);
                     const float step = motion > 0.f ? _min(EDevice.fTimeDelta, 0.05f) * 4.f * motion : 1.f;
                     appear = wanted > appear ? _min(wanted, appear + step) : _max(wanted, appear - step);
                     UI->RedrawScene();
@@ -185,6 +187,7 @@ void EScene::Render(const Fmatrix &camera)
             }
     }
 
+    ViewportOptimization::Begin(this);
     // insert objects
     static xr_vector<SRenderItem> items;
     items.clear();
@@ -202,6 +205,7 @@ void EScene::Render(const Fmatrix &camera)
                 {
                     float distSQ = EDevice.vCameraPosition.distance_to_sqr((*o_it)->FPosition);
                     items.push_back({ distSQ, (*o_it)->RenderPasses(), *o_it });
+                    ViewportOptimization::Offer(*o_it);
                 }
             }
         }
@@ -218,16 +222,19 @@ void EScene::Render(const Fmatrix &camera)
         for (int priority = 0; priority < 4; ++priority)
         {
             // normal
+            if (m_RenderPhase != rpMarkers) ViewportOptimization::DrawInstances(priority);
             RenderObjects(items, priority, m_RenderPhase);
             RENDER_SCENE_TOOLS(priority, false);
             // alpha
             RenderObjectsB2F(items, priority, m_RenderPhase);
             RENDER_SCENE_TOOLS(priority, true);
         }
+        if (m_RenderPhase != rpMarkers) ViewportOptimization::FinishGeometry();
         if (m_RenderPhase == rpGeometry)
             UI->ApplyViewportEffects();
     }
     m_RenderPhase = rpAll;
+    ViewportOptimization::End();
 
     Markers.Flush();
 

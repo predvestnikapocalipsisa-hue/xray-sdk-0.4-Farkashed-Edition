@@ -353,6 +353,9 @@ void UIPropertiesForm::DrawEditGameType()
 	if (ImGui::BeginPopupContextItem("EditGameType", 0))
 	{
 		R_ASSERT(m_EditGameTypeValue);
+        const u16 socModes = eGameIDSingle | eGameIDDeathmatch | eGameIDTeamDeathmatch | eGameIDArtefactHunt;
+        if (Core.SocSdk)
+            m_EditGameTypeChooser.m_GameType.assign(m_EditGameTypeChooser.m_GameType.get() & socModes);
 
 		bool test = false;
 		{
@@ -385,6 +388,7 @@ void UIPropertiesForm::DrawEditGameType()
 					m_EditGameTypeChooser.m_GameType.set(eGameIDArtefactHunt, cheked);
 				}
 			}
+			if (!Core.SocSdk)
 			{
 				bool cheked = m_EditGameTypeChooser.MatchType(eGameIDCaptureTheArtefact);
 				if (ImGui::Checkbox("CTA", &cheked))
@@ -399,6 +403,8 @@ void UIPropertiesForm::DrawEditGameType()
 			ImGui::BeginGroup();
 			if (ImGui::Button("Ok", ImVec2(ImGui::GetFrameHeight() * 6, 0)))
 			{
+                if (Core.SocSdk && m_EditGameTypeChooser.m_GameType.get() == socModes)
+                    m_EditGameTypeChooser.SetDefaults();
 				if (m_EditGameTypeValue->AfterEdit<GameTypeValue, GameTypeChooser>(m_EditGameTypeChooser))
 					if (m_EditGameTypeValue->ApplyValue<GameTypeValue, GameTypeChooser>(m_EditGameTypeChooser))
 					{

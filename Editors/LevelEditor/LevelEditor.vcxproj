@@ -104,6 +104,7 @@
     <ClCompile Include="Scene\SceneIO.cpp" />
     <ClCompile Include="Scene\ScenePick.cpp" />
     <ClCompile Include="Scene\SceneRender.cpp" />
+    <ClCompile Include="Scene\ViewportOptimization.cpp" />
     <ClCompile Include="Scene\SceneSelection.cpp" />
     <ClCompile Include="Scene\SceneSnap.cpp" />
     <ClCompile Include="Scene\SceneSummaryInfo.cpp" />
@@ -220,6 +221,7 @@
     <ClInclude Include="Entry\Sound\ESound_Environment.h" />
     <ClInclude Include="Entry\Sound\ESound_Source.h" />
     <ClInclude Include="Entry\Spawn\SpawnPoint.h" />
+    <ClInclude Include="Scene\ViewportOptimization.h" />
     <ClInclude Include="Entry\StaticObject\SceneObject.h" />
     <ClInclude Include="Entry\WayPoint\WayPoint.h" />
     <ClInclude Include="Kernel\stdafx.h" />

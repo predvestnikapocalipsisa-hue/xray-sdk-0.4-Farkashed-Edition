@@ -191,6 +191,7 @@ bool CPortalUtils::RepairUnassociatedMeshes()
     }
     else
     {
+        unused->ResolveMeshes();
         for (SItemIt it = unused->sector_items.begin(); it != unused->sector_items.end(); ++it)
             target->AddMesh(it->object, it->mesh);
         xr_delete(unused);
@@ -223,6 +224,7 @@ bool CPortalUtils::Validate(bool bMsg, bool ignoreUnassociated, bool* hasUnassoc
                     ELog.DlgMsg(mtInformation, "BYPASSED: %d faces have no sector. Geometry was not repaired.", f_cnt);
                 else
                     ELog.DlgMsg(mtError, "*ERROR: Scene has '%d' non associated face!", f_cnt);
+                sector_def->ResolveMeshes();
                 for (SItemIt it = sector_def->sector_items.begin(); it != sector_def->sector_items.end(); it++)
                     Msg("! - scene object: '%s' [O:'%s', M:'%s']", it->object->GetName(), it->object->RefName(), it->mesh->Name().c_str());
             }
@@ -651,6 +653,7 @@ int CPortalUtils::CalculateSelectedPortals(ObjectList &sectors)
     for (ObjectIt s_it = sectors.begin(); s_it != sectors.end(); s_it++)
     {
         CSector *S = (CSector *)(*s_it);
+        S->ResolveMeshes();
         for (SItemIt s_it = S->sector_items.begin(); s_it != S->sector_items.end(); s_it++)
         {
             if (s_it->object->IsMUStatic())

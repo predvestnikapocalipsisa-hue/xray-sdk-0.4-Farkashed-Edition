@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../Scene/ViewportOptimization.h"
 #include "../../XrECore/Editor/EditorMarkers.h"
 
 #define CUSTOMOBJECT_CHUNK_PARAMS 0xF900
@@ -120,6 +121,7 @@ float CCustomObject::Visibility()
 
 void CCustomObject::OnUpdateTransform()
 {
+    ViewportOptimization::Invalidate(Scene);
 	m_RT_Flags.set(flRT_UpdateTransform, FALSE);
 
 	FTransformR.setXYZi(-GetRotation().x, -GetRotation().y, -GetRotation().z);
@@ -170,6 +172,7 @@ void CCustomObject::FlushPendingRedraw()
 
 void CCustomObject::Show(BOOL flag)
 {
+    ViewportOptimization::Invalidate(Scene);
 	m_RT_Flags.set(flRT_Visible, flag);
 
 	if (!m_RT_Flags.is(flRT_Visible))

@@ -27,6 +27,7 @@ struct e_b_lod
     U32Vec data;
     U32Vec ndata;
     shared_str lod_name;
+    u32 texture_source;
 };
 
 class SceneBuilder
@@ -54,6 +55,7 @@ public:
     xr_vector<b_mu_model> l_mu_models;
     xr_vector<b_mu_reference> l_mu_refs;
     xr_vector<e_b_lod> l_lods;
+    xr_map<shared_str, u32> l_lod_sources;
     xr_vector<sb_light_control> l_light_control;
     xr_vector<b_light_static> l_light_static;
     xr_vector<b_light_dynamic> l_light_dynamic;
@@ -89,6 +91,7 @@ public:
 
     int FindInLODs(b_lod *s);
     int BuildObjectLOD(const Fmatrix &parent, CEditableObject *e, int sector_num);
+    BOOL MergeLODTextures();
 
     int FindInShaders(b_shader *s);
     int BuildShader(LPCSTR s);

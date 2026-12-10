@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "ViewportOptimization.h"
 #include "../../XrEUI/SDKMessageBox.h"
 
 EScene *Scene;
@@ -106,6 +107,7 @@ void EScene::OnDestroy()
 
 void EScene::AppendObject(CCustomObject *object, bool bUndo)
 {
+    ViewportOptimization::Invalidate(this);
     VERIFY(object);
     VERIFY(m_Valid);
 
@@ -113,18 +115,19 @@ void EScene::AppendObject(CCustomObject *object, bool bUndo)
     VERIFY3(mt, "Can't find Object Tools:", GetTool(object->FClassID)->ClassDesc());
     mt->_AppendObject(object);
     UI->UpdateScene();
+    if (ESceneSectorTool* sectorTool = dynamic_cast<ESceneSectorTool*>(GetOTool(OBJCLASS_SECTOR)))
+        sectorTool->OnObjectAppend(object);
+
     if (bUndo)
     {
         object->Select(true);
         UndoSave();
     }
-
-    if (ESceneSectorTool* sectorTool = dynamic_cast<ESceneSectorTool*>(GetOTool(OBJCLASS_SECTOR)))
-        sectorTool->OnObjectAppend(object);
 }
 
 bool EScene::RemoveObject(CCustomObject *object, bool bUndo, bool bDeleting)
 {
+    ViewportOptimization::Invalidate(this);
     VERIFY(object);
     VERIFY(m_Valid);
 
@@ -156,6 +159,7 @@ bool EScene::RemoveObject(CCustomObject *object, bool bUndo, bool bDeleting)
 
 void EScene::BeforeObjectChange(CCustomObject *object)
 {
+    ViewportOptimization::Invalidate(this);
     VERIFY(object);
     VERIFY(m_Valid);
 
@@ -230,6 +234,7 @@ void EScene::Reset()
 
 void EScene::Unload(BOOL bEditableOnly)
 {
+    ViewportOptimization::Destroy(this);
     m_LastAvailObject = 0;
     Clear(bEditableOnly);
     // if (m_SummaryInfo) 	m_SummaryInfo->HideProperties();
@@ -292,6 +297,7 @@ bool EScene::GetBox(Fbox &box, ObjectList &lst)
 
 void EScene::Modified()
 {
+    ViewportOptimization::Invalidate(this);
     m_RTFlags.set(flRT_Modified | flRT_Unsaved, TRUE);
     g_scene_physics.OnSceneModified();
     ExecCommand(COMMAND_UPDATE_CAPTION);
@@ -337,6 +343,7 @@ bool EScene::IfModified()
 
 void EScene::OnObjectsUpdate()
 {
+    ViewportOptimization::Invalidate(this);
     SceneToolsMapPairIt t_it = m_SceneTools.begin();
     SceneToolsMapPairIt t_end = m_SceneTools.end();
     for (; t_it != t_end; t_it++)
@@ -355,6 +362,7 @@ void EScene::OnDeviceCreate()
 
 void EScene::OnDeviceDestroy()
 {
+    ViewportOptimization::Destroy(this);
     SceneToolsMapPairIt t_it = m_SceneTools.begin();
     SceneToolsMapPairIt t_end = m_SceneTools.end();
     for (; t_it != t_end; t_it++)

@@ -10,6 +10,7 @@
 #include "EditObject.h"
 #include "d3dutils.h"
 #include "render.h"
+#include "EditorInstancing.h"
 //----------------------------------------------------
 #define F_LIM (10000)
 #define V_LIM (F_LIM * 3)
@@ -219,23 +220,16 @@ void CEditableMesh::FillRenderBuffer(IntVec &face_lst, int start_face, int num_f
 //----------------------------------------------------
 void CEditableMesh::Render(const Fmatrix &parent, CSurface *S, bool cull)
 {
-    if (0 == m_RenderBuffers)
-        GenerateRenderBuffers();
-    // visibility test
-    if (!m_Flags.is(flVisible))
-        return;
+    if (!m_Flags.is(flVisible)) return;
+    if (cull)
+    {
+        Fbox bb; bb.set(m_Box); bb.xform(parent);
+        if (!::Render->occ_visible(bb)) return;
+    }
+    if (!m_RenderBuffers) GenerateRenderBuffers();
     RBMapPairIt rb_pair = m_RenderBuffers->find(S);
     if (rb_pair != m_RenderBuffers->end())
     {
-        // frustum test, single mesh objects have been tested as a whole
-        if (cull)
-        {
-            Fbox bb;
-            bb.set(m_Box);
-            bb.xform(parent);
-            if (!::Render->occ_visible(bb))
-                return;
-        }
         // render
         RBVector &rb_vec = rb_pair->second;
         for (RBVecIt rb_it = rb_vec.begin(); rb_it != rb_vec.end(); rb_it++)
@@ -429,3 +423,25 @@ void CEditableMesh::RenderSkeleton(const Fmatrix &, CSurface *S)
         EDevice.DP(D3DPT_TRIANGLELIST, m_Parent->vs_SkeletonGeom, vBase, f_cnt);
 }
 //----------------------------------------------------
+
+// The original triangle vertices are reused; stream 1 supplies the transforms.
+bool CEditableMesh::CanRenderInstanced(CSurface* surface)
+{
+    if (!Visible()) return true;
+    if (surface->_FVF() != (D3DFVF_XYZ | D3DFVF_NORMAL | D3DFVF_TEX1)) return false;
+    auto faces = m_SurfFaces.find(surface);
+    if (faces == m_SurfFaces.end()) return true;
+    const size_t vertices = faces->second.size() * (surface->m_Flags.is(CSurface::sf2Sided) ? 6 : 3);
+    return vertices <= 65535;
+}
+
+bool CEditableMesh::RenderInstanced(CSurface* surface, const Fmatrix* transforms, u32 count)
+{
+    if (!Visible()) return true;
+    if (!m_RenderBuffers) GenerateRenderBuffers();
+    auto buffers = m_RenderBuffers->find(surface);
+    if (buffers == m_RenderBuffers->end()) return true;
+    for (auto& buffer : buffers->second)
+        if (!EditorInstancing::Draw(&*buffer.pGeom, &*surface->_Shader(), buffer.dwNumVertex, transforms, count)) return false;
+    return true;
+}

@@ -19,6 +19,7 @@ CSectorItem::CSectorItem(CSceneObject *o, CEditableMesh *m)
 {
     object = o;
     mesh = m;
+    mesh_name = m ? m->Name() : shared_str();
 }
 
 void CSectorItem::GetTransform(Fmatrix &parent)
@@ -28,7 +29,7 @@ void CSectorItem::GetTransform(Fmatrix &parent)
 
 bool CSectorItem::IsItem(const char *O, const char *M)
 {
-    return (0 == stricmp(O, object->GetName())) && (0 == stricmp(M, mesh->Name().c_str()));
+    return (0 == stricmp(O, object->GetName())) && (0 == stricmp(M, mesh_name.c_str()));
 }
 
 CSector::CSector(LPVOID data, LPCSTR name) : CCustomObject(data, name)
@@ -52,8 +53,25 @@ CSector::~CSector()
     OnDestroy();
 }
 
+void CSector::ResolveMeshes()
+{
+    for (auto it = sector_items.begin(); it != sector_items.end();)
+    {
+        CEditableObject* reference = it->object ? it->object->GetReference() : nullptr;
+        CEditableMesh* current = reference && it->mesh_name.size() ? reference->FindMeshByName(it->mesh_name.c_str()) : nullptr;
+        if (it->mesh != current) m_Flags.set(flNeedUpdateVolume, TRUE);
+        if (!current)
+        {
+            Msg("! Sector '%s': removed unavailable mesh '%s'", GetName(), it->mesh_name.c_str());
+            it = sector_items.erase(it);
+        }
+        else { it->mesh = current; ++it; }
+    }
+}
+
 void CSector::OnFrame()
 {
+    ResolveMeshes();
     inherited::OnFrame();
     if (m_Flags.is(flNeedUpdateVolume))
         UpdateVolume();
@@ -61,6 +79,7 @@ void CSector::OnFrame()
 
 bool CSector::FindSectorItem(const char *O, const char *M, SItemIt &it)
 {
+    ResolveMeshes();
     for (it = sector_items.begin(); it != sector_items.end(); it++)
         if ((*it).IsItem(O, M))
             return true;
@@ -69,6 +88,7 @@ bool CSector::FindSectorItem(const char *O, const char *M, SItemIt &it)
 
 bool CSector::FindSectorItem(CSceneObject *o, CEditableMesh *m, SItemIt &it)
 {
+    ResolveMeshes();
     for (it = sector_items.begin(); it != sector_items.end(); it++)
         if ((*it).IsItem(o, m))
             return true;
@@ -77,6 +97,7 @@ bool CSector::FindSectorItem(CSceneObject *o, CEditableMesh *m, SItemIt &it)
 
 void CSector::ReplaceDuplicateObject(CSceneObject* oldObject, CSceneObject* replacement)
 {
+    ResolveMeshes();
     for (auto it = sector_items.begin(); it != sector_items.end();)
     {
         if (it->object != oldObject) { ++it; continue; }
@@ -127,6 +148,7 @@ int CSector::DelMesh(CSceneObject *O, CEditableMesh *M, bool deleteEmpty)
 
 bool CSector::GetBox(Fbox &box)
 {
+    ResolveMeshes();
     if (sector_items.empty()) return false;
     box.set(m_SectorBox);
     return true;
@@ -134,6 +156,7 @@ bool CSector::GetBox(Fbox &box)
 
 void CSector::Render(int priority, bool strictB2F)
 {
+    ResolveMeshes();
     if (sector_items.empty()) return;
     ESceneSectorTool *lt = dynamic_cast<ESceneSectorTool *>(FParentTools);
     VERIFY(lt);
@@ -195,6 +218,7 @@ void CSector::Move(Fvector &amount)
 
 bool CSector::FrustumPick(const CFrustum &frustum)
 {
+    ResolveMeshes();
     if (sector_items.empty()) return false;
     if (!frustum.testSphere_dirty(m_SectorCenter, m_SectorRadius))
         return false;
@@ -206,6 +230,7 @@ bool CSector::FrustumPick(const CFrustum &frustum)
 
 bool CSector::RayPick(float &distance, const Fvector &start, const Fvector &direction, SRayPickInfo *pinf)
 {
+    ResolveMeshes();
     bool bPick = false;
     for (SItemIt s_it = sector_items.begin(); s_it != sector_items.end(); s_it++)
         if (s_it->mesh->RayPick(distance, start, direction, s_it->object->_ITransform(), pinf))
@@ -216,6 +241,7 @@ bool CSector::RayPick(float &distance, const Fvector &start, const Fvector &dire
 
 void CSector::UpdateVolume()
 {
+    ResolveMeshes();
     if (sector_items.empty())
     {
         m_Flags.set(flNeedUpdateVolume, FALSE);
@@ -249,6 +275,7 @@ void CSector::OnDestroy()
 
 void CSector::OnSceneUpdate()
 {
+    ResolveMeshes();
     /*
         bool bUpdate=false;
         for(SItemIt it = sector_items.begin();it!=sector_items.end();it++){
@@ -414,6 +441,7 @@ bool CSector::SpherePick(const Fvector &center, float radius)
 
 bool CSector::IsEmpty()
 {
+    ResolveMeshes();
     int count = 0;
     for (SItemIt it = sector_items.begin(); it != sector_items.end(); it++)
         count += it->mesh->GetFaceCount(true);
@@ -423,6 +451,7 @@ bool CSector::IsEmpty()
 
 void CSector::GetCounts(int *objects, int *meshes, int *faces)
 {
+    ResolveMeshes();
     if (faces)
     {
         *faces = 0;
@@ -475,6 +504,7 @@ void CSector::LoadSectorDef(IReader *F)
         return;
     }
 
+    sitem.mesh_name = m_name;
     sector_items.push_back(sitem);
 }
 
@@ -520,6 +550,7 @@ void CSector::LoadSectorDefLTX(CInifile &ini, LPCSTR sect_name, u32 item_idx)
         return;
     }
 
+    sitem.mesh_name = m_name;
     sector_items.push_back(sitem);
 }
 
@@ -555,6 +586,7 @@ bool CSector::LoadLTX(CInifile &ini, LPCSTR sect_name)
 
 void CSector::SaveLTX(CInifile &ini, LPCSTR sect_name)
 {
+    ResolveMeshes();
     CCustomObject::SaveLTX(ini, sect_name);
 
     ini.w_u32(sect_name, "version", SECTOR_VERSION);
@@ -571,7 +603,7 @@ void CSector::SaveLTX(CInifile &ini, LPCSTR sect_name)
         sprintf(buff, "item_object_name_%.4d", count);
         ini.w_string(sect_name, buff, it->object->GetName());
         sprintf(buff, "item_mesh_name_%.4d", count);
-        ini.w_string(sect_name, buff, it->mesh->Name().c_str());
+        ini.w_string(sect_name, buff, it->mesh_name.c_str());
         ++count;
     }
     ini.w_u8(sect_name, "change_map_to_idx", m_map_idx);
@@ -628,6 +660,7 @@ bool CSector::LoadStream(IReader &F)
 
 void CSector::SaveStream(IWriter &F)
 {
+    ResolveMeshes();
     CCustomObject::SaveStream(F);
 
     F.open_chunk(SECTOR_CHUNK_VERSION);
@@ -648,7 +681,7 @@ void CSector::SaveStream(IWriter &F)
         count++;
         F.open_chunk(SECTOR_CHUNK_ONE_ITEM);
         F.w_stringZ(it->object->GetName());
-        F.w_stringZ(it->mesh->Name());
+        F.w_stringZ(it->mesh_name);
         F.close_chunk();
         F.close_chunk();
     }
@@ -714,6 +747,7 @@ const int SectorMinFaceCount = 4;
 
 bool CSector::Validate(bool bMsg)
 {
+    ResolveMeshes();
     bool bRes = true;
 
     // verify face count

@@ -2,6 +2,7 @@
 #pragma hdrstop
 
 #include "gametype_chooser.h"
+#include "legacy_game_types.h"
 
 xr_token rpoint_game_type[] =
     {
@@ -25,25 +26,7 @@ bool GameTypeChooser::LoadLTX(CInifile &ini, LPCSTR sect_name, bool bOldFormat)
     if (bOldFormat /*version==0x0014*/)
     {
         u8 tmp = ini.r_u8(sect_name, "game_type");
-        m_GameType.zero();
-        switch (tmp)
-        {
-        case rpgtGameAny:
-            m_GameType.one();
-            break;
-        case rpgtGameDeathmatch:
-            m_GameType.set(eGameIDDeathmatch, TRUE);
-            break;
-        case rpgtGameTeamDeathmatch:
-            m_GameType.set(eGameIDTeamDeathmatch, TRUE);
-            break;
-        case rpgtGameArtefactHunt:
-            m_GameType.set(eGameIDArtefactHunt, TRUE);
-            break;
-        case rpgtGameCaptureTheArtefact:
-            m_GameType.set(eGameIDCaptureTheArtefact, TRUE);
-            break;
-        }
+        m_GameType.assign(LegacyGameTypes::RespawnMask(tmp));
     }
     else
         m_GameType.assign(ini.r_u16(sect_name, "game_type"));
@@ -64,9 +47,6 @@ void GameTypeChooser::SaveLTX(CInifile &ini, LPCSTR sect_name)
 #ifndef XRGAME_EXPORTS
 void GameTypeChooser::FillProp(LPCSTR pref, PropItemVec &items)
 {
-    if (Core.SocSdk)
-        PHelper().CreateToken16(items, PrepareKey(pref, "Game Type"), &m_GameType.flags, rpoint_game_type); // &m_RP_GameType, rpoint_game_type
-    else
-        PHelper().CreateGameType(items, PrepareKey(pref, "Game Type"), this);
+    PHelper().CreateGameType(items, PrepareKey(pref, "Game Type"), this);
 }
 #endif // #ifndef XRGAME_EXPORTS

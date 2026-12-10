@@ -6,6 +6,12 @@
 #include "dds/ddsTypes.h"
 #include "dds.h"
 #include "nvtt.h"
+#include "CompressionProgress.h"
+#include <atomic>
+#include <chrono>
+#include <future>
+#include <thread>
+#include <vector>
 
 #pragma comment(lib, "nvtt.lib")
 
@@ -17,6 +23,12 @@ const u32 fcc_DXT3 = MAKEFOURCC('D', 'X', 'T', '3');
 const u32 fcc_DXT4 = MAKEFOURCC('D', 'X', 'T', '4');
 const u32 fcc_DXT5 = MAKEFOURCC('D', 'X', 'T', '5');
 
+namespace
+{
+thread_local TextureCompressionProgress compressionProgress = nullptr;
+thread_local void* compressionProgressContext = nullptr;
+}
+
 struct dds_writer : public OutputHandler
 {
 	dds_writer(HFILE &fileout);
@@ -25,12 +37,32 @@ struct dds_writer : public OutputHandler
 	virtual bool writeData(const void *data, int size);
 	virtual void endImage();
 	HFILE &w;
+    TextureCompressionProgress progress = compressionProgress;
+    void* progressContext = compressionProgressContext;
+    size_t expectedBytes = 0, writtenBytes = 0;
+    bool imageOpen = false;
+    size_t imageBytes = 0;
+    float lastProgress = 0.f;
+    void Report(float fraction)
+    {
+        fraction = (std::min)(1.f, (std::max)(lastProgress, fraction));
+        lastProgress = fraction;
+        if (progress) progress(fraction, progressContext);
+    }
+    void ReportTasks(float fraction)
+    {
+        if (progress && expectedBytes)
+        {
+            const size_t image = imageBytes ? imageBytes : expectedBytes;
+            Report((float(writtenBytes) + float(image) * fraction * 0.95f) / float(expectedBytes));
+        }
+    }
 };
 
 inline dds_writer::dds_writer(HFILE &_fileout) : w(_fileout) {}
 
-void dds_writer::beginImage(int size, int width, int height, int depth, int face, int miplevel) {}
-void dds_writer::endImage() {}
+void dds_writer::beginImage(int size, int width, int height, int depth, int face, int miplevel) { imageOpen = true; imageBytes = size; }
+void dds_writer::endImage() { imageOpen = false; }
 
 bool dds_writer::writeData(const void *data, int size)
 {
@@ -54,9 +86,51 @@ bool dds_writer::writeData(const void *data, int size)
 		}
 	}
 
-	_write(w, data, size);
+    if (_write(w, data, size) != size) return false;
+    if (imageOpen && progress && expectedBytes)
+    {
+        writtenBytes += size;
+        const float fraction = (std::min)(1.f, float(writtenBytes) / float(expectedBytes));
+        Report(fraction);
+    }
 	return true;
 }
+
+// Some NVTT builds publish a whole image in a single write. Count completed
+// compression tasks too, so the expensive CPU work has real progress. Codec
+// tasks remain independent and run on a bounded number of workers.
+struct ProgressTaskDispatcher : TaskDispatcher
+{
+    dds_writer& output;
+    explicit ProgressTaskDispatcher(dds_writer& writer) : output(writer) {}
+    void dispatch(Task* task, void* context, int count) override
+    {
+        if (count <= 0) return;
+        std::atomic<int> next{0}, completed{0};
+        const unsigned workers = (std::min)(unsigned(count), (std::min)(8u,
+            (std::max)(1u, std::thread::hardware_concurrency())));
+        std::vector<std::future<void>> jobs;
+        for (unsigned worker = 0; worker < workers; ++worker)
+            jobs.push_back(std::async(std::launch::async, [&]()
+            {
+                for (;;)
+                {
+                    const int begin = next.fetch_add(8);
+                    if (begin >= count) break;
+                    const int end = (std::min)(begin + 8, count);
+                    for (int i = begin; i < end; ++i) task(context, i);
+                    completed.fetch_add(end - begin);
+                }
+            }));
+        for (auto& job : jobs)
+        {
+            while (job.wait_for(std::chrono::milliseconds(33)) != std::future_status::ready)
+                output.ReportTasks(float(completed.load()) / float(count));
+            job.get();
+        }
+        output.ReportTasks(1.f);
+    }
+};
 
 struct dds_error : public ErrorHandler
 {
@@ -299,7 +373,11 @@ int DXTCompressImage(LPCSTR out_name, u8 *raw_data, u32 w, u32 h, u32 pitch, STe
 			pixels[k].set(pixel[0], pixel[1], pixel[2], pixel[3]);
 
 		in_opts.setMipmapData(pixels, w, h);
-		result = Compressor().process(in_opts, comp_opts, out_opts);
+        Compressor compressor;
+        dds.expectedBytes = compressor.estimateSize(in_opts, comp_opts);
+        ProgressTaskDispatcher tasks(dds);
+        if (dds.progress) compressor.setTaskDispatcher(&tasks);
+		result = compressor.process(in_opts, comp_opts, out_opts);
 		xr_free(pImagePixels);
 	}
 	else
@@ -312,7 +390,11 @@ int DXTCompressImage(LPCSTR out_name, u8 *raw_data, u32 w, u32 h, u32 pitch, STe
 			pixels[k].set(pixel[0], pixel[1], pixel[2], pixel[3]);
 
 		in_opts.setMipmapData(pixels, w, h);
-		result = Compressor().process(in_opts, comp_opts, out_opts);
+        Compressor compressor;
+        dds.expectedBytes = compressor.estimateSize(in_opts, comp_opts);
+        ProgressTaskDispatcher tasks(dds);
+        if (dds.progress) compressor.setTaskDispatcher(&tasks);
+		result = compressor.process(in_opts, comp_opts, out_opts);
 	}
 
 	_close(gFileOut);
@@ -390,4 +472,23 @@ extern "C" __declspec(dllexport) int DXTCompress(LPCSTR out_name, u8 *raw_data, 
 		NODEFAULT;
 	}
 	return -1;
+}
+
+
+extern "C" __declspec(dllexport) int DXTCompressWithProgress(LPCSTR out_name,
+    u8* raw_data, u8* normal_map, u32 w, u32 h, u32 pitch, STextureParams* fmt,
+    u32 depth, TextureCompressionProgress progress, void* context)
+{
+    struct RestoreProgress
+    {
+        TextureCompressionProgress callback = compressionProgress;
+        void* context = compressionProgressContext;
+        ~RestoreProgress() { compressionProgress = callback; compressionProgressContext = context; }
+    } restore;
+    compressionProgress = progress;
+    compressionProgressContext = context;
+    if (progress) progress(0.f, context);
+    const int result = DXTCompress(out_name, raw_data, normal_map, w, h, pitch, fmt, depth);
+    if (result == 1 && progress) progress(1.f, context);
+    return result;
 }

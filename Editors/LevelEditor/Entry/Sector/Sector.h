@@ -21,6 +21,7 @@ class CSectorItem
     friend class ESceneSectorTool;
     CSceneObject *object;
     CEditableMesh *mesh;
+    shared_str mesh_name; // Stable identity across in-place library reloads.
 
 public:
     CSectorItem();
@@ -104,6 +105,7 @@ public:
     virtual void FillProp(LPCSTR pref, PropItemVec &values);
     virtual bool GetSummaryInfo(SSceneSummary *inf);
 
+    void ResolveMeshes();
     void ReplaceDuplicateObject(CSceneObject* oldObject, CSceneObject* replacement);
     bool AddMesh(CSceneObject *O, CEditableMesh *M); // возвращает добавлен ли объект
     int DelMesh(CSceneObject *O, CEditableMesh *M, bool deleteEmpty = true);  // 0-не удален 1-удален 2-удален сектор вообще

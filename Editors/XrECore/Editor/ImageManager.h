@@ -3,6 +3,7 @@
 #define ImageManagerH
 
 class CEditableObject;
+struct SPBItem;
 #include "EThumbnail.h"
 struct SSimpleImage
 {
@@ -43,6 +44,7 @@ public:
     //	void		ChangeFileAgeTo		(FS_FileSet* source_map, int age);
     // make/update routines
     bool MakeGameTexture(LPCSTR game_name, u32* data, const STextureParams& tp);
+    bool MakeGameTexture(LPCSTR game_name, u32* data, const STextureParams& tp, SPBItem* progress);
     void CreateTextureThumbnail(ETextureThumbnail* THM, const xr_string& src_name, LPCSTR path = 0, bool bSetDefParam = true);
     BOOL CreateOBJThumbnail(LPCSTR tex_name, CEditableObject* obj, int age);
     void CreateLODTexture(CEditableObject* object, U32Vec& lod_pixels, U32Vec& nm_pixels, u32 tgt_w, u32 tgt_h, int samples, int quality);

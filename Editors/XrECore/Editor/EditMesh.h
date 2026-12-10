@@ -415,6 +415,8 @@ public:
 #endif
 
 	// render routine
+	bool CanRenderInstanced(CSurface* surface);
+	bool RenderInstanced(CSurface* surface, const Fmatrix* transforms, u32 count);
 	void Render(const Fmatrix &parent, CSurface *S, bool cull = true);
 	void RenderSkeleton(const Fmatrix &parent, CSurface *S);
 	void RenderList(const Fmatrix &parent, u32 color, bool bEdge, IntVec &fl);

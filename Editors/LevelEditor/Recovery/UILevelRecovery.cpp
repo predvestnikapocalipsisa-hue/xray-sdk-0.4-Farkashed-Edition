@@ -525,7 +525,7 @@ void OpenCompiledLevel()
             const auto missing = LevelRecovery::NativeIO::PreparePreviewTextures(data, texturesRoot);
             currentStage.store(3);
             return CompiledScene{std::move(name), data.source, LevelRecovery::NativeIO::PrepareSceneImport(data, objectsRoot), target,
-                missing, LevelRecovery::ReadGameplay(path, DecodeArchiveIndex)};
+                missing, LevelRecovery::ReadGameplay(path, DecodeArchiveIndex, data.version == 13)};
         });
         int displayedStage = 0;
         while (preparation.wait_for(std::chrono::milliseconds(33)) != std::future_status::ready)

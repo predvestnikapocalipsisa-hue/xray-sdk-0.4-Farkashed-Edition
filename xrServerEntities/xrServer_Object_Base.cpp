@@ -8,6 +8,7 @@
 
 #include "stdafx.h"
 #include "spawn_packet_format.h"
+#include "legacy_game_types.h"
 
 thread_local bool compiledCopSpawnPacket = false;
 #include "xrServer_Objects.h"
@@ -200,7 +201,7 @@ void CSE_Abstract::Spawn_Write(NET_Packet &tNetPacket, BOOL bLocal)
 	tNetPacket.w_begin(M_SPAWN);
 	tNetPacket.w_stringZ(s_name);
 	tNetPacket.w_stringZ(s_name_replace ? s_name_replace : "");
-	tNetPacket.w_u8(0); // в тч тут режим был, s_gameid!
+	tNetPacket.w_u8(UseSocSpawnPacket() ? LegacyGameTypes::SpawnId(m_gameType.m_GameType.get()) : 0);
 	tNetPacket.w_u8(s_RP);
 	tNetPacket.w_vec3(o_Position);
 	tNetPacket.w_vec3(o_Angle);
@@ -307,7 +308,7 @@ BOOL CSE_Abstract::Spawn_Read(NET_Packet &tNetPacket)
 		m_gameType.m_GameType.assign(gt);
 	}
 	else
-		m_gameType.SetDefaults();
+		m_gameType.m_GameType.assign(LegacyGameTypes::SpawnMask(temp_gt));
 
 	if (0 == m_wVersion)
 	{

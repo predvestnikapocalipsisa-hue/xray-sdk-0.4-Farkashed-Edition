@@ -213,6 +213,11 @@ namespace XrSE_Factory
 		entity->Spawn_Write(packet, TRUE);
 	}
 
+	FACTORY_API GameTypeChooser& game_type(ISE_Abstract* entity)
+	{
+		return static_cast<CSE_Abstract*>(entity)->m_gameType;
+	}
+
 	FACTORY_API void destroy_entity(ISE_Abstract *&abstract)
 	{
 		if (!abstract)
