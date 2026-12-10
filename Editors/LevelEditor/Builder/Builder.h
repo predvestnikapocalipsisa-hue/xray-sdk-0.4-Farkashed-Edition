@@ -90,6 +90,7 @@ public:
     BOOL BuildLight(CLight *e);
 
     int FindInLODs(b_lod *s);
+    // -1: no LOD (disabled or missing textures), -2: invalid data/build failure.
     int BuildObjectLOD(const Fmatrix &parent, CEditableObject *e, int sector_num);
     BOOL MergeLODTextures();
 

@@ -172,16 +172,16 @@ bool ESceneObjectTool::Validate(bool full_test)
             FS.update_path(fn, _game_textures_, EFS.ChangeFileExt(l_name, ".dds").c_str());
             age = FS.get_file_age(fn);
             if (age == -1)
-                Msg("!There is no texture '%s'", fn);
+                ELog.Msg(mtInformation, "Warning: LOD texture '%s' is missing; level validation continues.", fn);
             l_name += "_nm";
             //.         FS.update_path		(fn,_textures_,EFS.ChangeFileExt(l_name,".tga").c_str());
             FS.update_path(fn, _game_textures_, EFS.ChangeFileExt(l_name, ".dds").c_str());
             age_nm = FS.get_file_age(fn);
             if (age_nm == -1)
-                Msg("!There is no texture '%s'", fn);
+                ELog.Msg(mtInformation, "Warning: LOD texture '%s' is missing; level validation continues.", fn);
 
-            if (age_nm == -1 || age == -1)
-                bRes = false;
+            // Missing image files are diagnostic only, including LOD normal maps.
+            // Export stages still report failures if they actually need these files.
             /*
                         if ((age!=E->Version()) || (age_nm!=E->Version()) )
                         {

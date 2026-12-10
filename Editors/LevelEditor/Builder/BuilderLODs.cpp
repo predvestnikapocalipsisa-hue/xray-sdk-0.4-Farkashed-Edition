@@ -48,7 +48,50 @@ int SceneBuilder::BuildObjectLOD(const Fmatrix &parent, CEditableObject *E, int 
 {
     if (!E->m_objectFlags.is(CEditableObject::eoUsingLOD))
         return -1;
-    xr_string lod_name = E->GetLODTextureName();
+    const xr_string lod_name = E->GetLODTextureName();
+    e_b_lod b = {};
+    b.lod_name = lod_name.c_str();
+    const auto cached = l_lod_sources.find(b.lod_name);
+    b.texture_source = cached != l_lod_sources.end() ? cached->second : u32(l_lods.size());
+    if (cached == l_lod_sources.end())
+    {
+        const xr_string names[] = { lod_name, lod_name + "_nm" };
+        // LODs are optional. Test both files before allocating an atlas material
+        // or appending a LOD record: a missing pair must leave no partial entry.
+        for (const auto& name : names)
+        {
+            string_path path;
+            FS.update_path(path, _game_textures_, EFS.ChangeFileExt(name, ".dds").c_str());
+            if (!FS.exist(path))
+            {
+                ELog.Msg(mtInformation, "Warning: object '%s' will be built without LOD: missing texture '%s'. Full geometry is preserved.", E->GetName(), path);
+                return -1;
+            }
+        }
+        U32Vec* pixels[] = { &b.data, &b.ndata };
+        for (u32 image = 0; image < 2; ++image)
+        {
+            u32 w = 0, h = 0;
+            if (!ImageLib.LoadTextureData(names[image].c_str(), *pixels[image], w, h))
+            {
+                // A file may be removed between the existence check and loading.
+                string_path path;
+                FS.update_path(path, _game_textures_, EFS.ChangeFileExt(names[image], ".dds").c_str());
+                if (!FS.exist(path))
+                {
+                    ELog.Msg(mtInformation, "Warning: object '%s' will be built without LOD: missing texture '%s'. Full geometry is preserved.", E->GetName(), path);
+                    return -1;
+                }
+                ELog.Msg(mtError, "Cannot read LOD texture: '%s'.", names[image].c_str());
+                return -2;
+            }
+            if (w != LOD_IMAGE_SIZE * LOD_SAMPLE_COUNT || h != LOD_IMAGE_SIZE || pixels[image]->size() != w * h)
+            {
+                ELog.Msg(mtError, "Invalid LOD texture dimensions: '%s' (%ux%u).", names[image].c_str(), w, h);
+                return -2;
+            }
+        }
+    }
 
     b_material mtl;
     mtl.surfidx = (u16)BuildTexture(LEVEL_LODS_TEX_NAME);
@@ -64,9 +107,6 @@ int SceneBuilder::BuildObjectLOD(const Fmatrix &parent, CEditableObject *E, int 
         l_materials.push_back(mtl);
         mtl_idx = l_materials.size() - 1;
     }
-
-    l_lods.push_back(e_b_lod());
-    e_b_lod &b = l_lods.back();
     Fvector p[4];
     Fvector2 t[4];
     for (int frame = 0; frame < LOD_SAMPLE_COUNT; frame++)
@@ -79,47 +119,9 @@ int SceneBuilder::BuildObjectLOD(const Fmatrix &parent, CEditableObject *E, int 
         }
     }
     b.lod.dwMaterial = mtl_idx;
-    b.lod_name = lod_name.c_str();
-    const auto cached = l_lod_sources.find(b.lod_name);
-    if (cached != l_lod_sources.end())
-    {
-        b.texture_source = cached->second;
-        return int(l_lods.size()) - 1;
-    }
-    b.texture_source = u32(l_lods.size()) - 1;
-    xr_string l_name = lod_name.c_str();
-    u32 w, h;
-    int age;
-    if (!ImageLib.LoadTextureData(l_name.c_str(), b.data, w, h, &age))
-    {
-        Msg("!Can't find LOD texture: '%s'", l_name.c_str());
-        return -2;
-    }
-    if (w != LOD_IMAGE_SIZE * LOD_SAMPLE_COUNT || h != LOD_IMAGE_SIZE || b.data.size() != w * h)
-    {
-        ELog.Msg(mtError, "Invalid LOD texture dimensions: '%s' (%ux%u).", l_name.c_str(), w, h);
-        return -2;
-    }
-    /*    if (age!=E->Version()){
-            Msg("!Invalid LOD texture version: '%s'",l_name.c_str());
-            return -2;
-        }*/
-    l_name += "_nm";
-    if (!ImageLib.LoadTextureData(l_name.c_str(), b.ndata, w, h, &age))
-    {
-        Msg("!Can't find LOD texture: '%s'", l_name.c_str());
-        return -2;
-    }
-    if (w != LOD_IMAGE_SIZE * LOD_SAMPLE_COUNT || h != LOD_IMAGE_SIZE || b.ndata.size() != w * h)
-    {
-        ELog.Msg(mtError, "Invalid LOD normal texture dimensions: '%s' (%ux%u).", l_name.c_str(), w, h);
-        return -2;
-    }
-    l_lod_sources[b.lod_name] = b.texture_source;
-    /*    if (age!=E->Version()){
-            Msg("!Invalid LOD texture version: '%s'",l_name.c_str());
-            return -2;
-        }*/
+    l_lods.push_back(std::move(b));
+    if (cached == l_lod_sources.end())
+        l_lod_sources[l_lods.back().lod_name] = u32(l_lods.size()) - 1;
     //    b.data
     /*
         // make lod

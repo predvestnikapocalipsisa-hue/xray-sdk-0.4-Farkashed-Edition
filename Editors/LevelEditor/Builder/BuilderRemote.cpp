@@ -861,6 +861,7 @@ BOOL SceneBuilder::BuildMUObject(CSceneObject *obj)
         model_idx = l_mu_models.size();
         l_mu_models.push_back(b_mu_model());
         b_mu_model &M = l_mu_models.back();
+        // u16(-1) is the existing no-LOD sentinel; all model meshes still build below.
         M.lod_id = (u16)lod_id;
         int vert_it = 0, face_it = 0;
 
