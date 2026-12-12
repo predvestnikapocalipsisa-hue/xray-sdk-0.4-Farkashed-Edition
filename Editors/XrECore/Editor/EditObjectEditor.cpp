@@ -273,13 +273,19 @@ void CEditableObject::RenderLOD(const Fmatrix &parent)
     heading -= floorf(heading / PI_MUL_2) * PI_MUL_2;
     max_frame = int(floorf(heading * (float(LOD_SAMPLE_COUNT) / PI_MUL_2) + 0.5f)) % LOD_SAMPLE_COUNT;
     {
-        Fvector p[4];
-        Fvector2 t[4];
-        GetLODFrame(max_frame, p, t);
+        // All instances of a reference share these local-space quads. Rebuild
+        // only after editing its bounds, not once per visible billboard.
+        if (!m_LODFramesValid || memcmp(&m_LODBounds, &m_BBox, sizeof(Fbox)))
+        {
+            for (int frame = 0; frame < LOD_SAMPLE_COUNT; ++frame)
+                GetLODFrame(frame, m_LODPositions[frame], m_LODUVs[frame]);
+            m_LODBounds = m_BBox;
+            m_LODFramesValid = true;
+        }
         for (int i = 0; i < 4; i++)
         {
-            LOD[i].p.set(p[i]);
-            LOD[i].t.set(t[i]);
+            LOD[i].p.set(m_LODPositions[max_frame][i]);
+            LOD[i].t.set(m_LODUVs[max_frame][i]);
         }
         const ref_shader shader = m_LODShader ? m_LODShader : EDevice.m_WireShader;
         if (EditorInstancing::QueueLOD(shader, LOD, parent)) return;

@@ -204,6 +204,10 @@ class ECORE_API CEditableObject : public IKinematics,
     EditMeshVec m_Meshes;
 
     ref_shader m_LODShader;
+    Fvector m_LODPositions[LOD_SAMPLE_COUNT][4];
+    Fvector2 m_LODUVs[LOD_SAMPLE_COUNT][4];
+    Fbox m_LODBounds;
+    bool m_LODFramesValid = false;
 
     // skeleton
     BoneVec m_Bones;

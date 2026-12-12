@@ -119,6 +119,7 @@ private:
     bool m_HistoryValid = false, m_TemporalActive = false, m_TemporalFailed = false;
     bool m_ReactiveOverflow = false, m_PreviousReactiveOverflow = false;
     u32 m_HistoryIndex = 0, m_TemporalSample = 0, m_ConvergedFrames = 0, m_HistoryTime = 0;
+    u32 m_HistoryDeviceFlags = 0, m_HistoryObjectFlags = 0;
     float m_Jitter[2] = {};
     Fmatrix m_PreviousView, m_PreviousProjection, m_PreviousVP;
     SSettings m_HistorySettings;

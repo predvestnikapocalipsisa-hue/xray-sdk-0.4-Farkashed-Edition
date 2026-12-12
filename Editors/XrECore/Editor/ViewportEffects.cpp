@@ -35,7 +35,7 @@ float4 cGround : register(c10);   // rgb
 float4 cHaze : register(c11);     // rgb, density
 float4 cGrade : register(c12);    // exposure, contrast, saturation, sharpness
 float4 cBlur : register(c13);     // step
-float4 cFinal : register(c14);    // antialiasing, transparent background
+float4 cFinal : register(c14);    // FXAA, transparent background, source UV offset
 float4 cBack : register(c15);     // background color
 float4 cShadowX : register(c16);
 float4 cShadowY : register(c17);
@@ -228,6 +228,7 @@ float Luma(float3 c) { return dot(c, float3(0.299, 0.587, 0.114)); }
 
 float4 main(float2 uv : TEXCOORD0) : COLOR
 {
+    uv += cFinal.zw;
     float2 px = cSize.xy;
     float4 center = tex2Dlod(sColor, float4(uv, 0, 0));
     [branch] if (cFinal.x <= 0 && cGrade.w <= 0)
@@ -274,12 +275,16 @@ sampler2D sHistory : register(s4);
 sampler2D sReactive : register(s5);
 float4 main(float2 uv : TEXCOORD0) : COLOR
 {
-    float3 current = tex2Dlod(sColor, float4(uv, 0, 0)).rgb;
-    float d = Depth(uv);
+    // Resolve onto an unjittered output grid. Sampling at plain uv and
+    // reprojecting into a jittered history only tracks the current jitter;
+    // it leaves the entire displayed image moving with the Halton sequence.
+    float2 currentUV = uv + cJitter.xy * float2(0.5, -0.5);
+    float3 current = tex2Dlod(sColor, float4(currentUV, 0, 0)).rgb;
+    float d = Depth(currentUV);
     float z = min(ViewZ(d), 65000);
     [branch] if (cJitter.z <= 0 || d >= 0.999999)
         return float4(current, z);
-    float3 world = ToWorld(ViewPos(uv, d)) + cViewC.xyz;
+    float3 world = ToWorld(ViewPos(currentUV, d)) + cViewC.xyz;
     float4 previous = mul(float4(world, 1), cPreviousVP);
     float2 puv = previous.xy / max(previous.w, 1e-5) * float2(0.5, -0.5) + 0.5;
     [branch] if (previous.w <= 0 || any(puv < cSize.xy) || any(puv > 1 - cSize.xy))
@@ -295,7 +300,7 @@ float4 main(float2 uv : TEXCOORD0) : COLOR
     [unroll] for (int y = -1; y <= 1; ++y)
         [unroll] for (int x = -1; x <= 1; ++x)
         {
-            float3 c = tex2Dlod(sColor, float4(uv + float2(x,y) * cSize.xy, 0, 0)).rgb;
+            float3 c = tex2Dlod(sColor, float4(currentUV + float2(x,y) * cSize.xy, 0, 0)).rgb;
             lo = min(lo, c); hi = max(hi, c);
         }
     float2 motion = (puv - uv) * cSize.zw;
@@ -558,7 +563,9 @@ void CViewportEffects::PrepareTemporalFrame()
         InvalidateHistory();
         return;
     }
-    bool settingsChanged = Settings.antialiasing != m_HistorySettings.antialiasing ||
+    const u32 objectFlags = EPrefs ? EPrefs->object_flags.get() : 0;
+    bool settingsChanged = psDeviceFlags.get() != m_HistoryDeviceFlags || objectFlags != m_HistoryObjectFlags ||
+        Settings.antialiasing != m_HistorySettings.antialiasing ||
         Settings.background != m_HistorySettings.background || Settings.transparent != m_HistorySettings.transparent;
 #define CHANGED_BOOL(N) settingsChanged = settingsChanged || Settings.N != m_HistorySettings.N;
 #define CHANGED_FLOAT(N, A, B) CHANGED_BOOL(N)
@@ -577,6 +584,7 @@ void CViewportEffects::PrepareTemporalFrame()
         if (memcmp(&EDevice.mView, &m_PreviousView, sizeof(Fmatrix))) m_ConvergedFrames = 0;
     }
     m_HistorySettings = Settings;
+    m_HistoryDeviceFlags = psDeviceFlags.get(); m_HistoryObjectFlags = objectFlags;
     const auto halton = [](u32 index, u32 base) {
         float value = 0.f, fraction = 1.f;
         while (index) { fraction /= float(base); value += fraction * (index % base); index /= base; }
@@ -669,7 +677,9 @@ bool CViewportEffects::ResolveTemporal(IDirect3DTexture9* current)
     const u32 next = 1 - m_HistoryIndex;
     if (FAILED(m_History[next]->GetSurfaceLevel(0, &output))) return false;
     RCache.set_RT(output);
-    Bind(0, m_Depth, false); Bind(1, current, false);
+    // Fractional jitter cancellation requires interpolation. Point sampling
+    // would quantize it back to alternating whole source pixels.
+    Bind(0, m_Depth, false); Bind(1, current, true);
     Bind(4, m_History[m_HistoryIndex], true); Bind(5, m_ReactiveMask, false);
     HW.pDevice->SetPixelShaderConstantF(22, (const float*)&m_PreviousVP, 4);
     const float viewZ[4] = {m_PreviousView._13, m_PreviousView._23, m_PreviousView._33, m_PreviousView._43};
@@ -684,8 +694,9 @@ bool CViewportEffects::ResolveTemporal(IDirect3DTexture9* current)
     m_HistoryIndex = next;
     m_PreviousProjection = EDevice.mProject;
     m_PreviousView = EDevice.mView;
-    Fmatrix projection = RenderProjection();
-    m_PreviousVP.mul(projection, EDevice.mView);
+    // History is now stored on the stable grid, so reprojection must target
+    // the previous logical camera, without its rasterization jitter.
+    m_PreviousVP.mul(EDevice.mProject, EDevice.mView);
     m_HistoryValid = true;
     m_HistoryTime = EDevice.dwTimeGlobal;
     ++m_TemporalSample;
@@ -1059,7 +1070,8 @@ void CViewportEffects::Apply(IDirect3DSurface9 *target, IDirect3DSurface9 *depth
         else
         {
             InvalidateHistory();
-            const float fallback[4] = {1, Settings.transparent ? 1.f : 0.f, 0, 0};
+            const float fallback[4] = {1, Settings.transparent ? 1.f : 0.f,
+                m_Jitter[0] * 0.5f, -m_Jitter[1] * 0.5f};
             HW.pDevice->SetPixelShaderConstantF(14, fallback, 1);
         }
     }
