@@ -41,6 +41,7 @@ float4 cShadowX : register(c16);
 float4 cShadowY : register(c17);
 float4 cShadowZ : register(c18);
 float4 cShadow : register(c20);   // texel, bias, normal offset
+float4 cJitter : register(c21);   // projection offset, history weight, reserved
 
 sampler2D sDepth : register(s0);
 sampler2D sColor : register(s1);
@@ -52,7 +53,7 @@ float ViewZ(float d) { return cProj.w / (d - cProj.z); }
 float3 ViewPos(float2 uv, float d)
 {
     float z = ViewZ(d);
-    return float3(float2(uv.x * 2 - 1, 1 - uv.y * 2) * cProj.xy * z, z);
+    return float3((float2(uv.x * 2 - 1, 1 - uv.y * 2) - cJitter.xy) * cProj.xy * z, z);
 }
 // Texel k of the half resolution buffer corresponds to the pixel 2k. Interpolated coordinates
 // would hit the borders of depth texels, where point sampling picks either side at random.
@@ -94,6 +95,7 @@ float4 main(float2 uv : TEXCOORD0, float2 vpos : VPOS) : COLOR
 {
     float2 pixel = Texel(vpos) * 2;
     float d = Depth(PixelUV(pixel));
+    if (d >= 0.999999) return float4(0.5, 1, 0.5, 1);
     float3 p = PixelPos(pixel);
     float3 l = PixelPos(pixel - float2(1, 0)), r = PixelPos(pixel + float2(1, 0));
     float3 t = PixelPos(pixel - float2(0, 1)), b = PixelPos(pixel + float2(0, 1));
@@ -105,6 +107,7 @@ float4 main(float2 uv : TEXCOORD0, float2 vpos : VPOS) : COLOR
     float radius = clamp(cAO.x * cAO.z / p.z, 4, 120);
     float angle = Noise(vpos) * 6.2831853;
     float occlusion = 0;
+    [branch] if (cAO.w > 0)
     [unroll] for (int i = 0; i < 14; i++)
     {
         float a = (i + 0.5) / 14;
@@ -171,6 +174,8 @@ float4 main(float2 uv : TEXCOORD0, float2 vpos : VPOS) : COLOR
 {
     float4 source = tex2Dlod(sColor, float4(uv, 0, 0));
     float d = Depth(uv);
+    if (d >= 0.999999)
+        return float4(source.rgb, cFinal.y > 0 ? source.a : 1);
     float3 p = ViewPos(uv, d);
 
     // Joint bilateral upsampling of the half resolution buffer
@@ -223,10 +228,16 @@ float4 main(float2 uv : TEXCOORD0) : COLOR
 {
     float2 px = cSize.xy;
     float4 center = tex2Dlod(sColor, float4(uv, 0, 0));
+    [branch] if (cFinal.x <= 0 && cGrade.w <= 0)
+        return float4(center.rgb, cFinal.y > 0 ? center.a : 1);
     float3 m = center.rgb;
     float3 n = C(uv - float2(0, px.y)), s = C(uv + float2(0, px.y));
     float3 w = C(uv - float2(px.x, 0)), e = C(uv + float2(px.x, 0));
 
+    float3 result = m;
+    bool edge = false;
+    [branch] if (cFinal.x > 0)
+    {
     float nw = Luma(C(uv - px)), se = Luma(C(uv + px));
     float ne = Luma(C(uv + float2(px.x, -px.y))), sw = Luma(C(uv + float2(-px.x, px.y)));
     float lm = Luma(m);
@@ -239,8 +250,9 @@ float4 main(float2 uv : TEXCOORD0) : COLOR
     float3 b = a * 0.5 + 0.25 * (C(uv - dir * 0.5) + C(uv + dir * 0.5));
     float lb = Luma(b);
     float3 aa = lb < lo || lb > hi ? a : b;
-    bool edge = hi - lo > max(0.04, hi * 0.11);
-    float3 result = cFinal.x > 0 && edge ? aa : m;
+    edge = hi - lo > max(0.04, hi * 0.11);
+    result = edge ? aa : m;
+    }
 
     // Contrast limited sharpening of the interior
     float3 mn = min(m, min(min(n, s), min(w, e)));
@@ -249,6 +261,49 @@ float4 main(float2 uv : TEXCOORD0) : COLOR
     result = edge && cFinal.x > 0 ? result : sharp;
     return float4(result, cFinal.y > 0 ? center.a : 1);
 }
+)";
+
+// Camera reprojection with depth rejection and a reactive mask. Animated
+// objects are excluded from history until object motion vectors are available.
+const char TemporalShader[] = R"(
+row_major float4x4 cPreviousVP : register(c22);
+float4 cPreviousViewZ : register(c26);
+sampler2D sHistory : register(s4);
+sampler2D sReactive : register(s5);
+float4 main(float2 uv : TEXCOORD0) : COLOR
+{
+    float3 current = tex2Dlod(sColor, float4(uv, 0, 0)).rgb;
+    float d = Depth(uv);
+    float z = min(ViewZ(d), 65000);
+    [branch] if (cJitter.z <= 0 || d >= 0.999999)
+        return float4(current, z);
+    float3 world = ToWorld(ViewPos(uv, d)) + cViewC.xyz;
+    float4 previous = mul(float4(world, 1), cPreviousVP);
+    float2 puv = previous.xy / max(previous.w, 1e-5) * float2(0.5, -0.5) + 0.5;
+    [branch] if (previous.w <= 0 || any(puv < cSize.xy) || any(puv > 1 - cSize.xy))
+        return float4(current, z);
+    float reactive = max(tex2Dlod(sReactive, float4(uv, 0, 0)).r,
+                         tex2Dlod(sReactive, float4(puv, 0, 0)).r);
+    [branch] if (reactive > 0) return float4(current, z);
+    float4 history = tex2Dlod(sHistory, float4(puv, 0, 0));
+    float previousZ = dot(float4(world, 1), cPreviousViewZ);
+    [branch] if (abs(history.a - previousZ) > max(0.03, previousZ * 0.01))
+        return float4(current, z);
+    float3 lo = current, hi = current;
+    [unroll] for (int y = -1; y <= 1; ++y)
+        [unroll] for (int x = -1; x <= 1; ++x)
+        {
+            float3 c = tex2Dlod(sColor, float4(uv + float2(x,y) * cSize.xy, 0, 0)).rgb;
+            lo = min(lo, c); hi = max(hi, c);
+        }
+    float2 motion = (puv - uv) * cSize.zw;
+    float weight = cJitter.z * exp2(-length(motion) * 0.05);
+    return float4(lerp(current, clamp(history.rgb, lo, hi), weight), z);
+}
+)";
+
+const char ReactiveShader[] = R"(
+float4 main() : COLOR { return 1; }
 )";
 
 const char SkyShader[] = R"(
@@ -272,7 +327,8 @@ const ShaderCode *Compile(LPCSTR name, const char *common, const char *source, L
     text += source;
     ID3DXBuffer *code = nullptr;
     ID3DXBuffer *errors = nullptr;
-    const HRESULT result = D3DXCompileShader(text.c_str(), UINT(text.size()), nullptr, nullptr, "main", profile, 0, &code, &errors, nullptr);
+    const HRESULT result = D3DXCompileShader(text.c_str(), UINT(text.size()), nullptr, nullptr, "main", profile,
+        D3DXSHADER_OPTIMIZATION_LEVEL3, &code, &errors, nullptr);
     if (FAILED(result))
         Msg("! Viewport effects: shader '%s' failed (0x%08X): %s", name, u32(result), errors ? (LPCSTR)errors->GetBufferPointer() : "");
     _RELEASE(errors);
@@ -307,7 +363,7 @@ void CViewportEffects::SSettings::Reset()
     shadows = true;
     ambientOcclusion = true;
     sky = true;
-    antialiasing = true;
+    antialiasing = aaFXAA;
     sunAzimuth = 140.f;
     sunElevation = 48.f;
     sunIntensity = 1.f;
@@ -334,6 +390,7 @@ CViewportEffects::CViewportEffects()
     m_ShadowCenter.set(0, 0, 0);
     m_ShadowSun.set(0, 0, 0);
     m_ShadowMatrix.identity();
+    m_PreviousView.identity(); m_PreviousProjection.identity(); m_PreviousVP.identity();
 }
 
 CViewportEffects::~CViewportEffects()
@@ -347,7 +404,6 @@ CViewportEffects::~CViewportEffects()
     BOOLEAN(shadows)                             \
     BOOLEAN(ambientOcclusion)                    \
     BOOLEAN(sky)                                 \
-    BOOLEAN(antialiasing)                        \
     FLOAT(sunAzimuth, 0.f, 360.f)                \
     FLOAT(sunElevation, 5.f, 90.f)               \
     FLOAT(sunIntensity, 0.f, 3.f)                \
@@ -370,6 +426,15 @@ void CViewportEffects::Load(CInifile *ini)
     EFFECT_SETTINGS(LOAD_BOOL, LOAD_FLOAT)
 #undef LOAD_BOOL
 #undef LOAD_FLOAT
+    if (ini->line_exist("viewport", "antialiasing"))
+        Settings.antialiasing = ini->r_bool("viewport", "antialiasing") ? aaFXAA : aaOff;
+    if (ini->line_exist("viewport", "aaMode"))
+    {
+        const u32 mode = ini->r_u32("viewport", "aaMode");
+        if (mode <= aaTAA) Settings.antialiasing = int(mode);
+    }
+    if (UI && ini->line_exist("viewport", "ssaa"))
+        UI->SetViewportScale(Settings.antialiasing == aaTAA ? 1.f : ini->r_float("viewport", "ssaa"));
     if (UI && ini->line_exist("viewport", "frameLimit"))
         UI->SetFrameLimit(ini->r_u32("viewport", "frameLimit"));
 }
@@ -381,17 +446,225 @@ void CViewportEffects::Save(CInifile *ini)
     EFFECT_SETTINGS(SAVE_BOOL, SAVE_FLOAT)
 #undef SAVE_BOOL
 #undef SAVE_FLOAT
+    ini->w_bool("viewport", "antialiasing", Settings.antialiasing != aaOff);
+    ini->w_u32("viewport", "aaMode", u32(Settings.antialiasing));
+    if (UI) ini->w_float("viewport", "ssaa", UI->GetViewportScale());
     if (UI)
         ini->w_u32("viewport", "frameLimit", UI->GetFrameLimit());
 }
 
 void CViewportEffects::DestroyTargets()
 {
+    DestroyTemporalTargets();
     _RELEASE(m_Color);
     _RELEASE(m_Geometry[0]);
     _RELEASE(m_Geometry[1]);
     m_Depth = nullptr;
     m_Width = m_Height = 0;
+}
+
+void CViewportEffects::InvalidateHistory()
+{
+    m_HistoryValid = false;
+    m_ConvergedFrames = 0;
+}
+
+void CViewportEffects::InvalidateScene()
+{
+    InvalidateHistory();
+    m_ShadowValid = false;
+}
+
+void CViewportEffects::SetScene(const void* scene)
+{
+    if (m_Scene == scene) return;
+    m_Scene = scene;
+    InvalidateScene();
+    if (UI) UI->RedrawScene();
+}
+
+void CViewportEffects::DestroyTemporalTargets()
+{
+    for (auto& history : m_History) _RELEASE(history);
+    _RELEASE(m_ReactiveMask);
+    m_TemporalActive = false;
+    m_TemporalFailed = false;
+    m_TemporalSample = 0;
+    m_ReactiveRects.clear(); m_PreviousReactiveRects.clear();
+    InvalidateHistory();
+}
+
+bool CViewportEffects::CreateTemporalTargets()
+{
+    if (m_History[0] && m_History[1] && m_ReactiveMask) return true;
+    if (m_TemporalFailed) return false;
+    bool ok = true;
+    const char* sources[] = {TemporalShader, ReactiveShader};
+    const char* names[] = {"temporal", "reactive"};
+    for (u32 i = 0; i < 2 && ok; ++i)
+        if (!m_PS[eTemporal + i])
+        {
+            const ShaderCode* code = Compile(names[i], Common, sources[i], "ps_3_0");
+            ok = code && SUCCEEDED(HW.pDevice->CreatePixelShader(&code->front(), &m_PS[eTemporal + i]));
+        }
+    for (u32 i = 0; i < 2 && ok; ++i)
+        ok = SUCCEEDED(HW.pDevice->CreateTexture(m_Width, m_Height, 1, D3DUSAGE_RENDERTARGET,
+            D3DFMT_A16B16G16R16F, D3DPOOL_DEFAULT, &m_History[i], nullptr));
+    if (ok) ok = SUCCEEDED(HW.pDevice->CreateTexture(_max(m_Width / 4, 1u), _max(m_Height / 4, 1u),
+        1, D3DUSAGE_RENDERTARGET, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &m_ReactiveMask, nullptr));
+    if (!ok)
+    {
+        DestroyTemporalTargets();
+        m_TemporalFailed = true;
+        Msg("! Viewport TAA unavailable; using FXAA");
+    }
+    return ok;
+}
+
+Fmatrix CViewportEffects::RenderProjection() const
+{
+    Fmatrix projection = EDevice.mProject;
+    if (m_TemporalActive)
+    {
+        projection._31 += m_Jitter[0];
+        projection._32 += m_Jitter[1];
+    }
+    return projection;
+}
+
+void CViewportEffects::PrepareTemporalFrame()
+{
+    m_TemporalActive = false;
+    m_PreviousReactiveRects.swap(m_ReactiveRects);
+    m_ReactiveRects.clear();
+    m_PreviousReactiveOverflow = m_ReactiveOverflow;
+    m_ReactiveOverflow = false;
+    if (Settings.antialiasing != aaTAA || Settings.transparent || !m_Depth ||
+        EDevice.dwFillMode != D3DFILL_SOLID || psDeviceFlags.is(rsEdgedFaces) || !CreateTemporalTargets())
+    {
+        InvalidateHistory();
+        return;
+    }
+    bool settingsChanged = Settings.antialiasing != m_HistorySettings.antialiasing ||
+        Settings.background != m_HistorySettings.background || Settings.transparent != m_HistorySettings.transparent;
+#define CHANGED_BOOL(N) settingsChanged = settingsChanged || Settings.N != m_HistorySettings.N;
+#define CHANGED_FLOAT(N, A, B) CHANGED_BOOL(N)
+    EFFECT_SETTINGS(CHANGED_BOOL, CHANGED_FLOAT)
+#undef CHANGED_BOOL
+#undef CHANGED_FLOAT
+    if (settingsChanged || (m_HistoryValid &&
+        (memcmp(&EDevice.mProject, &m_PreviousProjection, sizeof(Fmatrix)) ||
+         EDevice.dwTimeGlobal - m_HistoryTime > 250))) InvalidateHistory();
+    if (m_HistoryValid)
+    {
+        Fmatrix previousCamera, currentCamera;
+        previousCamera.invert(m_PreviousView); currentCamera.invert(EDevice.mView);
+        if (previousCamera.c.distance_to_sqr(currentCamera.c) > 100.f ||
+            previousCamera.k.dotproduct(currentCamera.k) < 0.7f) InvalidateHistory();
+        if (memcmp(&EDevice.mView, &m_PreviousView, sizeof(Fmatrix))) m_ConvergedFrames = 0;
+    }
+    m_HistorySettings = Settings;
+    const auto halton = [](u32 index, u32 base) {
+        float value = 0.f, fraction = 1.f;
+        while (index) { fraction /= float(base); value += fraction * (index % base); index /= base; }
+        return value;
+    };
+    const u32 sample = m_TemporalSample % 8 + 1;
+    m_Jitter[0] = (halton(sample, 2) - 0.5f) * 2.f / float(m_Width);
+    m_Jitter[1] = (halton(sample, 3) - 0.5f) * 2.f / float(m_Height);
+    m_TemporalActive = true;
+    // EDevice's logical projection/full transform stay unchanged for picking,
+    // frustum and cached occlusion tests. Only rasterization uses the jitter.
+    RCache.set_xform_project(RenderProjection());
+}
+
+void CViewportEffects::RejectHistory(const Fbox& bounds)
+{
+    if (!m_TemporalActive || !bounds.is_valid()) return;
+    SReactiveRect rect = {1.f, 1.f, 0.f, 0.f};
+    for (u32 i = 0; i < 8; ++i)
+    {
+        Fvector p; bounds.getpoint(i, p);
+        const Fmatrix& m = EDevice.mFullTransform;
+        const float w = p.x*m._14 + p.y*m._24 + p.z*m._34 + m._44;
+        if (w <= 0.001f) { m_ReactiveOverflow = true; return; }
+        const float x = (p.x*m._11 + p.y*m._21 + p.z*m._31 + m._41) / w * 0.5f + 0.5f;
+        const float y = 0.5f - (p.x*m._12 + p.y*m._22 + p.z*m._32 + m._42) / w * 0.5f;
+        rect.minX = _min(rect.minX, x); rect.minY = _min(rect.minY, y);
+        rect.maxX = _max(rect.maxX, x); rect.maxY = _max(rect.maxY, y);
+    }
+    if (rect.maxX < 0 || rect.minX > 1 || rect.maxY < 0 || rect.minY > 1) return;
+    const float dx = 8.f / float(m_Width), dy = 8.f / float(m_Height);
+    rect.minX = _max(0.f, rect.minX - dx); rect.minY = _max(0.f, rect.minY - dy);
+    rect.maxX = _min(1.f, rect.maxX + dx); rect.maxY = _min(1.f, rect.maxY + dy);
+    // Merge overlapping regions to bound both CPU storage and mask geometry.
+    for (auto& existing : m_ReactiveRects)
+        if (rect.minX <= existing.maxX && rect.maxX >= existing.minX &&
+            rect.minY <= existing.maxY && rect.maxY >= existing.minY)
+        {
+            existing.minX = _min(existing.minX, rect.minX); existing.minY = _min(existing.minY, rect.minY);
+            existing.maxX = _max(existing.maxX, rect.maxX); existing.maxY = _max(existing.maxY, rect.maxY);
+            return;
+        }
+    if (m_ReactiveRects.size() >= 32) { m_ReactiveOverflow = true; return; }
+    m_ReactiveRects.push_back(rect);
+}
+
+bool CViewportEffects::DrawReactiveMask()
+{
+    IDirect3DSurface9* mask = nullptr;
+    if (FAILED(m_ReactiveMask->GetSurfaceLevel(0, &mask))) return false;
+    RCache.set_RT(mask);
+    bool ok = SUCCEEDED(HW.pDevice->Clear(0, nullptr, D3DCLEAR_TARGET, 0, 1.f, 0));
+    SVertex vertices[64 * 6];
+    u32 count = 0;
+    const float ox = -1.f / float(_max(m_Width / 4, 1u)), oy = 1.f / float(_max(m_Height / 4, 1u));
+    const auto append = [&](const SReactiveRect& rect) {
+        const float l = rect.minX * 2 - 1 + ox, r = rect.maxX * 2 - 1 + ox;
+        const float t = 1 - rect.minY * 2 + oy, b = 1 - rect.maxY * 2 + oy;
+        const SVertex quad[6] = {{l,t,0,1,0,0},{r,t,0,1,0,0},{l,b,0,1,0,0},
+            {r,t,0,1,0,0},{r,b,0,1,0,0},{l,b,0,1,0,0}};
+        CopyMemory(vertices + count, quad, sizeof(quad)); count += 6;
+    };
+    for (const auto& rect : m_ReactiveRects) append(rect);
+    for (const auto& rect : m_PreviousReactiveRects) append(rect);
+    if (count)
+    {
+        HW.pDevice->SetPixelShader(m_PS[eReactive]);
+        ok = SUCCEEDED(HW.pDevice->DrawPrimitiveUP(D3DPT_TRIANGLELIST, count / 3, vertices, sizeof(SVertex))) && ok;
+    }
+    _RELEASE(mask);
+    return ok;
+}
+
+bool CViewportEffects::ResolveTemporal(IDirect3DTexture9* current)
+{
+    if (!DrawReactiveMask()) return false;
+    IDirect3DSurface9* output = nullptr;
+    const u32 next = 1 - m_HistoryIndex;
+    if (FAILED(m_History[next]->GetSurfaceLevel(0, &output))) return false;
+    Bind(0, m_Depth, false); Bind(1, current, false);
+    Bind(4, m_History[m_HistoryIndex], true); Bind(5, m_ReactiveMask, false);
+    HW.pDevice->SetPixelShaderConstantF(22, (const float*)&m_PreviousVP, 4);
+    const float viewZ[4] = {m_PreviousView._13, m_PreviousView._23, m_PreviousView._33, m_PreviousView._43};
+    HW.pDevice->SetPixelShaderConstantF(26, viewZ, 1);
+    const float temporal[4] = {m_Jitter[0], m_Jitter[1],
+        m_HistoryValid && !m_ReactiveOverflow && !m_PreviousReactiveOverflow ? 0.875f : 0.f, 0};
+    HW.pDevice->SetPixelShaderConstantF(21, temporal, 1);
+    const bool resolved = Draw(eTemporal, output, m_Width, m_Height);
+    _RELEASE(output);
+    HW.pDevice->SetTexture(4, nullptr); HW.pDevice->SetTexture(5, nullptr);
+    if (!resolved) return false;
+    m_HistoryIndex = next;
+    m_PreviousProjection = EDevice.mProject;
+    m_PreviousView = EDevice.mView;
+    Fmatrix projection = RenderProjection();
+    m_PreviousVP.mul(projection, EDevice.mView);
+    m_HistoryValid = true;
+    m_HistoryTime = EDevice.dwTimeGlobal;
+    ++m_TemporalSample;
+    if (m_ConvergedFrames < 8) { ++m_ConvergedFrames; if (UI) UI->RedrawScene(); }
+    return true;
 }
 
 void CViewportEffects::DestroyDevice()
@@ -416,9 +689,9 @@ bool CViewportEffects::CreateShaders()
     if (!code || FAILED(HW.pDevice->CreateVertexShader(&code->front(), &m_VS)))
         return false;
 
-    const char *sources[eShaderCount] = {GeometryShader, BlurShader, CompositeShader, FinalShader, SkyShader};
-    LPCSTR names[eShaderCount] = {"geometry", "blur", "composite", "final", "sky"};
-    for (u32 i = 0; i < eShaderCount; ++i)
+    const char *sources[eTemporal] = {GeometryShader, BlurShader, CompositeShader, FinalShader, SkyShader};
+    LPCSTR names[eTemporal] = {"geometry", "blur", "composite", "final", "sky"};
+    for (u32 i = 0; i < eTemporal; ++i)
     {
         code = Compile(names[i], Common, sources[i], "ps_3_0");
         if (!code || FAILED(HW.pDevice->CreatePixelShader(&code->front(), &m_PS[i])))
@@ -466,8 +739,12 @@ bool CViewportEffects::CreateShadowMap()
 
 bool CViewportEffects::Begin(IDirect3DTexture9 *depth, u32 width, u32 height, D3DFORMAT format)
 {
-    if (!Settings.enabled || m_Failed || !depth || !width || !height)
+    if ((!Settings.enabled && Settings.antialiasing == aaOff && Settings.sharpness <= 0.f) ||
+        m_Failed || !width || !height)
+    {
+        InvalidateHistory();
         return false;
+    }
     if (!CreateShaders() || !CreateTargets(width, height, format == D3DFMT_UNKNOWN ? HW.Caps.fTarget : format))
     {
         Msg("! Viewport effects are disabled: device objects can't be created");
@@ -481,7 +758,7 @@ bool CViewportEffects::Begin(IDirect3DTexture9 *depth, u32 width, u32 height, D3
 
 void CViewportEffects::UpdateShadows()
 {
-    if (!Settings.lighting || !Settings.shadows || !CreateShadowMap())
+    if (!Settings.enabled || !Settings.lighting || !Settings.shadows || !CreateShadowMap())
         return;
 
     float distance = Settings.shadowDistance;
@@ -604,7 +881,7 @@ void CViewportEffects::BeginStates()
 
 void CViewportEffects::EndStates()
 {
-    for (u32 i = 0; i < 4; ++i)
+    for (u32 i = 0; i < 6; ++i)
         HW.pDevice->SetTexture(i, nullptr);
     m_States->Apply();
 }
@@ -640,18 +917,19 @@ void CViewportEffects::SetConstants()
     auto set = [&c](u32 i, float x, float y, float z, float w) { c[i][0] = x; c[i][1] = y; c[i][2] = z; c[i][3] = w; };
     set(0, 1.f / p._11, 1.f / p._22, p._33, p._43);
     set(1, 1.f / float(m_Width), 1.f / float(m_Height), float(m_Width), float(m_Height));
-    set(2, s.aoRadius, s.aoIntensity, p._22 * float(m_Height) * 0.25f, s.ambientOcclusion ? 1.f : 0.f);
+    set(2, s.aoRadius, s.aoIntensity, p._22 * float(m_Height) * 0.25f, s.enabled && s.ambientOcclusion ? 1.f : 0.f);
     set(3, inverse._11, inverse._12, inverse._13, 0);
     set(4, inverse._21, inverse._22, inverse._23, 0);
     set(5, inverse._31, inverse._32, inverse._33, 0);
     set(6, inverse._41, inverse._42, inverse._43, 0);
     set(7, sun.x, sun.y, sun.z, sunPower);
     set(8, sunPower, sunPower * (0.93f - 0.30f * warm), sunPower * (0.82f - 0.50f * warm), shadows ? 1.f : 0.f);
-    set(9, 0.80f * ambient, 0.93f * ambient, 1.12f * ambient, s.lighting ? 1.f : 0.f);
+    set(9, 0.80f * ambient, 0.93f * ambient, 1.12f * ambient, s.enabled && s.lighting ? 1.f : 0.f);
     set(10, 0.46f * ambient, 0.42f * ambient, 0.37f * ambient, 0);
     set(11, 0.90f + 0.25f * warm, 0.97f, 1.08f - 0.35f * warm, s.haze * 0.003f);
     set(12, 0.80f * s.exposure, s.contrast, s.saturation, s.sharpness);
-    set(14, s.antialiasing ? 1.f : 0.f, s.transparent ? 1.f : 0.f, 0, 0);
+    set(14, s.antialiasing == aaFXAA || (s.antialiasing == aaTAA && !m_TemporalActive) ? 1.f : 0.f,
+        s.transparent ? 1.f : 0.f, 0, 0);
     set(15, float((s.background >> 16) & 0xFF) / 255.f, float((s.background >> 8) & 0xFF) / 255.f, float(s.background & 0xFF) / 255.f, 0);
     const Fmatrix &m = m_ShadowMatrix;
     set(16, m._11, m._21, m._31, m._41);
@@ -660,9 +938,11 @@ void CViewportEffects::SetConstants()
     const float texel = 2.f * m_ShadowDistance / float(ShadowMapSize);
     set(20, 1.6f / float(ShadowMapSize), (0.05f + texel) / ShadowDepthRange, 0.03f + texel * 1.5f, 0);
     HW.pDevice->SetPixelShaderConstantF(0, &c[0][0], 21);
+    const float jitter[4] = {m_TemporalActive ? m_Jitter[0] : 0.f, m_TemporalActive ? m_Jitter[1] : 0.f, 0, 0};
+    HW.pDevice->SetPixelShaderConstantF(21, jitter, 1);
 }
 
-void CViewportEffects::Draw(EShader shader, IDirect3DSurface9 *target, u32 width, u32 height)
+bool CViewportEffects::Draw(EShader shader, IDirect3DSurface9 *target, u32 width, u32 height)
 {
     RCache.set_RT(target);
     HW.pDevice->SetPixelShader(m_PS[shader]);
@@ -672,7 +952,7 @@ void CViewportEffects::Draw(EShader shader, IDirect3DSurface9 *target, u32 width
         {1.f + ox, 1.f + oy, 0, 1, 1, 0},
         {-1.f + ox, -1.f + oy, 0, 1, 0, 1},
         {1.f + ox, -1.f + oy, 0, 1, 1, 1}};
-    HW.pDevice->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, quad, sizeof(SVertex));
+    return SUCCEEDED(HW.pDevice->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, quad, sizeof(SVertex)));
 }
 
 void CViewportEffects::RenderFloor(float height)
@@ -694,26 +974,36 @@ void CViewportEffects::RenderFloor(float height)
 
 void CViewportEffects::RenderSky(IDirect3DSurface9 *target, IDirect3DSurface9 *depth)
 {
-    if (!Settings.lighting || !Settings.sky)
+    if (!Settings.enabled || !Settings.lighting || !Settings.sky)
         return;
     BeginStates();
     Draw(eSky, target, m_Width, m_Height);
     EndStates();
 }
 
-void CViewportEffects::Apply(IDirect3DSurface9 *target, IDirect3DSurface9 *depth)
+void CViewportEffects::Apply(IDirect3DSurface9 *target, IDirect3DSurface9 *depth, IDirect3DTexture9 *sceneColor)
 {
     IDirect3DSurface9 *color = nullptr, *geometry[2] = {};
     m_Color->GetSurfaceLevel(0, &color);
-    m_Geometry[0]->GetSurfaceLevel(0, &geometry[0]);
-    m_Geometry[1]->GetSurfaceLevel(0, &geometry[1]);
-    const u32 w = _max(m_Width / 2, 1u), h = _max(m_Height / 2, 1u);
-
-    if (Settings.lighting || Settings.ambientOcclusion)
+    const bool composite = Settings.enabled && m_Depth && (Settings.lighting || Settings.ambientOcclusion);
+    if (composite)
+    {
+        m_Geometry[0]->GetSurfaceLevel(0, &geometry[0]);
+        m_Geometry[1]->GetSurfaceLevel(0, &geometry[1]);
+    }
+    // A caller with a render-target texture can feed it directly into the
+    // pipeline. Legacy offscreen callers retain a safe copy-based fallback.
+    IDirect3DTexture9* source = sceneColor;
+    if (!source)
     {
         HW.pDevice->StretchRect(target, nullptr, color, nullptr, D3DTEXF_NONE);
-        BeginStates();
-        RCache.set_ZB(nullptr);
+        source = m_Color;
+    }
+    BeginStates();
+    RCache.set_ZB(nullptr);
+    if (composite)
+    {
+        const u32 w = _max(m_Width / 2, 1u), h = _max(m_Height / 2, 1u);
         Bind(0, m_Depth, false);
         Draw(eGeometry, geometry[0], w, h);
         for (u32 i = 0; i < 2; ++i)
@@ -726,22 +1016,41 @@ void CViewportEffects::Apply(IDirect3DSurface9 *target, IDirect3DSurface9 *depth
             Draw(eBlur, geometry[1 - i], w, h);
         }
         HW.pDevice->SetTexture(2, nullptr);
-        RCache.set_RT(target);
-        Bind(1, m_Color, false);
+        Bind(1, source, false);
         Bind(2, m_Geometry[0], false);
         Bind(3, m_ShadowMap, true);
-        Draw(eComposite, target, m_Width, m_Height);
-        EndStates();
+        Draw(eComposite, sceneColor ? color : target, m_Width, m_Height);
+        if (!sceneColor)
+            HW.pDevice->StretchRect(target, nullptr, color, nullptr, D3DTEXF_NONE);
+        source = m_Color;
     }
-    if (Settings.antialiasing || Settings.sharpness > 0.f)
+    if (m_TemporalActive)
     {
-        HW.pDevice->StretchRect(target, nullptr, color, nullptr, D3DTEXF_NONE);
-        BeginStates();
-        RCache.set_ZB(nullptr);
-        Bind(1, m_Color, true);
-        Draw(eFinal, target, m_Width, m_Height);
-        EndStates();
+        if (ResolveTemporal(source)) source = m_History[m_HistoryIndex];
+        else
+        {
+            InvalidateHistory();
+            const float fallback[4] = {1, Settings.transparent ? 1.f : 0.f, 0, 0};
+            HW.pDevice->SetPixelShaderConstantF(14, fallback, 1);
+        }
     }
+    if (composite || Settings.antialiasing != aaOff || Settings.sharpness > 0.f)
+    {
+        // Never read and write the scene render target at the same time.
+        HW.pDevice->SetTexture(1, nullptr);
+        RCache.set_RT(source == sceneColor ? color : target);
+        Bind(1, source, true);
+        Draw(eFinal, source == sceneColor ? color : target, m_Width, m_Height);
+        if (source == sceneColor)
+        {
+            RCache.set_RT(target);
+            HW.pDevice->SetTexture(1, nullptr);
+            HW.pDevice->StretchRect(color, nullptr, target, nullptr, D3DTEXF_NONE);
+        }
+    }
+    EndStates();
+    m_TemporalActive = false;
+    RCache.set_xform_project(EDevice.mProject);
     RCache.set_RT(target);
     RCache.set_ZB(depth);
     _RELEASE(color);
