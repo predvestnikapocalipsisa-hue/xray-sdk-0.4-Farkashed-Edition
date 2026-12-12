@@ -221,8 +221,6 @@ void Offer(CCustomObject* object, bool ownerSelected, float ownerFade)
     const bool selected = ownerSelected || object->Selected();
     const float fade = ownerFade * object->Visibility();
     bool reactive = movingOwner || object->HasMotion();
-    if (auto* spawn = dynamic_cast<CSpawnPoint*>(object))
-        reactive = reactive || (spawn->m_SpawnData.m_Visual && spawn->m_SpawnData.m_Visual->visual);
     if (auto* particles = dynamic_cast<EParticlesObject*>(object))
         reactive = reactive || (particles->GetParticles() &&
             (particles->GetParticles()->IsPlaying() || particles->GetParticles()->ParticlesCount()));
@@ -497,12 +495,14 @@ void End()
 }
 void Invalidate(EScene* scene)
 {
+    if (scene && scene->IsLoadingObjects()) return;
     ViewportEffects.InvalidateScene();
     auto it = contexts.find(scene);
     if (it != contexts.end()) { ++it->second->epoch; it->second->cullable.clear(); }
 }
 void InvalidateTransform(EScene* scene, CCustomObject* object)
 {
+    if (scene && scene->IsLoadingObjects()) return;
     // Only static scene geometry and its groups populate the query depth.
     // Updating a particle, spawn visual or dynamic model cannot invalidate it.
     // Prepare() detects the moment a moving object leaves/joins the static

@@ -1,7 +1,7 @@
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <Target Name="StageSdkLocalization" AfterTargets="Build">
     <ItemGroup>
-      <SdkLocalizationReference Include="$(MSBuildThisFileDirectory)en.template.ini;$(MSBuildThisFileDirectory)README.md" />
+      <SdkLocalizationReference Include="$(MSBuildThisFileDirectory)en.template.ini;$(MSBuildThisFileDirectory)custom.template.ini;$(MSBuildThisFileDirectory)README.md" />
     </ItemGroup>
     <Copy SourceFiles="@(SdkLocalizationReference)" DestinationFolder="$(OutDir)localization" SkipUnchangedFiles="true" />
   </Target>

@@ -281,6 +281,8 @@ bool QueueLOD(const ref_shader& shader, const FVF::LIT* vertices, const Fmatrix&
         !shader->E[0] || shader->E[0]->passes.size() != 1) return false;
     const auto& pass = shader->E[0]->passes[0];
     if ((pass->vs && pass->vs->vs) || (pass->ps && pass->ps->ps)) return false;
+    if (PassTextureState(*pass, 0, D3DTSS_TEXCOORDINDEX) != 0 ||
+        PassTextureState(*pass, 0, D3DTSS_TEXTURETRANSFORMFLAGS) != D3DTTFF_DISABLE) return false;
     if (lodBatchShader != shader || lodBatchFade != RCache.editor_fade || lodBatchVertices.size() >= 512 * 6)
         FlushLODBatch();
     lodBatchShader = shader;

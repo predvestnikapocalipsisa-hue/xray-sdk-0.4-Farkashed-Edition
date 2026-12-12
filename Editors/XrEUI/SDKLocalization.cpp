@@ -300,6 +300,10 @@ void SDKLocalization::DrawSettings()
         {
             CopyFileW((FarkashedLauncher::ModuleDirectory() + L"\\localization\\en.template.ini").c_str(),
                 (state.directory + L"\\en.template.ini").c_str(), TRUE);
+            CopyFileW((FarkashedLauncher::ModuleDirectory() + L"\\localization\\custom.template.ini").c_str(),
+                (state.directory + L"\\custom.template.ini").c_str(), TRUE);
+            CopyFileW((FarkashedLauncher::ModuleDirectory() + L"\\localization\\README.md").c_str(),
+                (state.directory + L"\\README.md").c_str(), TRUE);
             ShellExecuteW(nullptr, L"open", state.directory.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
         }
         else state.error = "Cannot open the languages folder.";

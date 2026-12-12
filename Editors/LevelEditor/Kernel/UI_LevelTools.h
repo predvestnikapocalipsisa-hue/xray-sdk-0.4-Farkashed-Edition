@@ -85,6 +85,7 @@ public:
     virtual void Render();
     virtual void RenderEnvironment();
     virtual bool SupportsViewportEffects();
+    virtual bool SupportsTemporalAA() { return true; }
     virtual void RenderShadowCasters();
     virtual void OnFrame();
 

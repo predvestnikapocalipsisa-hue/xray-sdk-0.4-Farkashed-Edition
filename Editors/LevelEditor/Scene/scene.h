@@ -248,6 +248,7 @@ class EScene
 {
 
 	CMemoryWriter m_SaveCache;
+    u32 m_ObjectLoadDepth = 0;
 
 
 
@@ -541,6 +542,9 @@ public:
 	ERenderPhase m_RenderPhase = rpAll;
 	// Progress windows are not shown
 	bool m_QuietLoad = false;
+    void BeginObjectLoad();
+    void EndObjectLoad(bool complete);
+    bool IsLoadingObjects() const { return m_ObjectLoadDepth != 0; }
 	// Each scene retains its source serialization independently of Core.SocSdk.
 	bool m_LtxFormat = false;
 	bool UsesLTX() const { return m_LtxFormat; }

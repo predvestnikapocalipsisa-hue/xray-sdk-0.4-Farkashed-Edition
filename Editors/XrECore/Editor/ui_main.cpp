@@ -894,6 +894,7 @@ void TUI::RenderScene(bool environment)
 
 void TUI::ReportRenderError(LPCSTR details)
 {
+    ViewportEffects.AbortTemporalFrame();
     RCache.InvalidateEditorState();
     m_RenderPaused = true;
     m_ShowRenderError = true;

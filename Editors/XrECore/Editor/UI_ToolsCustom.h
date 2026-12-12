@@ -229,6 +229,8 @@ public:
     virtual void RenderEnvironment() = 0;
     // Lit viewport: tools supporting it call UI->ApplyViewportEffects() after the scene geometry.
     virtual bool SupportsViewportEffects() { return false; }
+    // Temporal accumulation requires the editor to identify moving regions.
+    virtual bool SupportsTemporalAA() { return false; }
     virtual void RenderShadowCasters() {}
     // A studio scene (Actor, Particle, Shader): the shadow map covers this sphere instead of the area around
     // the camera, and the floor under it receives the shadows. False: a level-sized scene.

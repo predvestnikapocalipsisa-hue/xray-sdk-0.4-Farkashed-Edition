@@ -1,5 +1,6 @@
 ﻿#include "stdafx.h"
 #include "../../../XrECore/Editor/EditorMarkers.h"
+#include "../../../XrECore/Editor/ViewportEffects.h"
 
 #include "../../Recovery/LevelRecovery.h"
 #include "../../../../xrServerEntities/legacy_game_types.h"
@@ -727,10 +728,16 @@ void CSpawnPoint::SSpawnData::RenderModel(bool bSelected, const Fmatrix& parent,
         const float size = radius / _max(0.1f, EDevice.vCameraPosition.distance_to(parent.c) - radius);
         if (size > 0.004f || bSelected)
         {
+            if (m_RenderFrame != EDevice.dwFrame)
+            {
+                Fbox bounds;
+                bounds.xform(m_Visual->visual->getVisData().box, parent);
+                if (::Render->occ_visible(bounds)) ViewportEffects.RejectHistory(bounds);
+            }
             m_RenderFrame = EDevice.dwFrame;
             const float fade = RCache.editor_fade;
             RCache.editor_fade = bSelected ? fade : fade * clampr((size - 0.004f) / 0.004f, 0.f, 1.f);
-            ::Render->model_Render(m_Visual->visual, parent, priority, strictB2F, bSelected ? 1.f : clampr(size * 7.f, 0.05f, 1.f));
+            ::Render->model_Render(m_Visual->visual, parent, priority, strictB2F, bSelected ? 1.f : (size < 0.025f ? 0.f : clampr(size * 7.f, 0.05f, 1.f)));
             RCache.editor_fade = fade;
         }
     }
@@ -834,7 +841,9 @@ void CSpawnPoint::SSpawnData::OnFrame()
     for (; it != it_e; ++it)
     {
         CLE_Visual* v = *it;
-        if (PKinematics(v->visual))
+        // Helper visuals are drawn only for selected spawn elements. Updating
+        // their skeletons for every hidden/unselected spawn wastes the frame.
+        if (m_owner->Selected() && m_owner->Visible() && v->visual && PKinematics(v->visual))
             PKinematics(v->visual)->CalculateBones(TRUE);
     }
 

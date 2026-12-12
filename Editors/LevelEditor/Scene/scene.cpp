@@ -105,6 +105,22 @@ void EScene::OnDestroy()
     DestroySceneTools();
 }
 
+void EScene::BeginObjectLoad()
+{
+    if (!m_ObjectLoadDepth) ViewportOptimization::Invalidate(this);
+    ++m_ObjectLoadDepth;
+}
+
+void EScene::EndObjectLoad(bool complete)
+{
+    VERIFY(m_ObjectLoadDepth);
+    if (--m_ObjectLoadDepth) return;
+    // Nested LoadStream must not synchronize an incomplete set of tool parts.
+    // Error unwinding only requests an update; it never runs user callbacks.
+    UI->UpdateScene(complete);
+    if (complete) SynchronizeObjects();
+}
+
 void EScene::AppendObject(CCustomObject *object, bool bUndo)
 {
     ViewportOptimization::Invalidate(this);
@@ -114,9 +130,14 @@ void EScene::AppendObject(CCustomObject *object, bool bUndo)
     ESceneCustomOTool *mt = GetOTool(object->FClassID);
     VERIFY3(mt, "Can't find Object Tools:", GetTool(object->FClassID)->ClassDesc());
     mt->_AppendObject(object);
-    UI->UpdateScene();
-    if (ESceneSectorTool* sectorTool = dynamic_cast<ESceneSectorTool*>(GetOTool(OBJCLASS_SECTOR)))
-        sectorTool->OnObjectAppend(object);
+    if (!IsLoadingObjects())
+    {
+        UI->UpdateScene();
+        // Preserve saved sector membership during full-level loads. Mesh
+        // auto-assignment belongs to interactive append/import operations.
+        if (ESceneSectorTool* sectorTool = dynamic_cast<ESceneSectorTool*>(GetOTool(OBJCLASS_SECTOR)))
+            sectorTool->OnObjectAppend(object);
+    }
 
     if (bUndo)
     {

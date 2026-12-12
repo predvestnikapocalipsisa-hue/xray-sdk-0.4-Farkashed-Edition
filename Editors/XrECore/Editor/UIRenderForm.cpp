@@ -201,7 +201,7 @@ void SViewportHud::Draw(const ImVec2 &origin, const ImVec2 &size, bool busy)
             selectAA(CViewportEffects::aaOff, 1.f);
         if (ImGui::MenuItem("FXAA", nullptr, quality <= 1.1f && aaMode == CViewportEffects::aaFXAA))
             selectAA(CViewportEffects::aaFXAA, 1.f);
-        if (ImGui::MenuItem("TAA", nullptr, quality <= 1.1f && aaMode == CViewportEffects::aaTAA))
+        if (ImGui::MenuItem("TAA", nullptr, quality <= 1.1f && aaMode == CViewportEffects::aaTAA, Tools->SupportsTemporalAA()))
             selectAA(CViewportEffects::aaTAA, 1.f);
         if (ImGui::MenuItem("SSAA 1.5x", nullptr, quality > 1.1f && quality <= 1.75f))
             selectAA(CViewportEffects::aaOff, 1.5f);

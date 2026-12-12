@@ -2,6 +2,9 @@
 #define ESceneCustomOToolsH
 
 #include "ESceneCustomMTools.h"
+#include <string>
+#include <unordered_map>
+#include <unordered_set>
 
 struct SRayPickInfo;
 struct mesh_build_data;
@@ -11,14 +14,15 @@ class ESceneCustomOTool : public ESceneToolBase
 
 protected:
     ObjectList m_Objects;
-    xr_map<xr_string, CCustomObject *> m_ObjectNames;
-    xr_set<xr_string> m_DuplicateObjectNames;
+    std::unordered_map<std::string, CCustomObject *> m_ObjectNames;
+    std::unordered_set<std::string> m_DuplicateObjectNames;
     bool m_ObjectNamesValid = true;
 
     bool OnLoadSelectionAppendObject(CCustomObject *obj);
     bool OnLoadAppendObject(CCustomObject *obj);
 
 public:
+    void ReserveObjects(u32 count) { m_ObjectNames.reserve(m_Objects.size() + _min(count, 1000000u)); }
     ESceneCustomOTool(ObjClassID cls);
     virtual ~ESceneCustomOTool();
 

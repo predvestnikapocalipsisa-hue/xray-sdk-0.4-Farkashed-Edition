@@ -2,6 +2,14 @@
 
 namespace
 {
+    struct SceneObjectLoadScope
+    {
+        EScene& scene;
+        bool active = true;
+        explicit SceneObjectLoadScope(EScene& value) : scene(value) { scene.BeginObjectLoad(); }
+        ~SceneObjectLoadScope() { if (active) scene.EndObjectLoad(false); }
+        void Finish() { active = false; scene.EndObjectLoad(true); }
+    };
     struct SceneLoadProgress
     {
         SPBItem* item;
@@ -879,6 +887,7 @@ bool EScene::OnLoadAppendObject(CCustomObject* O)
 //----------------------------------------------------
 bool EScene::LoadLTX(LPCSTR map_name, bool bUndo)
 {
+    SceneObjectLoadScope objectLoad(*this);
     m_LtxFormat = true;
     struct SourceConfigScope
     {
@@ -974,9 +983,7 @@ bool EScene::LoadLTX(LPCSTR map_name, bool bUndo)
 
         Msg("EScene: %d objects loaded, %3.2f sec", ObjCount(), T.GetElapsed_sec());
 
-        UI->UpdateScene(true);
-
-        SynchronizeObjects();
+        objectLoad.Finish();
 
         if (!bUndo)
             m_RTFlags.set(flRT_Unsaved | flRT_Modified, FALSE);
@@ -995,6 +1002,7 @@ bool EScene::LoadLTX(LPCSTR map_name, bool bUndo)
 
 bool EScene::LoadStream(IReader& F, bool bUndo)
 {
+    SceneObjectLoadScope objectLoad(*this);
     CSceneObject::ResetMissingReferencePrompts();
     EParticlesObject::ResetMissingParticlePrompts();
     u32 version = 0;
@@ -1089,8 +1097,7 @@ bool EScene::LoadStream(IReader& F, bool bUndo)
         UpdateSnapList();
     }
 
-    UI->UpdateScene(true);
-    SynchronizeObjects();
+    objectLoad.Finish();
 
     if (!bUndo && loaded)
         m_RTFlags.set(flRT_Unsaved | flRT_Modified, FALSE);
@@ -1100,6 +1107,7 @@ bool EScene::LoadStream(IReader& F, bool bUndo)
 
 bool EScene::Load(LPCSTR map_name, bool bUndo)
 {
+    SceneObjectLoadScope objectLoad(*this);
     if (!bUndo) m_LtxFormat = false;
     if (!map_name || (0 == map_name[0]))
         return false;
@@ -1141,6 +1149,7 @@ bool EScene::Load(LPCSTR map_name, bool bUndo)
         }
 
         FS.r_close(F);
+        objectLoad.Finish();
 
         Msg("EScene: %d objects loaded, %3.2f sec", ObjCount(), T.GetElapsed_sec());
         loading.Finish();

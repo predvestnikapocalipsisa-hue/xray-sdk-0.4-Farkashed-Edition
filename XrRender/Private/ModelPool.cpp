@@ -582,6 +582,8 @@ u8 CModelPool::Passes(dxRender_Visual *visual)
 	{
 	case MT_SKELETON_ANIM:
 	case MT_SKELETON_RIGID:
+		if (auto* lod = dynamic_cast<CKinematics*>(visual)->m_lod)
+			if (lod->shader) result |= bit(lod->shader->E[0]);
 		for (dxRender_Visual *child : dynamic_cast<CKinematics *>(visual)->children)
 			if (child->shader)
 				result |= bit(child->shader->E[1] ? child->shader->E[1] : child->shader->E[0]);
@@ -612,7 +614,7 @@ void CModelPool::Render(dxRender_Visual *m_pVisual, const Fmatrix &mTransform, i
 		{
 			CKinematics *pV = dynamic_cast<CKinematics *>(m_pVisual);
 			VERIFY(pV);
-			if (fis_zero(m_fLOD, EPS) && pV->m_lod)
+			if (fis_zero(m_fLOD, EPS) && pV->m_lod && pV->m_lod->shader && pV->m_lod->shader->E[0])
 			{
 				if (_IsValidShader(pV->m_lod, priority, strictB2F))
 				{

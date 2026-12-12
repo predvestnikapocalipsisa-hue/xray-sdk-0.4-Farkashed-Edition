@@ -304,6 +304,7 @@ CCustomObject *ESceneCustomOTool::FindObjectByName(LPCSTR name, CCustomObject *p
     {
         m_ObjectNames.clear();
         m_DuplicateObjectNames.clear();
+        m_ObjectNames.reserve(m_Objects.size());
         for (CCustomObject *object : m_Objects)
             if (object->GetName())
                 if (!m_ObjectNames.emplace(object->GetName(), object).second)

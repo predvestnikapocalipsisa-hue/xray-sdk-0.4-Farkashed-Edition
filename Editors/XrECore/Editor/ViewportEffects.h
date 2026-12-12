@@ -48,6 +48,7 @@ public:
     bool Begin(IDirect3DTexture9 *depth, u32 width, u32 height, D3DFORMAT format = D3DFMT_UNKNOWN);
     void PrepareTemporalFrame();
     void InvalidateHistory();
+    void AbortTemporalFrame();
     void InvalidateScene();
     void SetScene(const void* scene);
     void RejectHistory(const Fbox& bounds);

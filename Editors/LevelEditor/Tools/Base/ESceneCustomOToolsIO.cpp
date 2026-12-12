@@ -61,6 +61,7 @@ bool ESceneCustomOTool::LoadLTX(CInifile &ini)
     inherited::LoadLTX(ini);
 
     u32 count = ini.r_u32("main", "objects_count");
+    ReserveObjects(count);
     SPBItem *pb = UI->ProgressStart(count, xr_string().sprintf("Loading %s(ltx)...", ClassDesc()).c_str());
 
     u32 i = 0;
@@ -92,6 +93,7 @@ bool ESceneCustomOTool::LoadStream(IReader &F)
     F.r_chunk(CHUNK_OBJECT_COUNT, &count);
 
     SPBItem *pb = Scene->m_QuietLoad ? nullptr : UI->ProgressStart(count, xr_string().sprintf("Loading %s...", ClassDesc()).c_str());
+    if (count > 0) ReserveObjects(u32(count));
     const bool loaded = Scene->ReadObjectsStream(F, CHUNK_OBJECTS, EScene::TAppendObject(this, &ESceneCustomOTool::OnLoadAppendObject), pb);
     if (pb) UI->ProgressEnd(pb);
 
