@@ -23,4 +23,9 @@ ECORE_API bool Draw(SGeometry* geometry, Shader* shader, u32 vertices, u32 count
 ECORE_API void SetDeviceResetCallback(void (*callback)());
 ECORE_API void BeforeDeviceReset();
 ECORE_API void Destroy();
+// Consecutive fixed-function LODs only; never reorder transparent objects.
+ECORE_API void BeginLODBatch();
+ECORE_API void FlushLODBatch();
+ECORE_API void EndLODBatch();
+ECORE_API bool QueueLOD(const ref_shader& shader, const FVF::LIT* vertices, const Fmatrix& world);
 }

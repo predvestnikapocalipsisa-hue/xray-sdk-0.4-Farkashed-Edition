@@ -33,7 +33,7 @@ TUI::TUI()
     UI = this;
     m_AppClosed = false;
     m_RenderPaused = false;
-    m_ViewportScale = 1.5f;
+    m_ViewportScale = 1.f;
     m_FrameLimit = 0;
     m_EffectsPending = false;
     m_ShowRenderError = false;
@@ -453,7 +453,7 @@ void TUI::ApplyViewportEffects()
     if (!m_EffectsPending)
         return;
     m_EffectsPending = false;
-    ViewportEffects.Apply(RT->pRT, ZB->pRT);
+    ViewportEffects.Apply(RT->pRT, ZB->pRT, RT->pSurface);
     // The grid is neither lit nor antialiased
     RCache.set_xform_world(Fidentity);
     DrawGridAndPivot();
@@ -513,6 +513,7 @@ void TUI::Redraw()
                 }
                 EDevice.UpdateView();
                 EDevice.ResetMaterial();
+                if (m_EffectsPending) ViewportEffects.PrepareTemporalFrame();
 
                 if (m_EffectsPending)
                     ViewportEffects.RenderSky(RT->pRT, ZB->pRT);

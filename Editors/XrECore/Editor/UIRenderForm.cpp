@@ -55,7 +55,6 @@ static void DrawViewportSettings()
             slider("AO intensity", s.aoIntensity, 0.f, 2.f);
         }
         ImGui::Separator();
-        changed |= ImGui::Checkbox("FXAA", &s.antialiasing);
         slider("Sharpness", s.sharpness, 0.f, 1.f);
         if (s.lighting)
         {
@@ -72,7 +71,10 @@ static void DrawViewportSettings()
             ImGui::EndDisabled();
     }
     if (changed)
+    {
+        ViewportEffects.InvalidateHistory();
         UI->RedrawScene();
+    }
 }
 
 // A button of the floating panel: icon and optional text
@@ -128,7 +130,9 @@ void SViewportHud::Draw(const ImVec2 &origin, const ImVec2 &size, bool busy)
 
 	// ---- panel
 	const float quality = UI->GetViewportScale();
-	const char *qualityName = quality > 1.75f ? "2x" : quality > 1.1f ? "1.5x" : "1x";
+	const int aaMode = ViewportEffects.Settings.antialiasing;
+	const char *qualityName = quality > 1.75f ? "2x" : quality > 1.1f ? "1.5x" :
+        aaMode == CViewportEffects::aaTAA ? "TAA" : aaMode == CViewportEffects::aaFXAA ? "FXAA" : "Off";
 	const float panelWidth = width > 0.f ? width : 300.f * dpi, panelHeight = 36.f * dpi;
 	const ImVec2 p(floorf(origin.x + (size.x - panelWidth) * 0.5f), origin.y + 10.f * dpi), end(p.x + panelWidth, p.y + panelHeight);
 	ImVec4 back = style.Colors[ImGuiCol_WindowBg];
@@ -182,18 +186,27 @@ void SViewportHud::Draw(const ImVec2 &origin, const ImVec2 &size, bool busy)
 	divider();
 	// Lists open under their buttons and do not fade with the panel
 	const ImVec2 qualityPos(ImGui::GetCursorScreenPos().x, end.y + 6.f * dpi);
-	if (HudButton("quality", "Render", qualityName, quality > 1.1f, "Anti-aliasing"))
+	if (HudButton("quality", "Render", qualityName, quality > 1.1f || aaMode != CViewportEffects::aaOff, "Anti-aliasing"))
 		ImGui::OpenPopup("##viewport_quality");
 	ImGui::PushStyleVar(ImGuiStyleVar_Alpha, opaque);
 	ImGui::SetNextWindowPos(qualityPos, ImGuiCond_Appearing);
 	if (ImGui::BeginPopup("##viewport_quality"))
 	{
-		if (ImGui::MenuItem("Off", nullptr, quality <= 1.1f))
-			UI->SetViewportScale(1.f);
-		if (ImGui::MenuItem("SSAA 1.5x", nullptr, quality > 1.1f && quality <= 1.75f))
-			UI->SetViewportScale(1.5f);
-		if (ImGui::MenuItem("SSAA 2x", nullptr, quality > 1.75f))
-			UI->SetViewportScale(2.f);
+        const auto selectAA = [](int mode, float scale) {
+            ViewportEffects.Settings.antialiasing = mode;
+            ViewportEffects.InvalidateHistory();
+            UI->SetViewportScale(scale);
+        };
+        if (ImGui::MenuItem("Off", nullptr, quality <= 1.1f && aaMode == CViewportEffects::aaOff))
+            selectAA(CViewportEffects::aaOff, 1.f);
+        if (ImGui::MenuItem("FXAA", nullptr, quality <= 1.1f && aaMode == CViewportEffects::aaFXAA))
+            selectAA(CViewportEffects::aaFXAA, 1.f);
+        if (ImGui::MenuItem("TAA", nullptr, quality <= 1.1f && aaMode == CViewportEffects::aaTAA))
+            selectAA(CViewportEffects::aaTAA, 1.f);
+        if (ImGui::MenuItem("SSAA 1.5x", nullptr, quality > 1.1f && quality <= 1.75f))
+            selectAA(CViewportEffects::aaOff, 1.5f);
+        if (ImGui::MenuItem("SSAA 2x", nullptr, quality > 1.75f))
+            selectAA(CViewportEffects::aaOff, 2.f);
 		ImGui::EndPopup();
 	}
 	ImGui::PopStyleVar();

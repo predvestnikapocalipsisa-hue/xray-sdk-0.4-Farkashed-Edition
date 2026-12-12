@@ -378,7 +378,8 @@ public:
     bool CanOcclusionCull(bool occluder = false);
     bool CanRenderInstanced(int priority);
     bool RenderInstanced(const Fmatrix* transforms, u32 count, int priority);
-    void Render(const Fmatrix &parent, int priority, bool strictB2F, SurfaceVec *surfaces = nullptr);
+    bool UseLOD(const Fmatrix& parent);
+    void Render(const Fmatrix &parent, int priority, bool strictB2F, SurfaceVec *surfaces = nullptr, int lodChoice = -1);
     // Bit index of a render pass and the mask of passes where Render() can draw something
     IC static int RenderPass(int priority, bool strictB2F) { return (priority & 3) * 2 + (strictB2F ? 1 : 0); }
     u8 RenderPasses();

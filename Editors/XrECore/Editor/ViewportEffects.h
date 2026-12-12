@@ -52,6 +52,7 @@ public:
     void SetScene(const void* scene);
     void RejectHistory(const Fbox& bounds);
     Fmatrix RenderProjection() const;
+    bool IsTemporalActive() const { return m_TemporalActive; }
     void UpdateShadows();
     void RenderSky(IDirect3DSurface9 *target, IDirect3DSurface9 *depth);
     void Apply(IDirect3DSurface9 *target, IDirect3DSurface9 *depth, IDirect3DTexture9 *sceneColor = nullptr);

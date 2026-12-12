@@ -22,6 +22,8 @@ public:
 
 private:
 	Fbox m_TBBox;
+    u32 m_LODFrame = u32(-1);
+    bool m_UseLOD = false;
 	// options
 	Flags32 m_Flags;
 

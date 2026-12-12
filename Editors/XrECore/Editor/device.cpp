@@ -146,12 +146,12 @@ void CEditorRenderDevice::InitTimer()
 void CEditorRenderDevice::RenderNearer(float n)
 {
 	mProject._43 = m_fNearer - n;
-	RCache.set_xform_project(mProject);
+	RCache.set_xform_project(ViewportEffects.RenderProjection());
 }
 void CEditorRenderDevice::ResetNearer()
 {
 	mProject._43 = m_fNearer;
-	RCache.set_xform_project(mProject);
+	RCache.set_xform_project(ViewportEffects.RenderProjection());
 }
 //---------------------------------------------------------------------------
 bool CEditorRenderDevice::Create()

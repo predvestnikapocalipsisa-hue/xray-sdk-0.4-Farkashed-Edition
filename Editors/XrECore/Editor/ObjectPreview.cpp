@@ -549,7 +549,7 @@ bool CObjectPreview::Render(CPreviewDrawable *drawable, u32 width, u32 height, c
             m_Effects.Settings.transparent = options.transparent;
             m_Effects.Settings.background = options.background;
             if (m_Effects.Begin(m_Depth, width, height, D3DFMT_A8R8G8B8))
-                m_Effects.Apply(color, depth);
+                m_Effects.Apply(color, depth, m_Color);
 
             if (options.wireframe)
                 drawable->DrawEdges(world);

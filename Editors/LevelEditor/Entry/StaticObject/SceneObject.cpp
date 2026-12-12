@@ -92,6 +92,7 @@ int CSceneObject::GetVertexCount()
 
 void CSceneObject::OnUpdateTransform()
 {
+    m_LODFrame = u32(-1);
     inherited::OnUpdateTransform();
     // update bounding volume
     if (m_pReference)
@@ -126,6 +127,13 @@ bool CSceneObject::IsRender()
 
 u8 CSceneObject::RenderPasses()
 {
+    if (m_pReference)
+    {
+        m_UseLOD = m_pReference->UseLOD(_Transform());
+        m_LODFrame = EDevice.dwFrame;
+        if (m_UseLOD && !Selected())
+            return u8(1 << CEditableObject::RenderPass(1, true));
+    }
     // Selection, pivot and motion path are drawn in additional passes.
     return Selected() || !m_pReference ? 0xFF : m_pReference->RenderPasses();
 }
@@ -141,7 +149,8 @@ void CSceneObject::Render(int priority, bool strictB2F)
 #ifdef _LEVEL_EDITOR
         Scene->SelectLightsForObject(this);
 #endif
-        m_pReference->Render(_Transform(), priority, strictB2F, &m_Surfaces);
+        m_pReference->Render(_Transform(), priority, strictB2F, &m_Surfaces,
+            m_LODFrame == EDevice.dwFrame ? int(m_UseLOD) : -1);
     }
     if (Selected() && !LUI->IsInGame() && Scene->m_RenderPhase != EScene::rpGeometry)
     {

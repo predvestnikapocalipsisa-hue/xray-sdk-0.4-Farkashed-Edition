@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "ViewportOptimization.h"
 #include "../../XrECore/Editor/EditorMarkers.h"
+#include "../../XrECore/Editor/EditorInstancing.h"
 
 #ifdef USE_ARENA_ALLOCATOR
 static const u32 s_arena_size = 32 * 1024 * 1024;
@@ -70,7 +71,15 @@ void RenderObjectsB2F(const xr_vector<SRenderItem> &items, int priority, EScene:
     const u32 strict = 1 << CEditableObject::RenderPass(priority, true);
     for (auto it = items.rbegin(); it != items.rend(); ++it)
         if ((it->passes & strict) && IsObjectInPhase(it->object, phase))
+        {
+            if (priority == 1 && phase != EScene::rpMarkers &&
+                it->object->FClassID == OBJCLASS_SCENEOBJECT && !it->object->Selected())
+                EditorInstancing::BeginLODBatch();
+            else
+                EditorInstancing::EndLODBatch();
             RenderObject(it->object, priority, true);
+        }
+    EditorInstancing::EndLODBatch();
 }
 }
 //------------------------------------------------------------------------------

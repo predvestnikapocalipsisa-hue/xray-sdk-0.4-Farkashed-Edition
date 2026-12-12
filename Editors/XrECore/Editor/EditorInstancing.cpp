@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "EditorInstancing.h"
 #include "device.h"
+#include "D3DUtils.h"
 #include <cstring>
 
 namespace EditorInstancing
@@ -15,6 +16,10 @@ bool failed = false;
 void (*resetCallback)() = nullptr;
 constexpr u32 capacity = BatchCapacity;
 struct Instance { float column[3][4]; };
+bool lodBatchActive = false;
+ref_shader lodBatchShader;
+xr_vector<FVF::LIT> lodBatchVertices;
+float lodBatchFade = 1.f;
 
 const char* source = R"hlsl(
 row_major float4x4 vp : register(c0);
@@ -243,6 +248,50 @@ void BeforeDeviceReset()
 
 void Destroy()
 {
+    lodBatchActive = false;
+    lodBatchVertices.clear(); lodBatchShader.destroy();
     _RELEASE(instanceBuffer); _RELEASE(indices); _RELEASE(declaration); _RELEASE(vertexShader); failed = false;
+}
+
+void BeginLODBatch() { lodBatchActive = true; }
+
+void FlushLODBatch()
+{
+    if (lodBatchVertices.empty()) return;
+    u32 base = 0;
+    const u32 count = u32(lodBatchVertices.size());
+    auto* data = RCache.Vertex.Lock(count, sizeof(FVF::LIT), base);
+    CopyMemory(data, lodBatchVertices.data(), count * sizeof(FVF::LIT));
+    RCache.Vertex.Unlock(count, sizeof(FVF::LIT));
+    RCache.set_xform_world(Fidentity);
+    const float fade = RCache.editor_fade;
+    RCache.editor_fade = lodBatchFade;
+    RCache.set_Shader(lodBatchShader);
+    RCache.set_Geometry(DU_impl.vs_LIT);
+    RCache.Render(D3DPT_TRIANGLELIST, base, count / 3);
+    RCache.editor_fade = fade;
+    lodBatchVertices.clear(); lodBatchShader.destroy();
+}
+
+void EndLODBatch() { FlushLODBatch(); lodBatchActive = false; }
+
+bool QueueLOD(const ref_shader& shader, const FVF::LIT* vertices, const Fmatrix& world)
+{
+    if (!lodBatchActive || psDeviceFlags.is(rsLighting) || !shader ||
+        !shader->E[0] || shader->E[0]->passes.size() != 1) return false;
+    const auto& pass = shader->E[0]->passes[0];
+    if ((pass->vs && pass->vs->vs) || (pass->ps && pass->ps->ps)) return false;
+    if (lodBatchShader != shader || lodBatchFade != RCache.editor_fade || lodBatchVertices.size() >= 512 * 6)
+        FlushLODBatch();
+    lodBatchShader = shader;
+    lodBatchFade = RCache.editor_fade;
+    const u32 indices[6] = {0,1,2,0,2,3};
+    for (u32 i : indices)
+    {
+        FVF::LIT vertex = vertices[i];
+        world.transform_tiny(vertex.p);
+        lodBatchVertices.push_back(vertex);
+    }
+    return true;
 }
 }

@@ -99,10 +99,8 @@ u8 CEditableObject::RenderPasses()
     return passes;
 }
 
-void CEditableObject::Render(const Fmatrix &parent, int priority, bool strictB2F, SurfaceVec *surfaces)
+bool CEditableObject::UseLOD(const Fmatrix& parent)
 {
-    if (!(m_LoadState.is(LS_RBUFFERS)))
-        DefferedLoadRP();
     bool lod = false;
     if (m_objectFlags.is(eoUsingLOD) && EPrefs->object_flags.is(epoDrawLOD))
     {
@@ -113,7 +111,14 @@ void CEditableObject::Render(const Fmatrix &parent, int priority, bool strictB2F
         bb.getsphere(v, r);
         lod = CalcSSA(v, r) < ssaLim;
     }
+    return lod;
+}
 
+void CEditableObject::Render(const Fmatrix &parent, int priority, bool strictB2F, SurfaceVec *surfaces, int lodChoice)
+{
+    if (!(m_LoadState.is(LS_RBUFFERS))) DefferedLoadRP();
+    const bool lod = lodChoice >= 0 ? lodChoice != 0 : UseLOD(parent);
+    if (!lod) EditorInstancing::FlushLODBatch();
     if (lod)
     {
         if ((1 == priority) && (true == strictB2F))
@@ -259,27 +264,14 @@ void CEditableObject::RenderLOD(const Fmatrix &parent)
     if (m < EPS)
         return;
     C.div(m);
-    int max_frame;
-    float max_dot = 0;
+    int max_frame = 0;
     Fvector HPB;
     parent.getHPB(HPB);
 
-    for (int frame = 0; frame < LOD_SAMPLE_COUNT; frame++)
-    {
-        float angle = angle_normalize(frame * (PI_MUL_2 / float(LOD_SAMPLE_COUNT)) + HPB.x);
-
-        Fvector D;
-        D.setHP(angle, 0);
-        float dot = C.dotproduct(D);
-        if (dot < 0.7072f)
-            continue;
-
-        if (dot > max_dot)
-        {
-            max_dot = dot;
-            max_frame = frame;
-        }
-    }
+    // The old loop evaluated sin/cos for all eight directions for every LOD.
+    float heading = atan2f(-C.x, C.z) - HPB.x;
+    heading -= floorf(heading / PI_MUL_2) * PI_MUL_2;
+    max_frame = int(floorf(heading * (float(LOD_SAMPLE_COUNT) / PI_MUL_2) + 0.5f)) % LOD_SAMPLE_COUNT;
     {
         Fvector p[4];
         Fvector2 t[4];
@@ -289,8 +281,11 @@ void CEditableObject::RenderLOD(const Fmatrix &parent)
             LOD[i].p.set(p[i]);
             LOD[i].t.set(t[i]);
         }
+        const ref_shader shader = m_LODShader ? m_LODShader : EDevice.m_WireShader;
+        if (EditorInstancing::QueueLOD(shader, LOD, parent)) return;
+        EditorInstancing::FlushLODBatch();
         RCache.set_xform_world(parent);
-        EDevice.SetShader(m_LODShader ? m_LODShader : EDevice.m_WireShader);
+        EDevice.SetShader(shader);
         DU_impl.DrawPrimitiveLIT(D3DPT_TRIANGLEFAN, 2, LOD, 4, true, false);
     }
 }

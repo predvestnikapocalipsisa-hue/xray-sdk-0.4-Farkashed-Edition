@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "ViewportOptimization.h"
 #include "../../XrECore/Editor/EditorInstancing.h"
+#include "../../XrECore/Editor/ViewportEffects.h"
 #include <map>
 #include <memory>
 #include <unordered_map>
@@ -113,6 +114,24 @@ bool CanQuery(const Fbox& box)
     return true;
 }
 
+Fbox QueryBounds(const Fbox& bounds)
+{
+    Fbox expanded = bounds;
+    float margin = 0.01f;
+    if (ViewportEffects.IsTemporalActive())
+    {
+        Fvector center; bounds.getcenter(center);
+        const float distance = center.distance_to(EDevice.vCameraPosition) + bounds.getradius();
+        const float scale = _min(_abs(EDevice.mProject._11) * EDevice.m_RenderWidth,
+            _abs(EDevice.mProject._22) * EDevice.m_RenderHeight);
+        // Cover the full jitter footprint, not just the subpixel sample used
+        // when this asynchronous visibility result happened to be generated.
+        margin = _max(margin, 4.f * distance / _max(scale, 1.f));
+    }
+    expanded.grow(margin);
+    return expanded;
+}
+
 HRESULT DrawBounds(const Fbox& box)
 {
     Fvector vertices[8];
@@ -139,12 +158,14 @@ void Begin(EScene* scene)
     auto& context = contexts[scene];
     if (!context) context.reset(new Context);
     active = context.get();
+    ViewportEffects.SetScene(scene);
     ++active->frame;
     active->candidates.clear(); active->lookup.clear();
     active->stats = Statistics{};
     active->readyBatches.clear(); active->orderedBatches.clear();
     active->batches.clear(); active->batchesReady = false;
     const u32 settings = psDeviceFlags.get() ^ (EPrefs->object_flags.get() * 31u) ^
+        (u32(ViewportEffects.Settings.antialiasing) * 0x9e3779b9u) ^
         (EDevice.dwFillMode << 24) ^ (EDevice.dwShadeMode << 28) ^ (UI->IsViewportEffectsPending() ? 0x80000000u : 0u);
     if (settings != active->settings) { ++active->epoch; active->cullable.clear(); active->settings = settings; }
     if (!active->cameraValid || active->width != EDevice.m_RenderWidth || active->height != EDevice.m_RenderHeight ||
@@ -199,6 +220,19 @@ void Offer(CCustomObject* object, bool ownerSelected, float ownerFade)
     }
     const bool selected = ownerSelected || object->Selected();
     const float fade = ownerFade * object->Visibility();
+    bool reactive = movingOwner || object->HasMotion();
+    if (auto* spawn = dynamic_cast<CSpawnPoint*>(object))
+        reactive = reactive || (spawn->m_SpawnData.m_Visual && spawn->m_SpawnData.m_Visual->visual);
+    if (auto* particles = dynamic_cast<EParticlesObject*>(object))
+        reactive = reactive || (particles->GetParticles() &&
+            (particles->GetParticles()->IsPlaying() || particles->GetParticles()->ParticlesCount()));
+    if (auto* instance = dynamic_cast<CSceneObject*>(object))
+        reactive = reactive || instance->IsDynamic() || (instance->GetReference() && instance->GetReference()->IsSkeleton());
+    if (reactive)
+    {
+        Fbox bounds;
+        if (object->GetBox(bounds)) ViewportEffects.RejectHistory(bounds);
+    }
     if (auto* group = dynamic_cast<CGroupObject*>(object))
     {
         ObjectList children; group->GetObjects(children);
@@ -223,7 +257,7 @@ void Offer(CCustomObject* object, bool ownerSelected, float ownerFade)
         !psDeviceFlags.is(rsEdgedFaces) && !instance->HasSurfaceOverrides();
     const u8 flags = culling ? ReferenceCulling(reference) : 0;
     candidate.occluder = (flags & 2) && (reference->RenderPasses() & (1 << CEditableObject::RenderPass(0, false)));
-    Fbox expanded = candidate.bounds; expanded.grow(0.01f);
+    const Fbox expanded = QueryBounds(candidate.bounds);
     candidate.query = (flags & 1) && CanQuery(expanded);
     auto old = active->queries.find(instance);
     if (old != active->queries.end())
@@ -382,7 +416,8 @@ void QueryVisibility()
     device->SetFVF(D3DFVF_XYZ);
     device->SetTransform(D3DTS_WORLD, (D3DMATRIX*)&Fidentity);
     device->SetTransform(D3DTS_VIEW, (D3DMATRIX*)&EDevice.mView);
-    device->SetTransform(D3DTS_PROJECTION, (D3DMATRIX*)&EDevice.mProject);
+    const Fmatrix projection = ViewportEffects.RenderProjection();
+    device->SetTransform(D3DTS_PROJECTION, (const D3DMATRIX*)&projection);
     device->SetRenderState(D3DRS_COLORWRITEENABLE, 0);
     device->SetRenderState(D3DRS_ZENABLE, TRUE); device->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
     device->SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
@@ -403,7 +438,7 @@ void QueryVisibility()
     for (auto* work : active->queryWork)
     {
         Candidate& candidate = *work;
-        Fbox expanded = candidate.bounds; expanded.grow(0.01f);
+        const Fbox expanded = QueryBounds(candidate.bounds);
         if (!CanQuery(expanded)) continue;
         auto& slot = active->queries[candidate.object];
         if (!slot) slot.reset(new Query);
@@ -462,6 +497,7 @@ void End()
 }
 void Invalidate(EScene* scene)
 {
+    ViewportEffects.InvalidateScene();
     auto it = contexts.find(scene);
     if (it != contexts.end()) { ++it->second->epoch; it->second->cullable.clear(); }
 }
