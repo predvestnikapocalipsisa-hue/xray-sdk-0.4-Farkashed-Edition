@@ -7,6 +7,7 @@
 #include "../rc/util_rc.h"
 
 #include "../thread.h"
+#include "../util_message_wait.h"
 
 namespace dxvk::sync {
   
@@ -111,7 +112,7 @@ namespace dxvk::sync {
         return;
 
       std::unique_lock<dxvk::mutex> lock(m_mutex);
-      m_cond.wait(lock, [this, value] {
+      waitWithWindowMessages(m_cond, lock, [this, value] {
         return value <= m_value.load(std::memory_order_acquire);
       });
     }
@@ -165,7 +166,7 @@ namespace dxvk::sync {
         return;
 
       std::unique_lock<dxvk::mutex> lock(m_mutex);
-      m_cond.wait(lock, [this, value] {
+      waitWithWindowMessages(m_cond, lock, [this, value] {
         return value <= m_value.load(std::memory_order_acquire);
       });
     }

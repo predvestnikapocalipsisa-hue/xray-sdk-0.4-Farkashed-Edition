@@ -1,4 +1,5 @@
 #include "dxvk_cs.h"
+#include "../util/util_message_wait.h"
 
 namespace dxvk {
   
@@ -159,7 +160,7 @@ namespace dxvk {
     if (synchronize) {
       std::unique_lock<dxvk::mutex> lock(m_counterMutex);
 
-      m_condOnSync.wait(lock, [this, queue, timeline] {
+      waitWithWindowMessages(m_condOnSync, lock, [this, queue, timeline] {
         return getCounter(queue).load() >= timeline;
       });
     }
@@ -179,7 +180,7 @@ namespace dxvk {
       auto t0 = dxvk::high_resolution_clock::now();
 
       { std::unique_lock<dxvk::mutex> lock(m_counterMutex);
-        m_condOnSync.wait(lock, [this, seq] {
+        waitWithWindowMessages(m_condOnSync, lock, [this, seq] {
           return m_seqOrdered.load() >= seq;
         });
       }

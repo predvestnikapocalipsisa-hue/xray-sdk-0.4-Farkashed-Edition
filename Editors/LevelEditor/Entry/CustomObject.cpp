@@ -121,7 +121,7 @@ float CCustomObject::Visibility()
 
 void CCustomObject::OnUpdateTransform()
 {
-    ViewportOptimization::Invalidate(Scene);
+    ViewportOptimization::InvalidateTransform(Scene, this);
 	m_RT_Flags.set(flRT_UpdateTransform, FALSE);
 
 	FTransformR.setXYZi(-GetRotation().x, -GetRotation().y, -GetRotation().z);

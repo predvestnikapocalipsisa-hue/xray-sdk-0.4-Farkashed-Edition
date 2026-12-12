@@ -212,6 +212,7 @@ void EScene::Render(const Fmatrix &camera)
     }
 
     std::stable_sort(items.begin(), items.end(), [](const SRenderItem &a, const SRenderItem &b) { return a.distance < b.distance; });
+    ViewportOptimization::Prepare();
 
     const bool effects = UI->IsViewportEffectsPending();
     UI->BeginMarkers();
@@ -222,6 +223,12 @@ void EScene::Render(const Fmatrix &camera)
         for (int priority = 0; priority < 4; ++priority)
         {
             // normal
+            if (m_RenderPhase != rpMarkers && priority == 0)
+            {
+                ViewportOptimization::DrawInstances(0, true);
+                ViewportOptimization::DrawOccluders();
+                ViewportOptimization::QueryVisibility();
+            }
             if (m_RenderPhase != rpMarkers) ViewportOptimization::DrawInstances(priority);
             RenderObjects(items, priority, m_RenderPhase);
             RENDER_SCENE_TOOLS(priority, false);
@@ -229,7 +236,6 @@ void EScene::Render(const Fmatrix &camera)
             RenderObjectsB2F(items, priority, m_RenderPhase);
             RENDER_SCENE_TOOLS(priority, true);
         }
-        if (m_RenderPhase != rpMarkers) ViewportOptimization::FinishGeometry();
         if (m_RenderPhase == rpGeometry)
             UI->ApplyViewportEffects();
     }

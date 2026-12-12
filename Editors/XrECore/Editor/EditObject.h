@@ -375,7 +375,7 @@ public:
     int GetSurfFaceCount(LPCSTR surf_name);
 
     // render methods
-    bool CanOcclusionCull();
+    bool CanOcclusionCull(bool occluder = false);
     bool CanRenderInstanced(int priority);
     bool RenderInstanced(const Fmatrix* transforms, u32 count, int priority);
     void Render(const Fmatrix &parent, int priority, bool strictB2F, SurfaceVec *surfaces = nullptr);

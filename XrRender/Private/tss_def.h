@@ -38,6 +38,19 @@ private:
 	xr_vector<State> States;
 
 public:
+	// Inspect a compiled pass without applying it to the render device.
+	bool get_RS(u32 name, u32& value) const
+	{
+		for (const auto& state : States)
+			if (state.type == 0 && state.v1 == name) { value = state.v2; return true; }
+		return false;
+	}
+	bool get_TSS(u32 stage, u32 name, u32& value) const
+	{
+		for (const auto& state : States)
+			if (state.type == 1 && state.v1 == stage && state.v2 == name) { value = state.v3; return true; }
+		return false;
+	}
 	void set_RS(u32 a, u32 b);
 	void set_TSS(u32 a, u32 b, u32 c);
 	void set_SAMP(u32 a, u32 b, u32 c);

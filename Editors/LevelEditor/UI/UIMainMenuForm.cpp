@@ -194,6 +194,16 @@ void UIMainMenuForm::Draw()
             if (ImGui::MenuItem("Object Instancing", nullptr, &ViewportOptimization::InstancingEnabled())) UI->RedrawScene();
             if (ImGui::MenuItem("Occlusion Culling", nullptr, &ViewportOptimization::OcclusionEnabled()))
             { ViewportOptimization::Invalidate(Scene); UI->RedrawScene(); }
+            if (ImGui::IsItemHovered())
+            {
+                const auto stats = ViewportOptimization::GetStatistics(Scene);
+                ImGui::BeginTooltip();
+                ImGui::Text("Hidden objects: %u / %u eligible", stats.hidden, stats.candidates);
+                ImGui::Text("Visibility tests: %u issued, %u pending", stats.issued, stats.pending);
+                if (!stats.available) ImGui::TextUnformatted("GPU visibility queries are unavailable");
+                else if (!stats.stable) ImGui::TextUnformatted("Waiting for the camera to stop");
+                ImGui::EndTooltip();
+            }
             flag("Fog", rsFog, true);
             flag("Linear Texture Filtering", rsFilterLinear, true);
             ImGui::Separator();

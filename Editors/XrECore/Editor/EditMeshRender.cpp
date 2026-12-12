@@ -435,13 +435,13 @@ bool CEditableMesh::CanRenderInstanced(CSurface* surface)
     return vertices <= 65535;
 }
 
-bool CEditableMesh::RenderInstanced(CSurface* surface, const Fmatrix* transforms, u32 count)
+bool CEditableMesh::RenderInstanced(CSurface* surface, u32 count)
 {
     if (!Visible()) return true;
     if (!m_RenderBuffers) GenerateRenderBuffers();
     auto buffers = m_RenderBuffers->find(surface);
     if (buffers == m_RenderBuffers->end()) return true;
     for (auto& buffer : buffers->second)
-        if (!EditorInstancing::Draw(&*buffer.pGeom, &*surface->_Shader(), buffer.dwNumVertex, transforms, count)) return false;
+        if (!EditorInstancing::Draw(&*buffer.pGeom, &*surface->_Shader(), buffer.dwNumVertex, count)) return false;
     return true;
 }

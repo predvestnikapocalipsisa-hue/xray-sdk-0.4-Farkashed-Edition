@@ -4,10 +4,15 @@
 #include "dxvk_presenter.h"
 
 #include "../util/util_sleep.h"
+#include "../util/util_message_wait.h"
 
 #include "../wsi/wsi_window.h"
 
 namespace dxvk {
+
+  // A minimized or migrating Win32 surface may stop producing images. Let
+  // the editor return to its message loop instead of waiting indefinitely.
+  static constexpr uint64_t AcquireTimeoutNs = 16'000'000ull;
 
   const std::array<std::pair<VkColorSpaceKHR, VkColorSpaceKHR>, 2> Presenter::s_colorSpaceFallbacks = {{
     { VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT, VK_COLOR_SPACE_HDR10_ST2084_EXT },
@@ -85,7 +90,7 @@ namespace dxvk {
     // Don't acquire more than one image at a time
     VkResult status = VK_SUCCESS;
 
-    m_surfaceCond.wait(lock, [this, &status] {
+    waitWithWindowMessages(m_surfaceCond, lock, [this, &status] {
       status = m_device->getDeviceStatus();
       return !m_presentPending || status < 0;
     });
@@ -105,8 +110,17 @@ namespace dxvk {
       waitForSwapchainFence(sync);
 
       m_acquireStatus = m_vkd->vkAcquireNextImageKHR(m_vkd->device(),
-        m_swapchain, std::numeric_limits<uint64_t>::max(),
+        m_swapchain, AcquireTimeoutNs,
         sync.acquire, VK_NULL_HANDLE, &m_imageIndex);
+    }
+
+    if (m_acquireStatus == VK_TIMEOUT || m_acquireStatus == VK_NOT_READY) {
+      // Neither result acquires an image or signals the semaphore. Retry the
+      // same swapchain next frame, without submitting an invalid image index.
+      if (m_swapchain) {
+        m_acquireStatus = VK_NOT_READY;
+        return VK_NOT_READY;
+      }
     }
 
     // This is a normal occurence, but may be useful for
@@ -129,8 +143,13 @@ namespace dxvk {
       PresenterSync sync = m_semaphores.at(m_frameIndex);
 
       m_acquireStatus = m_vkd->vkAcquireNextImageKHR(m_vkd->device(),
-        m_swapchain, std::numeric_limits<uint64_t>::max(),
+        m_swapchain, AcquireTimeoutNs,
         sync.acquire, VK_NULL_HANDLE, &m_imageIndex);
+
+      if (m_acquireStatus == VK_TIMEOUT || m_acquireStatus == VK_NOT_READY) {
+        m_acquireStatus = VK_NOT_READY;
+        return VK_NOT_READY;
+      }
 
       if (m_acquireStatus < 0) {
         Logger::info(str::format("Presenter: Got ", m_acquireStatus, " from fresh swapchain"));
@@ -341,8 +360,11 @@ namespace dxvk {
       waitForSwapchainFence(nextSync);
 
       m_acquireStatus = m_vkd->vkAcquireNextImageKHR(m_vkd->device(),
-        m_swapchain, std::numeric_limits<uint64_t>::max(),
+        m_swapchain, AcquireTimeoutNs,
         nextSync.acquire, VK_NULL_HANDLE, &m_imageIndex);
+
+      if (m_acquireStatus == VK_TIMEOUT)
+        m_acquireStatus = VK_NOT_READY;
     }
 
     // Recreate the swapchain on the next acquire, even if we get suboptimal.
@@ -417,7 +439,7 @@ namespace dxvk {
   void Presenter::destroyResources() {
     std::unique_lock lock(m_surfaceMutex);
 
-    m_surfaceCond.wait(lock, [this] {
+    waitWithWindowMessages(m_surfaceCond, lock, [this] {
       VkResult status = m_device->getDeviceStatus();
       return !m_presentPending || status < 0;
     });
@@ -2028,7 +2050,7 @@ namespace dxvk {
     // the swapchain before destroying it.
     std::unique_lock lock(m_frameMutex);
 
-    m_frameDrain.wait(lock, [this] {
+    waitWithWindowMessages(m_frameDrain, lock, [this] {
       return m_frameQueuePopId == m_frameQueuePushId;
     });
 
@@ -2170,12 +2192,15 @@ namespace dxvk {
         if (m_device->features().khrPresentWait2.presentWait2) {
           VkPresentWait2InfoKHR waitInfo = { VK_STRUCTURE_TYPE_PRESENT_WAIT_2_INFO_KHR };
           waitInfo.presentId = frame.frameId;
-          waitInfo.timeout = std::numeric_limits<uint64_t>::max();
+          // A compositor can stop displaying this swapchain while minimized or
+          // moving between monitors. This wait only controls frame pacing;
+          // GPU completion is tracked separately before signalFrame().
+          waitInfo.timeout = 100'000'000ull;
 
           vr = m_vkd->vkWaitForPresent2KHR(m_vkd->device(), m_swapchain, &waitInfo);
         } else {
           vr = m_vkd->vkWaitForPresentKHR(m_vkd->device(),
-            m_swapchain, frame.frameId, std::numeric_limits<uint64_t>::max());
+            m_swapchain, frame.frameId, 100'000'000ull);
         }
 
         if (vr < 0 && vr != VK_ERROR_OUT_OF_DATE_KHR && vr != VK_ERROR_SURFACE_LOST_KHR)

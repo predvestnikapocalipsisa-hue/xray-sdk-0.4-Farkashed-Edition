@@ -601,21 +601,27 @@ bool CEditableObject::CanRenderInstanced(int priority)
 
 bool CEditableObject::RenderInstanced(const Fmatrix* transforms, u32 count, int priority)
 {
-    for (CSurface* surface : m_Surfaces)
+    if (!transforms || count < 2) return false;
+    for (u32 start = 0; start < count; start += EditorInstancing::BatchCapacity)
     {
-        if (surface->_Priority() != priority || surface->_StrictB2F()) continue;
-        for (auto* mesh : m_Meshes) if (!mesh->RenderInstanced(surface, transforms, count)) return false;
+        const u32 batch = (std::min)(EditorInstancing::BatchCapacity, count - start);
+        if (!EditorInstancing::Upload(transforms + start, batch)) return false;
+        for (CSurface* surface : m_Surfaces)
+        {
+            if (surface->_Priority() != priority || surface->_StrictB2F()) continue;
+            for (auto* mesh : m_Meshes) if (!mesh->RenderInstanced(surface, batch)) return false;
+        }
     }
     return true;
 }
 
 
-bool CEditableObject::CanOcclusionCull()
+bool CEditableObject::CanOcclusionCull(bool occluder)
 {
     if (IsSkeleton() || IsDynamic() || m_objectFlags.is_any(eoHOM | eoSoundOccluder) ||
         (m_objectFlags.is(eoUsingLOD) && EPrefs->object_flags.is(epoDrawLOD))) return false;
     if (!m_LoadState.is(LS_RBUFFERS)) DefferedLoadRP();
     for (auto* surface : m_Surfaces)
-        if (!EditorInstancing::OcclusionCompatible(&*surface->_Shader())) return false;
+        if (!EditorInstancing::OcclusionCompatible(&*surface->_Shader(), occluder)) return false;
     return !m_Surfaces.empty();
 }
