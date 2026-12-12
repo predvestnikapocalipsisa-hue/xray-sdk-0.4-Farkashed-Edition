@@ -190,7 +190,6 @@ void UIMainMenuForm::Draw()
                 }
             };
             flag("Textures", rsRenderTextures, true);
-            flag("Lighting", rsLighting, true);
             if (ImGui::MenuItem("Object Instancing", nullptr, &ViewportOptimization::InstancingEnabled())) UI->RedrawScene();
             if (ImGui::MenuItem("Occlusion Culling", nullptr, &ViewportOptimization::OcclusionEnabled()))
             { ViewportOptimization::Invalidate(Scene); UI->RedrawScene(); }

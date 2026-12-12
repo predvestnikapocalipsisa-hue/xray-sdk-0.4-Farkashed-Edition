@@ -255,6 +255,8 @@ extern bool bAllowLogCommands;
 void CCustomPreferences::Load(CInifile *I)
 {
     psDeviceFlags.flags = R_U32_SAFE("editor_prefs", "device_flags", psDeviceFlags.flags);
+    // Retire fixed-function editor lighting, including old saved preferences.
+    psDeviceFlags.set(rsLighting, FALSE);
     psSoundFlags.flags = R_U32_SAFE("editor_prefs", "sound_flags", psSoundFlags.flags)
 
                              Tools->m_Settings.flags = R_U32_SAFE("editor_prefs", "tools_settings", Tools->m_Settings.flags);

@@ -437,7 +437,7 @@ bool CLevelTool::SupportsViewportEffects()
     const EEditorState state = UI->GetEState();
     // Scene lighting and wireframe have their own look.
     return (state == esEditScene || state == esEditLightAnim) && Scene->valid() &&
-        EDevice.dwFillMode == D3DFILL_SOLID && !psDeviceFlags.is(rsLighting);
+        EDevice.dwFillMode == D3DFILL_SOLID;
 }
 
 void CLevelTool::RenderShadowCasters()
